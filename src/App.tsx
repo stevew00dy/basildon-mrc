@@ -456,7 +456,7 @@ function Exhibition() {
                     Admission
                   </p>
                   <p className="text-bmrc-text-light text-sm">
-                    Adults £8 · Seniors £5 · Children £5 · Family (2+2) £20
+                    Adults £8 · Children aged 5-18 £5 · Family (2 adults + up to 2 children aged 5-18) £20
                   </p>
                 </div>
               </div>
