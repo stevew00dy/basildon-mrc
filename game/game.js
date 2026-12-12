@@ -140,13 +140,47 @@ function dimensions(q){
  q.width=S*Math.pow(mm/16.5,.52)
 }
 const shows=['Club open day','Family exhibition','Regional show'],minimum=[1,2,4],fees=[0,35,120]
+// Each event draws a different crowd. mix scales adult, child and family tickets,
+// hours is how long the doors stay open and luck lists what can happen on the day.
+const eventKinds=[
+ {hours:3,mix:[1,1,1],blurb:'Free to run. A small local crowd.',luck:[['A quiet afternoon',.8],['A steady trickle of visitors',1],['Word got round the town',1.25]]},
+ {hours:5,mix:[1.2,2,2.5],blurb:'Mostly children and family tickets.',luck:[['Sunshine kept families at the park',.75],['A normal weekend',1],['School holidays helped',1.2],['A rainy Saturday filled the hall',1.35]]},
+ {hours:7,mix:[2.4,1.5,1.8],blurb:'The biggest crowd. A mix of gauges brings in more enthusiasts.',luck:[['A bigger show ran the same weekend',.7],['A normal turnout',1],['A coach party arrived',1.2],['A railway magazine featured the club',1.4]]}
+]
+const landmarks=['Eiffel Tower','Elizabeth Tower','Brooke House']
+let chance=Math.random
+// Visitor appeal of one table, from 1 to 5 stars. A stock preset scores 2.75.
+function rating(d){
+ let stars=1+Math.min(1,d.items.length/10)+d.count/12
+ if(!d.blank)stars+=1.5+(d.water?.25:0)+(d.tunnel?.25:0)
+ if(d.items.some(o=>landmarks.includes(o[0])))stars+=.5
+ return Math.min(5,stars)
+}
+function ratingAdvice(d){
+ let todo=[]
+ if(d.blank)todo.push('apply a finished layout')
+ if(d.items.length<10)todo.push('place '+(10-d.items.length)+' more models')
+ if(!d.items.some(o=>landmarks.includes(o[0])))todo.push('add a landmark')
+ if(d.count<6)todo.push('add trailing vehicles under Engines in Drive')
+ return 'Visitor appeal ★ '+rating(d).toFixed(1)+' of 5. '+(todo.length&&rating(d)<5?'To raise it, '+todo.join(', ')+'.':'This table is at its best.')
+}
+const appeal=()=>data.reduce((sum,d)=>sum+rating(d),0)
+const publicity=lead=>lead>=1440?1.2:lead>=120?1:.9
 function blankLedger(){return {cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,receipt:'Schedule your first open day to earn ticket income.',paused:false}}
-let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0
+let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 function parseLedger(v){
  if(v==null)return blankLedger()
  for(let k of ['cash','minute','shows','visitors','earned'])if(!Number.isFinite(v[k])||v[k]<0||v[k]>1e12)throw Error('Invalid finances')
- if(v.event!=null&&(![0,1,2].includes(v.event.type)||!Number.isFinite(v.event.at)||v.event.at<0||v.event.at>v.minute+1441))throw Error('Invalid booking')
- return {...blankLedger(),...v,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ let e=v.event,event=null
+ if(e!=null){
+  if(![0,1,2].includes(e.type)||!Number.isFinite(e.at)||e.at<0||e.at>v.minute+1441)throw Error('Invalid booking')
+  event={type:e.type,at:e.at,lead:Number.isFinite(e.lead)?e.lead:30}
+  if(e.open){
+   if(!['end','paid','adults','kids','families'].every(k=>Number.isFinite(e[k])&&e[k]>=0&&e[k]<1e7))throw Error('Invalid booking')
+   Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80)})
+  }
+ }
+ return {...blankLedger(),...v,event,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
@@ -154,19 +188,42 @@ function milestones(){
  return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+extended,1],['Show organiser',ledger.shows,10],['Grand exhibition',tables.length,8]]
 }
 function updateHud(){
- let outside=mode==='Hall'&&room===0
+ let ev=ledger.event
  $('cash').textContent=money(ledger.cash)
  $('day').textContent=dayOf(ledger.minute).toUpperCase()
  $('clock').textContent=paused?'Paused':timeOf(ledger.minute)
  $('pause').textContent=paused?'▶ Play':'Ⅱ Pause'
- $('venue').textContent=outside?'OUTSIDE':'HALL '+room
- $('info').textContent=ledger.event?'Show in '+Math.max(0,Math.ceil(ledger.event.at-ledger.minute))+' min':mode==='Hall'?tables.length+' tables':(t.d.gauge||'OO')+' gauge'
- $('events').textContent=ledger.event?'Booked':'Events'
+ $('venue').textContent=mode==='Hall'?'HALL '+room:'TABLE 0'+t.num
+ $('stars')?.replaceChildren(ratingAdvice(t.d))
+ $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':ev?'Show in '+Math.max(0,Math.ceil(ev.at-ledger.minute))+' min':mode==='Hall'?tables.length+' tables':(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
+ $('events').textContent=ev?.open?'Show open':ev?'Booked':'Events'
 }
-function turnout(type){
- let factor=[1,1.45,2.1][type],n=tables.length,bonus=Math.min(10,ledger.shows)+new Set(data.map(d=>d.gauge)).size-1
- let adults=Math.floor((5+4*n+bonus)*factor),kids=Math.floor((2+n)*factor),families=Math.floor((1+n)*(type===1?2.5:factor))
- return {visitors:adults+kids+families*4,gross:8*adults+5*kids+20*families,adults,kids,families}
+// Expected tickets for an event. Better and more numerous tables, a mix of gauges,
+// the club's reputation, the notice given and the luck of the day all scale the crowd.
+function turnout(type,luck=1,lead=120){
+ let [a,k,f]=eventKinds[type].mix,n=appeal()/2.75,draw=luck*publicity(lead)
+ let bonus=Math.min(10,ledger.shows)+(new Set(data.map(d=>d.gauge)).size-1)*(type===2?3:1)
+ return tally({adults:Math.floor((5+4*n+bonus)*a*draw),kids:Math.floor((2+n)*k*draw),families:Math.floor((1+n)*f*draw)})
+}
+// Tickets and takings once the given share of an event's visitors has arrived.
+function tally(ev,share=1){
+ let adults=Math.floor(ev.adults*share),kids=Math.floor(ev.kids*share),families=Math.floor(ev.families*share)
+ return {adults,kids,families,visitors:adults+kids+families*4,gross:8*adults+5*kids+20*families}
+}
+// Visitors arrive over the first three quarters of the opening hours.
+function arrivedShare(ev){let u=clamp((ledger.minute-ev.at)/((ev.end-ev.at)*.75),0,1);return u*u*(3-2*u)}
+function openShow(ev){
+ let kind=eventKinds[ev.type],[note,luck]=kind.luck[Math.min(kind.luck.length-1,Math.floor(chance()*kind.luck.length))]
+ let {adults,kids,families}=turnout(ev.type,luck*(.92+chance()*.16),ev.lead)
+ Object.assign(ev,{open:true,end:ev.at+kind.hours*60,paid:0,adults,kids,families,note})
+ notice(shows[ev.type]+' is open · '+note);save()
+}
+function closeShow(ev){
+ let {visitors,gross,adults,kids,families}=tally(ev)
+ ledger.event=null;ledger.shows++;ledger.visitors+=visitors
+ ledger.receipt=shows[ev.type]+' · '+ev.note+' · '+visitors+' visitors · '+money(gross)+' in ticket sales. '+adults+' adult, '+kids+' child and '+families+' family tickets.'
+ let award=ledger.shows===1?'First open day':ledger.shows===10?'Show organiser':ledger.visitors>=100&&ledger.visitors-visitors<100?'100 visitors':''
+ notice((award?'Achievement · '+award+' · ':'')+ledger.receipt);save()
 }
 function tick(dt){
  if(noticeTime>0&&(noticeTime-=dt)<=0)$('notice').hidden=true
@@ -174,35 +231,44 @@ function tick(dt){
  ledger.minute+=dt*3
  if(Math.floor(ledger.minute)===displayMinute)return
  displayMinute=Math.floor(ledger.minute)
- if(ledger.event&&ledger.minute>=ledger.event.at){
-  let type=ledger.event.type,{visitors,gross,adults,kids,families}=turnout(type)
-  ledger.event=null;ledger.shows++;ledger.visitors+=visitors;ledger.cash+=gross;ledger.earned+=gross
-  ledger.receipt=shows[type]+' · '+visitors+' visitors · '+money(gross)+' in ticket sales. '+adults+' adult, '+kids+' child and '+families+' family tickets.'
-  let award=ledger.shows===1?'First open day':ledger.shows===10?'Show organiser':ledger.visitors>=100&&ledger.visitors-visitors<100?'100 visitors':''
-  notice((award?'Achievement · '+award+' · ':'')+ledger.receipt);save()
- }else if(displayMinute%15===0)save()
+ let ev=ledger.event
+ if(ev&&!ev.open&&ledger.minute>=ev.at)openShow(ev)
+ if(ev?.open){
+  let due=tally(ev,arrivedShare(ev)).gross-ev.paid
+  ev.paid+=due;ledger.cash+=due;ledger.earned+=due
+  if(ledger.minute>=ev.end)closeShow(ev)
+ }
+ if(displayMinute%15===0)save()
  updateHud()
 }
 function office(){
- let k=+$('showType').value||0,fee=fees[k],{visitors,gross}=turnout(k),ev=ledger.event
- $('report').textContent=ev?shows[ev.type]+' booked for '+dayOf(ev.at)+' at '+timeOf(ev.at)+'. '+(paused?'Resume play to advance time.':''):ledger.receipt
+ let lead=+$('when').value||30,ev=ledger.event
+ const range=k=>[turnout(k,eventKinds[k].luck[0][1]*.92,lead),turnout(k,eventKinds[k].luck.at(-1)[1]*1.08,lead)]
+ const locked=k=>tables.length<minimum[k]||ledger.cash<fees[k]
+ let k=eventPick,fee=fees[k],kind=eventKinds[k],[low,high]=range(k)
+ $('report').textContent=ev?.open?shows[ev.type]+' is open until '+timeOf(ev.end)+' · '+ev.note+' · '+tally(ev,arrivedShare(ev)).visitors+' visitors and '+money(ev.paid)+' so far.':ev?shows[ev.type]+' booked for '+dayOf(ev.at)+' at '+timeOf(ev.at)+'. '+(paused?'Resume play to advance time.':''):ledger.receipt
  $('booking').hidden=$('book').hidden=!!ev
- let locked=tables.length<minimum[k]||ledger.cash<fee
- $('forecast').textContent=(locked?'Requires '+minimum[k]+' tables and '+money(fee)+'. ':'')+money(fee)+' booking fee · '+visitors+' expected visitors · '+money(gross-fee)+' forecast profit. '+(paused?'Time is paused.':'One second advances three game minutes.')
- $('book').disabled=locked
+ $('kinds').innerHTML=shows.map((name,i)=>{
+  let [a,b]=range(i)
+  return '<button data-kind='+i+' class="'+(i===k?'on':'')+(locked(i)?' shut':'')+'"><b>'+name+'</b><small>'+(fees[i]?money(fees[i])+' fee':'Free')+' · '+eventKinds[i].hours+' hours</small><small>'+a.visitors+' to '+b.visitors+' visitors</small><small>'+(tables.length<minimum[i]?'Needs '+minimum[i]+' tables':ledger.cash<fees[i]?'Needs '+money(fees[i]):'Ready')+'</small></button>'
+ }).join('')
+ for(let b of $('kinds').children)b.onclick=()=>{eventPick=+b.dataset.kind;office()}
+ $('pitch').textContent=kind.blurb+' Your '+tables.length+(tables.length>1?' tables average ★ ':' table rates ★ ')+(appeal()/tables.length).toFixed(1)+' of 5. Better tables and more notice bring more visitors.'
+ $('forecast').textContent=money(low.gross-fee)+' to '+money(high.gross-fee)+' profit, depending on the day. '+(paused?'Time is paused.':'One second advances three game minutes.')
+ $('book').disabled=locked(k)
  $('goals').innerHTML=milestones().map(([s,n,m])=>'<div class="'+(n>=m?'done':'')+'">'+s+'<span>'+(n>=m?'✓ Complete':n+' / '+m)+'</span></div>').join('')
 }
-$('showType').onchange=office
+$('when').onchange=office
 $('events').onclick=()=>{keys={};office();$('eventsBox').showModal()}
 $('eventClose').onclick=()=>$('eventsBox').close()
 $('book').onclick=()=>{
- let type=+$('showType').value||0
+ let type=eventPick,lead=+$('when').value||30
  if(ledger.event||tables.length<minimum[type]||ledger.cash<fees[type])return
- ledger.cash-=fees[type];ledger.event={type,at:ledger.minute+(+$('when').value||30)}
+ ledger.cash-=fees[type];ledger.event={type,at:ledger.minute+lead,lead}
  $('eventsBox').close();save();updateHud();notice(shows[type]+' booked · '+(paused?'Press Play to run the clock':dayOf(ledger.event.at)+' at '+timeOf(ledger.event.at)))
 }
 const limit=8,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,600,800,1000,1200]
-const money=v=>'£'+v.toLocaleString('en-GB')
+const money=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB')
 let preventOverwrite=false;let archived=[],extended=false,currentBay=1,saveError=false
 function newBoard(style,name){
  const board=structuredClone(defaults[style<0?0:style])
@@ -263,7 +329,7 @@ $('restoreInput').onchange=async e=>{
 $('restoreConfirm').onclick=()=>{
  if(!staging)return
  for(let q of tables){scene.remove(q.g);clear(q.g)}
- preventOverwrite=false;ledger=staging.ledger;paused=ledger.paused;displayMinute=-1;data=staging.tables;extended=staging.extended;archived=staging.archived;currentBay=staging.currentBay
+ preventOverwrite=false;crowd.length=0;spawnKey=null;ledger=staging.ledger;paused=ledger.paused;displayMinute=-1;data=staging.tables;extended=staging.extended;archived=staging.archived;currentBay=staging.currentBay
  tables.splice(0,tables.length,...data.map(createTable));tables.forEach(build)
  mode='Drive';select(data.findIndex(d=>d.bay===currentBay));$('saveBox').close();staging=null
 }
@@ -293,11 +359,12 @@ function clubSign(x,y,z){
  c.fillStyle=paper;c.font='bold 74px Arial';c.fillText('1979',1874,265)
  const map=new T.CanvasTexture(face);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
  let m=new T.Mesh(new T.PlaneGeometry(13.3,2.7),new T.MeshBasicMaterial({map}));m.position.set(x,y,z);root.add(m)
+ let back=m.clone();back.position.z=z-.264;back.rotation.y=pi;root.add(back)
  box(x,y,z-.132,13.5,2.865,.24,0x152526)
  for(let a of [-1,1]){box(x+4.85*a,(11+y)/2,z-.12,.084,11-y,.084,charcoal);box(x+4.85*a,y+1.545,z-.12,.34,.23,.16,0xb38236)}
 }
 function hallArt(){
- clubSign(-15,6.71,-17.38);clubSign(15,6.71,-17.38)
+ clubSign(0,6.71,.132)
  for(let s of [-1,1]){
   box(0,-1.91,s*27.28,75,2.26,.21,0x183c40);box(0,-.69,s*27.18,75,.135,.13,0xeec465)
   for(let j=-37;j<=37;j++)box(j,5,s*27.48,.06,14,.06,0x728089)
@@ -470,12 +537,11 @@ function createTable(d){
  const g=new T.Group;scene.add(g);g.position.copy(positionFor(d.bay))
  return {g,d,num:d.bay,cars:[],distance:6.94,speed:1.19,target:1.19,dir:1}
 }
-const pads=new T.Group,doors=new T.Group,carpark=new T.Group
-scene.add(pads,doors,carpark)
+const pads=new T.Group,doors=new T.Group
+scene.add(pads,doors)
 const hallPrice=800
-function door(z,label,exterior=false){
+function door(z,label){
  let dir=z<0?1:-1
- if(exterior)dir=1
  for(let s of [-1,1]){
   box(1.53*s,.22,z,3,6.52,.29,0x143d3d)
   box(s*1.53,1.07,z+.17*dir,2.3,3.28,.1,0x517279)
@@ -486,83 +552,45 @@ function door(z,label,exterior=false){
  box(0,3.64,z,6.61,.33,.54,0xe3cf9f)
  sign(label,0,4.61,z+.3*dir,7.7,1.34,'#0d3434','#ffe1a0',dir<0?pi:0)
 }
-function makeOutside(){
- begin(carpark);seed=923
- box(0,-3.27,0,222,.4,212,0x789453)
- box(0,-3.13,0,72,.14,55,0x595f62)
- box(0,4,-34,76,14,14,0x975d45)
- for(let i=-37;i<=37;i++){
-  box(i,7.4,-26.84,.98,7,.35,0x5e7379)
-  if(i%5===0&&Math.abs(i)>4)box(i,.95,-26.77,3.78,3,.32,0x70909d)
- }
- box(0,11.04,-34,78,.45,16,0x263d40)
- box(0,5.97,-25.36,14,.33,3.57,0x103f3c)
- clubSign(0,8.31,-26.22);door(-26.21,'ENTRANCE',true)
- for(let j=0;j<4;j++)box(0,-3.012,-24+j*1.8,4,.038,1.1,0xf1e8ca)
- for(let s of [-1,1]){
-  for(let i=0;i<10;i++)box(s*(6+3*i),-3.041,7,.1,.03,13,0xe4e6d6)
-  box(s*19.5,-3.041,13.5,27,.03,.11,ivory)
-  box(s*36,-2.9,0,.45,.45,55,0xb8b8aa)
-  for(let z=-25;z<28;z+=2){
-   box(36.35*s,-1.51,z,.19,3,.19,0x493f34)
-   for(let h of [-2,-1])box(36.35*s,h,z,.17,.19,2.02,oak)
-   if(z%4===-1||z%4===3)tree(40*s,z,7+6*rnd())
-  }
-  for(let z of [-16,16]){
-   box(s*32,1.44,z,.22,9,.22,charcoal,0,1)
-   box(s*31,5.94,z,2.2,.2,.58,charcoal)
-   box(s*30.41,5.8,z,1.04,.12,.48,ivory)
-  }
- }
- for(let i=-18;i<=18;i++){
-  box(i*2,-1.56,27.2,.17,3,.17,charcoal)
-  for(let h of [-2,-1])box(i*2,h,27.2,2,.17,.17,oak)
-  box(i*2,-1.89,28.47,3,2.66,2.57,0x436038,i,3)
-  tree(i*2,35+rnd()*13,6+rnd()*8)
- }
- for(let i=0;i<70;i++){
-  let a=i*TAU/70,r=83+rnd()*24
-  box(Math.cos(a)*r,-5,Math.sin(a)*r,36,12+rnd()*22,33,i%2?0x6c865d:0x546d55,a,3)
- }
- finish()
+const padColour=0x69736f,padLit=0x8d8356
+// A price painted flat on the floor of a free bay, read from the entrance side.
+function floorTag(label,price){
+ let c=document.createElement('canvas');c.width=1024;c.height=512
+ let ctx=c.getContext('2d');ctx.strokeStyle=ctx.fillStyle='#ffe0a0';ctx.lineWidth=10;ctx.strokeRect(14,14,996,484)
+ ctx.textAlign='center';ctx.font='bold 76px Arial';ctx.fillText(label,512,142,900)
+ ctx.font='900 250px Arial';ctx.fillText(price,512,404,900)
+ let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+ let m=new T.Mesh(new T.PlaneGeometry(8.4,4.2),new T.MeshBasicMaterial({map,transparent:true,opacity:.42,depthWrite:false}))
+ m.rotation.x=-pi/2;m.position.y=-3.03;root.add(m)
 }
 function rebuildHall(){
  clear(pads);clear(doors);hover=null
- if(room===0)return
  begin(doors)
- door(26.69,room===1?'EXIT   /   CAR PARK':'RETURN   /   HALL 1')
+ door(26.69,room===1?'ENTRANCE':'RETURN   /   HALL 1')
  door(-26.69,room===1?(extended?'ENTER   /   HALL 2':'HALL 2   /   '+money(hallPrice)):'END OF EXHIBITION')
  finish()
  for(let n=room*4-3;n<=room*4;n++){
   if(data.some(d=>d.bay===n))continue
   let p=positionFor(n),grp=begin(pads,p.x,0,p.z)
-  grp.userData.bay=n;let offset=-Math.sign(p.x)*4.35
-  box(0,-3.022,0,23.84,.046,13.87,0x405d58)
-  for(let a of [-1,1]){
-   box(0,-2.983,6.9*a,23.9,.04,.116,0xffce71)
-   box(a*11.89,-2.983,0,.116,.04,13.88,0xffce71)
-  }
-  for(let a of [-1,1]){
-   sign('TABLE 0'+n+'   /   '+money(prices[n-1]),offset,-1.74,-1.3,8.1,1.56,'#102f30','#ffdb89',a<0?pi:0)
-   root.children.at(-1).position.z=-1.3+a*.02
-  }
-  box(offset,-1.76,-1.3,8.21,1.68,.031,0x133a39)
-  for(let s of [-1,1])box(offset+3.64*s,-2.58,-1.3,.1,.84,.1,0x262e2e)
+  grp.userData.bay=n
+  box(0,-3.05,0,23.84,.014,13.87,padColour)
+  floorTag('TABLE 0'+n,money(prices[n-1]))
   finish()
  }
 }
+const hallTip='WASD move · Shift run · Drag to look · Click a table or door'
 function enter(r,back=false){
- room=r;$('farDoor').hidden=r!==1;$('farDoor').textContent=extended?'Hall 2':'Hall 2 · '+money(hallPrice);cv.style.cursor='';walk.set(0,2.32,back?-22.4:23.8);yaw=back?pi:0;pitch=.19;keys={}
+ room=r;cv.style.cursor='';walk.set(0,2.32,back?-22.4:23.8);yaw=back?pi:0;pitch=.19;keys={}
+ $('farDoor').textContent=r===2?'Hall 1':extended?'Hall 2':'Hall 2 · '+money(hallPrice)
  rebuildHall();updateHud()
- tip(r?'WASD move · Shift run · Drag to look · Click a table or door':'Car park · Turn back to enter the club')
- $('use').textContent=r===0?'Enter club':r===2?'Return to Hall 1':'Go outside'
+ tip(hallTip)
 }
 function hallMode(){
- const d=$('dock')
- d.innerHTML='<div class="panel"><button id=left>←</button><button id=up>Forward</button><button id=down>Back</button><button id=right>→</button></div><div class=panel><button id=use></button><button id=farDoor>Hall 2</button></div>'
- ;['left','up','down','right'].forEach((a,i)=>{$(a).onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys['awsd'[i]]=true};$(a).onlostpointercapture=()=>keys['awsd'[i]]=false})
- $('use').onclick=()=>act(hover||'front')
- $('farDoor').onclick=()=>act('rear')
+ // Touch screens have no WASD, so they keep a compact walking pad.
+ const d=$('dock'),touch=!!window.matchMedia?.('(pointer:coarse)').matches
+ d.innerHTML=(touch?'<div class="panel"><button id=left aria-label="Step left">←</button><button id=up aria-label="Walk forward">↑</button><button id=down aria-label="Walk back">↓</button><button id=right aria-label="Step right">→</button></div>':'')+'<div class=panel><button id=farDoor>Hall 2</button></div>'
+ if(touch)['left','up','down','right'].forEach((a,i)=>{$(a).onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys['awsd'[i]]=true};$(a).onlostpointercapture=()=>keys['awsd'[i]]=false})
+ $('farDoor').onclick=()=>act(room===2?'front':'rear')
  enter(hallFor(t.num))
 }
 function move(dt){
@@ -570,7 +598,7 @@ function move(dt){
  let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt)
  for(let axis of ['x','z']){
   let next=walk.clone();next[axis]+=offset[axis]
-  if(Math.abs(next.x)<(room?37:35.5)&&Math.abs(next.z)<25.52&&(!room||!tables.some(({g,num})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<12.37&&Math.abs(g.position.z-next.z)<7.39)))walk.copy(next)
+  if(Math.abs(next.x)<37&&Math.abs(next.z)<25.52&&(!tables.some(({g,num})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<12.37&&Math.abs(g.position.z-next.z)<7.39)))walk.copy(next)
  }
 }
 function aimed(e){
@@ -580,28 +608,26 @@ function aimed(e){
   let b=new T.Box3(new V(x-w,-3.05,z-l),new V(x+w,h,z+l)),p=ray.ray.intersectBox(b,new V)
   if(p&&p.distanceTo(walk)<best){best=p.distanceTo(walk);result=key}
  }
- if(room){
-  test(0,26.62,4,5.28,.4,'front')
-  if(room===1)test(0,-26.62,4,5.28,.4,'rear')
-  for(let n=room*4-3;n<=room*4;n++){
-   let p=positionFor(n),owned=data.some(d=>d.bay===n)
-   test(p.x,p.z,12,owned?.35:-2.97,7,n)
-   if(!owned)test(p.x-Math.sign(p.x)*4.35,p.z-1.3,4.16,-.86,.22,n)
-  }
- }else test(0,-26.21,4,5.3,.42,'front')
+ if(room===2)test(0,26.62,4,5.28,.4,'front')
+ if(room===1)test(0,-26.62,4,5.28,.4,'rear')
+ for(let n=room*4-3;n<=room*4;n++){
+  let p=positionFor(n),owned=data.some(d=>d.bay===n)
+  test(p.x,p.z,12,owned?.35:-2.97,7,n)
+ }
  return result
 }
 function highlight(key){
  if(key===hover)return
  hover=key;cv.style.cursor=key?'pointer':''
  for(let g of pads.children){
-  g.position.y=g.userData.bay===key?.13:0
-  for(let obj of g.children)if(obj.isInstancedMesh){
-   obj.setColorAt(0,new T.Color(g.userData.bay===key?0x9b7e38:0x405d58));obj.instanceColor.needsUpdate=true
+  let lit=g.userData.bay===key
+  for(let obj of g.children){
+   if(obj.isInstancedMesh){obj.setColorAt(0,new T.Color(lit?padLit:padColour));obj.instanceColor.needsUpdate=true}
+   else obj.material.opacity=lit?1:.42
   }
  }
  let owned=data.find(d=>d.bay===key)
- $('use').textContent=typeof key==='number'?(owned?'Drive '+owned.name:'Table '+key+' · '+money(prices[key-1])):key==='rear'?'Hall 2':room===1?'Go outside':room===0?'Enter club':'Return to Hall 1'
+ tip(typeof key==='number'?(owned?'Click to drive '+owned.name:'Table 0'+key+' · '+money(prices[key-1])+' · Click to buy'):key==='rear'?(extended?'Click to enter Hall 2':'Hall 2 · '+money(hallPrice)+' · Click to unlock'):key==='front'?'Click to return to Hall 1':hallTip)
 }
 function act(key){
  if(typeof key==='number'){
@@ -609,7 +635,7 @@ function act(key){
   return i<0?offer(key):select(i)
  }
  if(key==='rear'&&room===1)return extended?enter(2):offer(9)
- if(key==='front')return room===0?enter(1):room===1?enter(0,true):enter(1,true)
+ if(key==='front'&&room===2)return enter(1,true)
 }
 function updateExpansion(){
  $('expand').textContent=tables.length===8?'8 tables':'+ Table'
@@ -704,7 +730,7 @@ function workshopPanel(){
  <optgroup label="Scenery"><option>Tree</option><option>House</option><option>Station</option><option>Hedge</option><option>Lamp</option><option>Planter</option><option>Fence</option></optgroup>
  <optgroup label="Landmarks"><option>Eiffel Tower</option><option>Elizabeth Tower</option><option>Brooke House</option></optgroup>
  </select><div id=scaleRow hidden><label>Model size<input id=propSize type=range min=.2 max=1.1 step=.05 value=".65"></label></div>
- <p id=help></p><button id=undo>Undo</button> <button id=fit>Fit table</button>
+ <p id=help></p><button id=undo>Undo</button> <button id=fit>Fit table</button><p id=stars></p>
  <details><summary>Real places</summary><p>Choose a location for the buildings, roads and railway guides. Importing a map replaces the scenery and keeps the running loop. Add landmarks afterwards.</p>
  <select id=place><option value="51.5682, 0.4568">Basildon</option><option value="51.50073, -0.12463">London · Westminster</option><option value="48.85837, 2.29448">Paris · Champ de Mars</option><option value="">Custom coordinates</option></select>
  <input id=coords value="51.5682, 0.4568" placeholder="Latitude, longitude"><button id=fetch>Fetch 700 m map</button>
@@ -1322,8 +1348,110 @@ function puff(q,dt){
  }
 }
 
+// Visitors walk in during a show, circle the tables and stop to watch the trains.
+// Everyone is drawn from two instanced meshes, so a busy hall costs two draw calls.
+const crowd=[],crowdCap=60,floorY=-3.05
+const bodies=new T.InstancedMesh(shapes[0],mat,crowdCap*6),heads=new T.InstancedMesh(shapes[3],mat,crowdCap)
+for(let m of [bodies,heads]){
+ for(let i=0;i<m.count;i++)m.setColorAt(i,new T.Color(0xffffff))
+ m.count=0;m.frustumCulled=false;m.castShadow=true;scene.add(m)
+}
+let spawnKey=null,spawned=0,spawnWait=0
+const pick=list=>list[Math.floor(Math.random()*list.length)]
+const tint=list=>new T.Color(pick(list))
+// Each visitor keeps to a lane around a table. Lane corners are numbered 0 to 3
+// anticlockwise from the low x, low z corner, and u is a corner plus a share of the next side.
+const laneOf=(p,bay)=>{let c=positionFor(bay);return [c,12+p.lane,7+p.lane]}
+const innerCorner=bay=>{let c=positionFor(bay);return c.x<0?(c.z<0?2:1):(c.z<0?3:0)}
+function lanePoint(c,A,B,u){
+ let i=Math.floor(u)%4,f=u-Math.floor(u),at=[[-A,-B],[A,-B],[A,B],[-A,B]],a=at[i],b=at[(i+1)%4]
+ return {x:c.x+a[0]+(b[0]-a[0])*f,z:c.z+a[1]+(b[1]-a[1])*f}
+}
+function laneRoute(c,A,B,from,to){
+ let gap=((to-from)%4+4)%4,dir=gap<=2?1:-1,need=dir>0?gap:4-gap
+ let k=dir>0?Math.floor(from)+1:Math.ceil(from)-1,done=Math.abs(k-from),out=[]
+ while(done<need-1e-6){out.push(lanePoint(c,A,B,(k%4+4)%4));k+=dir;done++}
+ out.push(lanePoint(c,A,B,to));return out
+}
+function newVisitor(ev){
+ let halls=data.map(d=>hallFor(d.bay)),child=Math.random()<(ev.kids+ev.families*2)/Math.max(1,tally(ev).visitors)
+ return {room:pick(halls),bay:0,u:null,x:(Math.random()-.5)*3,z:25.3,h:pi,look:pi,path:[],wait:0,leaving:false,stride:Math.random()*TAU,
+  lane:.9+Math.random(),s:child?.6+Math.random()*.16:.9+Math.random()*.16,speed:(child?4.6:3.6)+Math.random(),stay:26+Math.random()*34,
+  top:tint([0xc33921,0xe1aa48,0x236684,0x3e4657,0x5c5945,0x2f6b4f,0x8a4a6b,0xd9d2c0]),legs:tint([0x2b3440,0x3d3a36,0x4a5568,0x6b5a45]),skin:tint([0xd6a572,0x9a633e,0xd59162,0xf0c8a0]),hair:tint([0x392c25,0x4f3321,0x1f1b18,0xb9b2a6,0xa9743a])}
+}
+function visit(p,bay){
+ let [c,A,B]=laneOf(p,bay),u=Math.floor(Math.random()*4)+.1+Math.random()*.8,inner=innerCorner(bay)
+ if(bay===p.bay&&p.u!=null)p.path=laneRoute(c,A,B,p.u,u)
+ else{
+  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
+  p.path.push(lanePoint(c,A,B,inner),...laneRoute(c,A,B,inner,u))
+ }
+ p.bay=bay;p.u=u;p.look=[0,-pi/2,pi,pi/2][Math.floor(u)]
+}
+function leave(p){
+ p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
+ p.path.push({x:(Math.random()-.5)*3,z:25.4});p.leaving=true;p.u=null
+}
+function nextStop(p,open){
+ let bays=data.filter(d=>hallFor(d.bay)===p.room).map(d=>d.bay)
+ if(!open||p.stay<=0||!bays.length)return leave(p)
+ visit(p,p.u!=null&&Math.random()<.5?p.bay:pick(bays))
+}
+function stepCrowd(dt){
+ let ev=ledger.event,open=!!ev?.open
+ if(open){
+  if(spawnKey!==ev.at){spawnKey=ev.at;spawned=0}
+  spawnWait-=dt
+  if(spawnWait<=0&&crowd.length<crowdCap&&spawned<tally(ev,arrivedShare(ev)).visitors){spawnWait=.3+Math.random()*.6;spawned++;crowd.push(newVisitor(ev))}
+ }
+ for(let i=crowd.length-1;i>=0;i--){
+  let p=crowd[i],goal=p.path[0]
+  p.stay-=dt
+  if(!goal){
+   p.wait-=dt
+   if(p.leaving){crowd.splice(i,1);continue}
+   if(p.wait<=0||!open)nextStop(p,open)
+   // Standing visitors look along the layout.
+   let gaze=p.look+Math.sin(p.stride+p.wait*.7)*.45-p.h
+   p.h+=Math.atan2(Math.sin(gaze),Math.cos(gaze))*Math.min(1,dt*5)
+   continue
+  }
+  let dx=goal.x-p.x,dz=goal.z-p.z,far=Math.hypot(dx,dz),step=p.speed*dt
+  // Slow down behind anyone walking the same way, so the aisles move in single file.
+  if(far&&crowd.some(q=>q!==p&&q.room===p.room&&q.path.length&&Math.hypot(q.x-p.x,q.z-p.z)<1.6&&(q.x-p.x)*dx+(q.z-p.z)*dz>0&&Math.sin(q.h)*dx+Math.cos(q.h)*dz>far*.3))step*=.3
+  if(far<=step){p.x=goal.x;p.z=goal.z;p.path.shift();if(!p.path.length)p.wait=3+Math.random()*7;continue}
+  p.x+=dx/far*step;p.z+=dz/far*step;p.stride+=step*1.25
+  let turn=Math.atan2(dx,dz)-p.h
+  p.h+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*9)
+ }
+}
+function drawCrowd(){
+ let n=0,b=0
+ for(let p of crowd){
+  // Driving shows only the people gathered round the table in view.
+  let seen=mode==='Hall'?p.room===room&&Math.hypot(p.x-walk.x,p.z-walk.z)>1.5:mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<14.1&&Math.abs(p.z-t.g.position.z)<9.1
+  if(!seen||n>=crowdCap)continue
+  let s=p.s,sin=Math.sin(p.h),cos=Math.cos(p.h),swing=p.path.length?Math.sin(p.stride)*.55:0
+  // A part hangs from a pivot at (x, y) by half its length and swings about the shoulder or hip.
+  const part=(mesh,i,x,y,w,h,d,colour,angle=0)=>{
+   let ly=y-h/2*Math.cos(angle),lz=-h/2*Math.sin(angle)
+   dummy.position.set(p.x+(x*cos+lz*sin)*s,floorY+ly*s,p.z+(lz*cos-x*sin)*s)
+   dummy.rotation.set(angle,p.h,0,'YXZ');dummy.scale.set(w*s,h*s,d*s);dummy.updateMatrix()
+   mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,colour)
+  }
+  for(let a of [-1,1]){
+   part(bodies,b++,a*.29,2.55,.46,2.55,.52,p.legs,a*swing)
+   part(bodies,b++,a*.74,4.5,.3,1.95,.36,p.top,-a*swing*.8)
+  }
+  part(bodies,b++,0,4.6,1.16,2.05,.62,p.top)
+  part(bodies,b++,0,5.62,.84,.3,.86,p.hair)
+  part(heads,n++,0,5.5,.92,.92,.92,p.skin)
+ }
+ bodies.count=b;heads.count=n
+ for(let m of [bodies,heads]){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
+}
+
 tables.forEach(build)
-makeOutside()
 let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='Follow',yaw=-.48,pitch=.39,dist=9.5,focus=new V,walk=new V(0,1.15,0),keys={},paused=ledger.paused,tool='Tree',drag=null,history=[],picking=-1
 function tip(msg){$('tip').replaceChildren();if(msg){let s=document.createElement('span');s.textContent=msg;$('tip').append(s)}}
 function list(){updateExpansion();$('layout').replaceChildren(...data.map((d,i)=>new Option('0'+d.bay+'   '+d.name,i)));$('layout').value=idx;$('credit').innerHTML=data.some(d=>d.osm)?'<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>':''}
@@ -1344,10 +1472,10 @@ function setMode(m){room=hallFor(t.num);cv.style.cursor='';$('tools').scrollTop=
  $('power').oninput=e=>t.target=+e.target.value;$('brake').onclick=()=>{t.target=t.speed=0;$('power').value=0}
  $('reverse').onclick=()=>{t.dir*=-1;$('reverse').textContent=t.dir>0?'Forward':'Reverse'}
  $('stock').onclick=()=>{let el=$('tools');if(!el.hidden){el.hidden=true;return}el.hidden=false;el.innerHTML='<h2>Engine shed</h2><select id=kind><option>Electric</option><option>Diesel</option><option>Steam</option><option>Freight</option></select><p>Body colour</p><input id=paint type=color><p>Trailing vehicles</p><input type=range id=count min=0 max=6>'
- for(let [key,id] of [['stock','kind'],['paint','paint'],['count','count']]){$(id).value=t.d[key];$(id).oninput=e=>{t.d[key]=key==='count'?+e.target.value:e.target.value;build(t);$('model').textContent=spec[t.d.stock][2];save()}}}}
+ for(let [key,id] of [['stock','kind'],['paint','paint'],['count','count']]){$(id).value=t.d[key];$(id).oninput=e=>{t.d[key]=key==='count'?+e.target.value:e.target.value;build(t);$('model').textContent=spec[t.d.stock][2];save();updateHud()}}}}
 function snapshot(){history.push(structuredClone(t.d));if(history.length>30)history.shift()}
 function replace(d){d.bay=t.num;d.gauge=exists(gauges,d.gauge)?d.gauge:'OO';data[idx]=t.d=d;build(t);list();save();updateHud()}
-function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
+function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel();updateHud()
  $('fit').onclick=fit
  $('gauge').value=t.d.gauge||'OO'
  $('gauge').onchange=()=>{snapshot();t.d.gauge=$('gauge').value;build(t);markers();save();updateHud()}
@@ -1394,7 +1522,7 @@ if(mode==='Hall'){act(aimed(e));return}
 if(mode!=='Build')return;let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&tool!=='Erase'&&tool!=='Track')return notice('Scenery limit reached');snapshot()
 if(tool==='Erase'){let i=nearest(a,p,1,1);if(i>=0)a.splice(i,1)}
 else if(tool==='Track'){let best=1.2,ix=-1;for(let i=0;i<500;i++){let d=t.path.getPoint(i/500).distanceTo(p);if(d<best){best=d;ix=Math.floor(i*t.d.points.length/500)}}if(ix>=0&&t.d.points.length<100)t.d.points.splice(ix+1,0,[p.x,p.z])}
-else a.push([tool,p.x,p.z,+$('propSize').value||.65]);build(t);markers();save()}
+else a.push([tool,p.x,p.z,+$('propSize').value||.65]);build(t);markers();save();updateHud()}
 cv.onwheel=e=>{if(view==='Explore')free.y=clamp(free.y+e.deltaY*.006,.23,11);else dist=clamp(dist*Math.exp(e.deltaY*.001),2.35,100)}
 window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='range')return
  if(mode==='Hall'&&e.key.toLowerCase()==='e'&&!e.repeat){act(aimed());return}
@@ -1409,16 +1537,17 @@ const shade=document.createElement('div');shade.className='lens';document.body.a
 let last=performance.now()
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
 if(!modal()){cameraMove(dt);tick(dt)}
-let outside=mode==='Hall'&&room===0
-carpark.visible=outside;doors.visible=pads.visible=mode==='Hall'&&room!==0
-scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
+doors.visible=pads.visible=mode==='Hall'
+scene.fog.density=mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
-warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
+warehouse.visible=mode==='Hall'||mode==='Drive'&&view!=='Orbit'&&dist<12
 for(let q of tables){
  q.g.visible=mode==='Hall'?hallFor(q.num)===room:q===t
  if(!paused)advance(q,dt)
  if(q.g.visible){runTrain(q);puff(q,paused?0:dt)}
 }
+if(!paused)stepCrowd(dt)
+drawCrowd()
 sun.target.position.copy(mode==="Hall"?walk:t.g.position)
 sun.position.copy(sun.target.position).add(new V(7,16,8))
 let pos=t.g.position.clone(),car=t.cars[0]
@@ -1438,4 +1567,7 @@ else{
 }
 shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
 render.render(scene,cam);requestAnimationFrame(loop)}
-list();setMode('Hall');if(saveError)notice('Previous save unavailable. Use Saves to restore a backup.');loop(last)
+list();setMode('Hall')
+if(saveError)notice('Previous save unavailable. Use Saves to restore a backup.')
+else if(!ledger.shows&&!ledger.event)notice('Welcome · Open Events to schedule your first open day')
+loop(last)
