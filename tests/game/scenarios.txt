@@ -208,9 +208,9 @@ assert.equal(roomName(6),'WORKSHOP');assert.equal(roomName(7),'EXHIBITION OFFICE
 walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),null)
 stride('w',6);assert.equal(room,6);assert.equal($('venue').textContent,'WORKSHOP');assert(Math.abs(walk.x)<1e-6&&walk.z>10&&Math.abs(yaw)<1e-9,'workshop at '+[walk.x,walk.z,yaw])
 loop(last+16);assert(dens[6].g.visible&&!dens[7].g.visible&&!warehouse.visible&&hallSets[5].doors.visible)
-// The workbench stops the player and opens the selected table in Build.
+// The workbench stops the player. Building is done at a table, so the bench no longer opens Build.
 keys={w:true};for(let i=0;i<80;i++)move(.05);keys={};assert(walk.z>-9.1&&walk.z<-8.5,'bench stops at '+walk.z)
-pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'bench');act(aimed());assert.equal(mode,'Build');setMode('Hall')
+pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'bench');act(aimed());assert.equal(mode,'Hall')
 // Walking back out of the workshop and across the hall leads into the office, where the computer opens Events.
 enter(6);yaw=pi;stride('w',1);assert.equal(room,1);assert(walk.x<-36&&Math.abs(walk.z)<1e-6)
 loop(last+16);assert(warehouse.visible&&!dens[6].g.visible)
@@ -620,3 +620,17 @@ setMode('Drive')
  assert.deepEqual(p[1],{kind:'board',boarded:true,look:'dots'});assert.deepEqual(p[2],blankWall());assert.deepEqual(p[3],{kind:'wood',boarded:true,look:'sky'});assert(!p[9])
  assert.deepEqual(parseLedger({...blankLedger(),walls:undefined}).walls,parseWalls())
  ledger.walls=keepWalls;ledger.cash=keepCash;stage(keepRoom)}
+// Building needs the player at a table: the Build button refuses from the middle of the hall, the workshop and the car park.
+{let keep=[room,walk.clone(),t],press=()=>[...$('modes').children].find(b=>b.textContent==='Build')
+ setMode('Hall');let q=tables.find(q=>hallFor(q.num)===1);enter(1)
+ walk.set(0,2.32,0);assert(nearTable()===null)
+ let p=positionFor(q.num);walk.set(p.x,2.32,p.z+q.hz+3);assert(nearTable()===q)
+ walk.set(0,2.32,26);assert(nearTable()===null)
+ enter(6);assert(nearTable()===null);enter(0,true);assert(nearTable()===null);enter(keep[0]);walk.copy(keep[1])}
+// The dashed aisle never runs under a table bay: across Halls 1 and 2, front to rear in Hall 3, none round the single big tables.
+assert.deepEqual([1,2,3,4,5,6].map(aisle),['across','across','along',null,null,null])
+// Decorating is done from the corner of the workshop, for any hall that is open.
+{let keepWalls=structuredClone(ledger.walls),keepCash=ledger.cash
+ assert(dens[6].clicks.some(c=>c[5]==='decor'));ledger.cash=500;wallRoom=1;wallMenu()
+ assert(setWall(1,'steel'));assert(setWall(1,'wood'))
+ ledger.walls=keepWalls;ledger.cash=keepCash}

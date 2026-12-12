@@ -34,7 +34,6 @@ for(let j of [-1,1]){for(let s of [-1,1])box(s*21.05,5,j*28,34.9,17,.4,0x52606a)
 for(let x=-36;x<=36;x+=6){if(x)box(x,5,27.6*j,.32,17,.55,charcoal);else box(0,8.85,27.6*j,.32,9.3,.55,charcoal);box(x,10,0,.25,.36,56,charcoal);for(let k=0;k<4;k++)box(x+.69+k*1.36,6,j*27.7,1.23,4.6,.36,0xd1e7ed)}
 for(let z=-26;z<28;z+=6){if(z+2)box(37.6*j,5,z,.5,17,.36,charcoal);else box(37.6*j,8.85,z,.5,9.3,.36,charcoal);box(0,11,z,76,.4,.25,steel);for(let x=-30;x<=30;x+=10){box(x,9.5,z,5,.23,.64,charcoal);box(x,9.35,z,4.85,.1,.52,0xfff9db)}}}
 box(0,13,0,80,.5,60,0x525b63)
-for(let x=-35;x<35;x+=2)for(let z of [-2,2])box(x,-3.05,z,1.3,.02,.095,0xffc455)
 hallArt()
 const warehouse=root,signFaces=root.children.filter(o=>!o.isInstancedMesh)
 finish()
@@ -1049,7 +1048,7 @@ const padsOf=r=>hallSets[r-1]?.pads
 // The workshop and the exhibition office are small rooms with their own walls, floor and furniture.
 // clicks are the things in a room that can be clicked, as [x, z, half width, top, half depth, key].
 // solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
-const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench'],[-11.5,10.4,1.9,-1.7,1.5,'bed'],[-8.3,11.1,.6,-2,.6,'dogfood'],[-6.9,11.1,.6,-2,.6,'dogwater'],[-14.7,10.7,.9,-.6,.9,'sack']],solid:[[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
+const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench'],[-11.5,10.4,1.9,-1.7,1.5,'bed'],[-8.3,11.1,.6,-2,.6,'dogfood'],[-6.9,11.1,.6,-2,.6,'dogwater'],[-14.7,10.7,.9,-.6,.9,'sack'],[10.3,-11.2,1.8,1.4,1.2,'decor']],solid:[[10.3,-11.3,1.8,1.1],[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
  7:{g:new T.Group,clicks:[[0,-6.5,3.7,1.6,1.6,'desk']],solid:[[0,-6.5,3.7,1.5],[0,-9.6,1.1,1],[-15.5,-6,1.2,5.2],[15.5,-3,1.2,6.2],[-11,8.5,2.2,1.2]]},
  8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[-10.58,5.8,1.2,1.5,1.3,'milk'],[.9,-7.5,1.9,.3,1.3,'mug'],[11.3,3.2,.8,3.4,2.6,'hatch']],
   solid:[[0,-7.58,8.4,1.3],[-10.78,-1.5,1.2,4.3],[-10.58,5.8,1.2,1.3],[-5,3.5,2.7,2.7],[5.5,-1.5,2.7,2.7],[10.95,3.2,1.05,2.7]]}}
@@ -1091,6 +1090,13 @@ function makeDens(){
    for(let y of [-2.2,-.6,1,2.6])box(-15.6,y,-1,2.2,.14,12,0x8a633b)
    for(let z of [-6.9,-1,4.9])for(let s of [-1,1])box(-15.6+s*1,.2,z,.16,6.5,.16,0x4d5a60)
    for(let y of [-2.2,-.6,1,2.6])for(let i=0;i<7;i++)box(-15.6,y+.42,-6+i*1.62,1.5,.7,1.2,[0xc33921,0x236684,0xe1aa48,0x2f6b4f,0x8a4a6b][(i+Math.round(y*2)+10)%5])
+   // The decorating corner, right of the workbench: a cupboard of paint tins, rolls of wallpaper, a roller tray and a stepladder.
+   box(10.3,-2.05,-11.3,3.4,2,1.7,0x2f5d62);box(10.3,-1,-11.3,3.6,.14,1.9,0xd9c9a3)
+   ;[0xefe3c8,0xa9bd9c,0xa8cfe0,0xc9805c,0x7d8a92,0xf0d36a].forEach((c,i)=>{box(9+i%3*.62,-.66+Math.floor(i/3)*.56,-11.6,.5,.54,.5,c,0,1);box(9+i%3*.62,-.38+Math.floor(i/3)*.56,-11.6,.52,.04,.52,0xb9c1c4,0,1)})
+   ;[0xb9463c,0x2f6b6b,0xc0553f,0x55784a].forEach((c,i)=>box(11+i*.3,-.2,-11.75,.24,1.5,.24,c,0,1,.12))
+   box(10.9,-.88,-10.85,1.1,.1,.7,0x8c9aa0);box(10.9,-.76,-10.85,.9,.2,.2,0xefe3c8,0,1,0,pi/2);box(10.3,-.8,-10.75,.1,.1,.9,0x885737,.5)
+   for(let e of [-1,1])for(let k of [-1,1])box(12.75+e*.42,-.9,-11.35+k*.5,.09,4.5,.09,0xb9c1c4,0,0,k*.2);for(let i=0;i<5;i++)box(12.75,-2.5+i*.78,-11.35+(i<4?.42-i*.1:0),.9,.07,.3,0xb9c1c4)
+   sign('DECORATING',10.3,3.1,-12.42,5.2,.9,'#0d3434','#ffe1a0')
    // Timber and a sheet of baseboard against the right wall, and a trestle with a module under repair.
    for(let i=0;i<6;i++)box(15.9-i*.16,.6+i*.1,-5.6,.14,7.3+i*.2,1.1,0xc9a36c,0,0,0,-.09)
    box(15.6,-.4,-8.4,.2,5.3,3.4,0xb98a55,0,0,0,-.1);box(15.4,-2.6,-11.3,1.6,.9,2.2,0x4d5a60)
@@ -1509,8 +1515,10 @@ function decorate(r,look){
  ledger.cash-=cost;f.look=look;notice('Hall '+r+' decorated · '+(paints[look]||papers[look])[0]);save();updateHud();return true
 }
 function wallMenu(){
- let r=room,f=ledger.walls[r];if(!f)return
- $('wallSlot').textContent='HALL '+r;$('wallCash').textContent=money(ledger.cash)+' available'
+ let r=has(wallRoom)?wallRoom:1,f=ledger.walls[r]
+ $('wallHalls').innerHTML=[1,2,3,4,5].filter(has).map(h=>'<button data-k='+h+' class="'+(h===r?'on':'')+'">Hall '+h+'</button>').join('')
+ for(let b of $('wallHalls').children)b.onclick=()=>{wallRoom=+b.dataset.k;wallMenu()}
+ $('wallSlot').textContent='DECORATING';$('wallCash').textContent=money(ledger.cash)+' available'
  $('wallKinds').innerHTML=Object.entries(wallKinds).map(([k,[name,note]])=>'<button data-k='+k+' class="'+(f.kind===k?'on':'')+'"><b>'+name+'</b><small>'+note+'</small><small>'+(f.kind===k?'In place':k==='board'&&!f.boarded?money(wallCost(r,'board')):'Free')+'</small></button>').join('')
  for(let b of $('wallKinds').children)b.onclick=()=>{setWall(r,b.dataset.k);wallMenu()}
  $('wallLooksNote').textContent=f.kind==='board'?'Paint is '+money(wallCost(r,'paint'))+' and wallpaper '+money(wallCost(r,'paper'))+' for this hall, each time you change it.':'Plasterboard the walls first, then choose a paint or a wallpaper.'
@@ -1518,7 +1526,8 @@ function wallMenu(){
  $('wallLooks').innerHTML=Object.entries(paints).map(([k,v])=>pick(k,v,'paint')).join('')+Object.entries(papers).map(([k,v])=>pick(k,v,'paper')).join('')
  for(let b of $('wallLooks').children)b.onclick=()=>{decorate(r,b.dataset.k);wallMenu()}
 }
-$('decor').onclick=()=>{if(!ledger.walls[room]||mode!=='Hall')return;keys={};wallMenu();$('wallsBox').showModal()}
+let wallRoom=1
+function decorating(){keys={};wallMenu();$('wallsBox').showModal()}
 $('wallsClose').onclick=()=>$('wallsBox').close()
 function makePot(){
  begin(pot)
@@ -1622,6 +1631,14 @@ function floorTag(label,price){
  let m=new T.Mesh(new T.PlaneGeometry(8.4,4.2),new T.MeshBasicMaterial({map,transparent:true,opacity:.42,depthWrite:false}))
  m.rotation.x=-pi/2;m.position.y=-3.03;root.add(m)
 }
+// Which way a hall's aisle can run without passing under a table bay.
+function aisle(r){
+ let bays=baysIn(r).map(n=>[positionFor(n),halfSize(n)])
+ if(!bays.length)return null
+ if(bays.every(([p,[,hz]])=>Math.abs(p.z)-hz>3))return 'across'
+ if(bays.every(([p,[hx]])=>Math.abs(p.x)-hx>3))return 'along'
+ return null
+}
 function hallParts({r,doors,pads}){
  clear(doors);clear(pads)
  if(!has(r))return
@@ -1630,6 +1647,14 @@ function hallParts({r,doors,pads}){
  if(r===1)shutDoor('front','EXIT   /   CAR PARK')
  for(let [w,h] of exits(r))at(w,()=>doorway(r,w,roomName(h)))
  for(let h of shut(r))shutDoor(hallPlan[h].wall,'HALL '+h+'   /   '+money(hallPlan[h].price))
+ // The dashed aisle runs across the hall, or from front to rear where tables stand in the way, or not at all round one big table.
+ let lane=aisle(r)
+ if(lane){
+  let wide=roomScale(r);begin(doors)
+  let far=(lane==='across'?35:25)*wide
+  for(let u=-far;u<far;u+=2)for(let e of [-2,2])lane==='across'?box(u+.65,-3.05,e,1.3,.02,.095,0xffc455):box(e,-3.05,u+.65,.095,.02,1.3,0xffc455)
+  finish()
+ }
  for(let n of baysIn(r)){
   let p=positionFor(n),[hx,hz]=halfSize(n)
   // Painted corners mark every bay of this hall at its own size, whether or not a table stands in it.
@@ -1751,7 +1776,8 @@ function act(key){
   if(d.wet<.5&&d.water){d.water--;d.wet=Math.min(1,d.wet+.5)}
   save();updateHud();return
  }
- if(key==='bench')return setMode('Build')
+ if(key==='bench')return notice('Building is done at the table · Walk up to one in a hall and press Build')
+ if(key==='decor')return decorating()
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
  if(key==='milk')return stockMilk()
@@ -2824,9 +2850,14 @@ $('layout').onchange=e=>select(e.target.value)
 $('pause').onclick=()=>{paused=ledger.paused=!paused;updateHud();save()}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 // The table nearest to where the player stands, among those in the room they are in.
+// The table the player is standing at: the nearest one in this hall whose edge is within a few steps.
+const reach=4.5
 function nearTable(){
- let best=1e9,found=null
- for(let q of tables)if(hallFor(q.num)===room){let p=positionFor(q.num),e=Math.hypot(p.x-walk.x,p.z-walk.z);if(e<best){best=e;found=q}}
+ let best=reach,found=null
+ for(let q of tables)if(hallFor(q.num)===room){
+  let p=positionFor(q.num),e=Math.hypot(Math.max(0,Math.abs(p.x-walk.x)-q.hx),Math.max(0,Math.abs(p.z-walk.z)-q.hz))
+  if(e<best){best=e;found=q}
+ }
  return found
 }
 // Where to stand to look at a table: in front of it, or behind it when something is in the way in front.
@@ -2841,7 +2872,9 @@ function setMode(m){let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.v
  $('modes').innerHTML=['Build','Hall'].map(a=>'<button class="'+(a===m?'on':'')+'">'+a+'</button>').join('')
  // Build opens the table the player is standing at.
  for(let b of $('modes').children)b.onclick=()=>{
-  let q=b.textContent==='Build'&&mode==='Hall'&&room?nearTable():null
+  let q=b.textContent==='Build'&&mode==='Hall'?nearTable():null
+  // Building is done at the table itself, so from the hall the player has to be standing at one.
+  if(b.textContent==='Build'&&mode==='Hall'&&!q)return notice('Walk up to a table to build on it')
   if(q&&q!==t){idx=tables.indexOf(q);t=q;currentBay=t.num;history=[];future=[];list();save()}
   setMode(b.textContent)
  }
@@ -2982,7 +3015,7 @@ if($('arcadeBox').open){requestAnimationFrame(loop);return}
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
-carpark.visible=outside;potSign();eventSign();$('decor').hidden=mode!=='Hall'||!ledger.walls[room];cafeArt();dogArt();stepDog(dt,now)
+carpark.visible=outside;potSign();eventSign();cafeArt();dogArt();stepDog(dt,now)
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
