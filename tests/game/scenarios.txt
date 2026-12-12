@@ -943,3 +943,11 @@ console.log('Calendar, rests between events and competitions passed')
  enter(1);walk.set(30,2.32,20);let near=0;for(let i=0;i<3000;i++){stepDog(.05,i);if(dogAt.room===1&&gap()<3.7)near++};assert(near<1500,'a roaming dog does not keep to heel')
  ledger.dog=parseDog(JSON.parse(keep));opened=keepOpen;Object.assign(dogAt,{room:at[0],x:at[1],z:at[2],goal:null});enter(1)}
 console.log('Dog follows or roams passed')
+
+// The house button takes the player to the front door of Hall 1 from any room and from a table.
+{let keepOpen=opened;opened=[2,3];setMode('Hall');enter(3);walk.set(9,2.32,-9);yaw=2;$('home').onclick()
+ assert.equal(mode,'Hall');assert.equal(room,1);assert.deepEqual([walk.x,walk.z,yaw],[0,23.8*roomScale(1),0]);assert(/front door/.test($('notice').textContent))
+ select(0);loop(last+16);assert.equal(mode,'Drive');$('home').onclick();assert.equal(mode,'Hall');assert.equal(room,1);assert.equal(walk.z,23.8*roomScale(1))
+ enter(8);$('home').onclick();assert.equal(room,1);enter(0);$('home').onclick();assert.equal(room,1)
+ opened=keepOpen;rebuildHall()}
+console.log('Home button passed')
