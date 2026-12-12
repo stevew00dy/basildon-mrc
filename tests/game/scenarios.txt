@@ -241,10 +241,13 @@ pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eve
  Math.random=()=>.1
  for(let i=0;i<20;i++){let p=newVisitor(false,1);leave(p);assert(!p.path.some(g=>g.buy))}
  walk.set(6,2.32,3.2);yaw=-pi/2;pitch=.2;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'hatch')
- // The hatch in the tea room and the hatch in Hall 1 are the same place.
- {let spot=dens[8].clicks.find(c=>c[5]==='hatch'),at=new V(spot[0]+.7,0,spot[1]).applyMatrix4(between(8,1));assert(at.distanceTo(new V(-38.2,0,hatchAt))<1,'tea room hatch is at '+[at.x,at.z]+' in Hall 1')}
+ // The hatch is on the wall between the tea room and Hall 1, 10.4 wide on both sides. In the hall there is wall either side of it,
+ // between the workshop door frame and the end of the hall; in the tea room it is centred on its wall.
+ {let spot=dens[8].clicks.find(c=>c[5]==='hatch'),at=new V(spot[0]+.7,0,spot[1]).applyMatrix4(between(8,1));assert(Math.abs(at.x+38.2)<1,'tea room hatch is at '+[at.x,at.z]+' in Hall 1')
+  assert.equal(spot[4],hatchHalf);assert.equal(hatchHalf,5.2);assert.equal(spot[1],0)
+  assert(-4.61-(hatchAt+hatchHalf)>5&&hatchAt-hatchHalf+27.8>5)}
  ledger.cash=100;act('hatch');assert($('addBoard').open&&$('accept').disabled);assert.equal($('buyTitle').textContent,'Add a serving hatch');$('accept').onclick();assert(!ledger.cafe.hatch);$('addBoard').close()
- ledger.cash=400;enter(1);walk.set(-30,2.32,-23);yaw=pi/2;pitch=.15;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'hatch');act(aimed())
+ ledger.cash=400;enter(1);walk.set(-30,2.32,hatchAt-4);yaw=pi/2;pitch=.15;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'hatch');act(aimed())
  assert.equal($('accept').textContent,'Add · £150');$('accept').onclick();assert(ledger.cafe.hatch);assert.equal(ledger.cash,250);assert.equal(mode,'Hall');assert.equal(room,1)
  act('hatch');assert(!$('addBoard').open);assert(/Tea 30 · Coffee 10 · Snacks 12 · Milk 0 · No drinks can be sold without milk/.test($('notice').textContent))
  // With no milk in the fridge only snacks sell. The fridge is stocked by clicking it, up to what it holds.
