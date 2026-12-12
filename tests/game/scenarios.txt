@@ -951,3 +951,9 @@ console.log('Dog follows or roams passed')
  enter(8);$('home').onclick();assert.equal(room,1);enter(0);$('home').onclick();assert.equal(room,1)
  opened=keepOpen;rebuildHall()}
 console.log('Home button passed')
+
+// The pause button is an icon with no word: two bars while the clock runs, a play triangle while it is paused.
+{let was=paused;paused=false;updateHud();assert(/<rect/.test($('pause').innerHTML)&&!/Pause|Play/.test($('pause').innerHTML));assert.equal($('pause').title,'Pause')
+ $('pause').onclick();assert(paused);assert(/<path/.test($('pause').innerHTML)&&!/<rect/.test($('pause').innerHTML));assert.equal($('pause').title,'Play')
+ $('pause').onclick();assert(!paused&&/<rect/.test($('pause').innerHTML));if(was!==paused)$('pause').onclick()}
+console.log('Pause icon passed')
