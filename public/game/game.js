@@ -180,7 +180,7 @@ function rating(d){
  return Math.max(1,Math.min(5,stars)-(d.fault?1:0))
 }
 // Track breaks where a corner is tighter than this radius, or where a model stands on the line.
-const tightRadius=1.1,onLine=.4,repairCost=q=>q.num>9?50:q.num>4?35:20
+const tightRadius=1.1,onLine=.4,repairCost=q=>q.num>10?50:q.num>4?35:20
 // The weak spots on the route the train is running, cached until the table or its points change.
 function hazards(q){
  if(q.haz&&q.hazRail===q.rail)return q.haz
@@ -427,12 +427,12 @@ $('book').onclick=()=>{
  ledger.cash-=fees[type];ledger.event={type,at:ledger.minute}
  $('eventsBox').close();openShow(ledger.event);updateHud()
 }
-const limit=11,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,500,600,900,1200,1400,2500,2500],tag=n=>String(n).padStart(2,'0')
+const limit=12,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,500,600,900,1000,1200,1400,2500,2500],tag=n=>String(n).padStart(2,'0')
 const money=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB')
 // Hall 1 leads to Hall 2 through its rear wall, and Hall 2 leads on to Halls 3, 4 and 5 through its rear, left and right walls.
 const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'A larger hall with two standard tables, one large 32 by 18 table and doors to three more halls.'},3:{from:2,wall:'rear',price:1500,name:'third',pitch:'A hall for two large 32 by 18 tables, one either side of the aisle.'},4:{from:2,wall:'left',price:2500,name:'fourth',pitch:'A hall given over to one full-size 48 by 28 table.'},5:{from:2,wall:'right',price:2500,name:'fifth',pitch:'A hall given over to one full-size 48 by 28 table.'}}
 // Bay number to hall, centre and half size.
-const bayPlan=[,[1,-15,-11,12,7],[1,15,-11,12,7],[1,-15,11,12,7],[1,15,11,12,7],[2,-20,15,12,7],[2,20,15,12,7],[2,-23,-16,16,9],[3,-22,0,16,9],[3,22,0,16,9],[4,0,0,24,14],[5,0,0,24,14]]
+const bayPlan=[,[1,-15,-11,12,7],[1,15,-11,12,7],[1,-15,11,12,7],[1,15,11,12,7],[2,-20,15,12,7],[2,20,15,12,7],[2,-23,-16,16,9],[2,23,-16,16,9],[3,-22,0,16,9],[3,22,0,16,9],[4,0,0,24,14],[5,0,0,24,14]]
 let preventOverwrite=false;let archived=[],opened=[],currentBay=1,saveError=false
 const has=r=>r===1||opened.includes(r)
 function newBoard(style,name){
@@ -445,12 +445,13 @@ function validBoard(d){
  return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.lift==null||Number.isFinite(d.lift)&&Math.abs(d.lift)<24)&&(d.fault==null||Array.isArray(d.fault)&&d.fault.length===3&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked'].includes(d.fault[2]))
 }
 function parseClub(state){
- if(!state||![1,2,3].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
+ if(!state||![1,2,3,4].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
  // Before schema 3 the second hall held four large tables, numbered 5 to 8. They keep their size in the large bays of today's halls.
- let bays=new Set(),moved=state.schema<3?{5:7,6:8,7:9,8:10}:{},halls=new Set(state.schema===3&&Array.isArray(state.halls)?state.halls.filter(h=>hallPlan[h]):[])
+ // Schema 4 gave the second hall a fourth table, number 8, so the tables of Halls 3 to 5 moved up by one.
+ let bays=new Set(),moved=state.schema<3?{5:7,6:9,7:10,8:11}:state.schema===3?{8:9,9:10,10:11,11:12}:{},halls=new Set(state.schema>=3&&Array.isArray(state.halls)?state.halls.filter(h=>hallPlan[h]):[])
  let tables=state.tables.map((d,i)=>{
   let bay=state.schema===1?i+1:moved[d.bay]||d.bay
-  if(!Number.isInteger(bay)||bay<1||bay>limit||bays.has(bay)||state.schema===2&&d.bay>8)throw Error('Invalid table number')
+  if(!Number.isInteger(bay)||bay<1||bay>limit||bays.has(bay)||state.schema===2&&d.bay>8||state.schema===3&&d.bay>11)throw Error('Invalid table number')
   bays.add(bay);return {...d,bay}
  })
  if(!bays.has(1))throw Error('Missing first table')
@@ -459,7 +460,7 @@ function parseClub(state){
  for(let h of [...halls])if(h>2)halls.add(2)
  halls.delete(1)
  let current=moved[state.currentBay]||state.currentBay
- return {schema:3,ledger:parseLedger(state.ledger),tables,halls:[...halls].sort(),currentBay:bays.has(current)?current:1,archived:Array.isArray(state.archived)?state.archived.filter(validBoard).slice(0,4):[]}
+ return {schema:4,ledger:parseLedger(state.ledger),tables,halls:[...halls].sort(),currentBay:bays.has(current)?current:1,archived:Array.isArray(state.archived)?state.archived.filter(validBoard).slice(0,4):[]}
 }
 function readClub(){
  try{
@@ -472,7 +473,7 @@ function readClub(){
 }
 let data=readClub()
 window.onpagehide=()=>save()
-function clubState(){return {schema:3,ledger,currentBay,halls:opened,tables:data,archived}}
+function clubState(){return {schema:4,ledger,currentBay,halls:opened,tables:data,archived}}
 function save(){
  try{if(preventOverwrite)throw Error();localStorage.setItem(clubKey,JSON.stringify(clubState()));saveError=false}
  catch{saveError=true}
