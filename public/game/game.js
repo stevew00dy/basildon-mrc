@@ -1113,7 +1113,7 @@ function footprint(kind,size,rot=0,k=1){
 const hallFor=n=>bayPlan[n][0],baysIn=r=>bayPlan.flatMap((b,n)=>b&&b[0]===r?[n]:[])
 // Every hall after the first is a fifth larger. Tables are 24 by 14, 32 by 18 or 48 by 28.
 const roomScale=r=>r===8?.32:r>5?.45:r>1?1.2:1
-const halfSize=n=>bayPlan[n].slice(3)
+const halfSize=n=>bayPlan[n].slice(3),ctlX=()=>2.75
 // Half the width and depth of the table being built.
 let HX=12,HZ=7
 function positionFor(n){return new V(bayPlan[n][1],0,bayPlan[n][2])}
@@ -1855,6 +1855,8 @@ function aimed(e){
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
+   // The control box on the front of a table drives its train. It stands proud of the table, so it wins over it.
+   if(owned)test(p.x+ctlX(hx),p.z+hz+.42,.95,.25,.4,'ctl'+n,.1)
   }
  }else test(0,-26.21,4,5.3,.42,'front')
  return result
@@ -1875,7 +1877,15 @@ function act(key){
   let i=data.findIndex(d=>d.bay===key)
   // A table with broken track is repaired where it stands before it can be opened.
   if(i>=0&&data[i].fault)return repair(tables[i])
-  return i<0?offer(key):select(i)
+  if(i<0)return offer(key)
+  // Building is done at the table itself, so the player has to be standing at it.
+  if(nearTable()!==tables[i])return notice('Walk up to the table to build on it')
+  return openTable(i,'Build')
+ }
+ if(typeof key==='string'&&key.startsWith('ctl')){
+  let i=data.findIndex(d=>d.bay===+key.slice(3))
+  if(nearTable()!==tables[i])return notice('Walk up to the table to drive its train')
+  return openTable(i,'Drive')
  }
  if(key==='pot'){
   let sum=ledger.donations
@@ -1911,7 +1921,7 @@ function act(key){
   if(d.wet<.5&&d.water){d.water--;d.wet=Math.min(1,d.wet+.5)}
   save();updateHud();return
  }
- if(key==='bench')return notice('Building is done at the table · Walk up to one in a hall and press Build')
+ if(key==='bench')return notice('Building is done at the table · Walk up to one in a hall and click it')
  if(key==='decor')return decorating()
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
@@ -2595,6 +2605,12 @@ function station(name){
 }
 function build(t){dimensions(t);HX=t.hx;HZ=t.hz;let {g,d}=t;t.haz=t.report=null;if(t.mark)g.remove(t.mark);if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,2*HX,.59,2*HZ,oak);box(0,-.068,0,2*HX-.04,.12,2*HZ-.04,d.style===2?0xc0b377:0x91b855)
 for(let a of [-1,1])for(let b of [-1,1])box(a*(HX-1),-1.8,b*(HZ-1),.4,2.5,.4,oak)
+// The control box on the front of the table: click it in the hall to drive the train.
+{let x=ctlX(HX),z=HZ+.42
+ box(x,-.22,z,1.9,.5,.8,0x24393b);box(x,.045,z,1.9,.05,.8,0x3a5557)
+ box(x-.5,.14,z,.34,.16,.34,0xd9412f,0,1);box(x+.1,.2,z,.07,.3,.07,0xe8e2d2,0,0,.5);box(x+.1,.36,z-.08,.16,.1,.16,0xffc455,0,3)
+ box(x+.62,.1,z-.15,.14,.08,.14,0x58c96b,0,1);box(x+.62,.1,z+.15,.14,.08,.14,0xffc455,0,1)
+ sign('DRIVE',x,-.22,z+.41,1.5,.3,'#102e31','#fbd88e')}
 boardRim(d,t.num)
 soil(d.style);track(t);wireRun(t)
 if(!d.blank&&d.water)waterway(t)
@@ -3026,17 +3042,16 @@ function standBy(q){
  let p=positionFor(q.num),[,hz]=halfSize(q.num),far=27.3*roomScale(hallFor(q.num))-.9
  walk.set(p.x,2.32,Math.min(p.z+hz+3.2,far));yaw=0;pitch=.42
 }
+// Open a table from the hall: clicking the table builds on it, clicking its control box drives its train.
+function openTable(i,m){
+ if(tables[i]!==t){idx=i;t=tables[i];currentBay=t.num;history=[];future=[];list();save()}
+ setMode(m)
+}
 function setMode(m){let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
- // Drive has no button. A table opens in Drive when it is clicked in the hall or picked from the table list.
- $('modes').innerHTML=['Build','Hall'].map(a=>'<button class="'+(a===m?'on':'')+'">'+a+'</button>').join('')
- // Build opens the table the player is standing at.
- for(let b of $('modes').children)b.onclick=()=>{
-  let q=b.textContent==='Build'&&mode==='Hall'?nearTable():null
-  // Building is done at the table itself, so from the hall the player has to be standing at one.
-  if(b.textContent==='Build'&&mode==='Hall'&&!q)return notice('Walk up to a table to build on it')
-  if(q&&q!==t){idx=tables.indexOf(q);t=q;currentBay=t.num;history=[];future=[];list();save()}
-  setMode(b.textContent)
- }
+ // There are no mode buttons. A table is clicked to build on it, its control box or its train is clicked to drive, and Esc leaves.
+ // The one button is for a phone, which has no Esc key.
+ $('modes').hidden=m==='Hall';$('modes').innerHTML='<button title="Back to the hall · Esc">Leave table</button>'
+ for(let b of $('modes').children)b.onclick=()=>setMode('Hall')
  let dock=$('dock');dock.innerHTML=''
  // Coming back from a table, the player stands at that table.
  if(m==='Hall'){hallMode();if(booted&&from!=='Hall'){standBy(t);updateHud()}booted=true;return}
@@ -3121,6 +3136,10 @@ function markers(){
 }
 const cv=render.domElement,ray=new T.Raycaster,ground=new T.Plane(new V(0,1,0),0)
 function hit(e){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);return ray.ray.intersectPlane(ground,new V)}
+function onTrain(e){
+ ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
+ return !t.d.blank&&ray.intersectObjects(t.cars,true).length>0
+}
 function local(e){let p=hit(e);if(p){p.sub(t.g.position);if(Math.abs(p.x)<t.hx-.5&&Math.abs(p.z)<t.hz-.4)return p}}
 function nearest(items,p,max,offset=0){let i=-1;items.forEach((o,j)=>{let d=Math.hypot(o[offset]-p.x,o[offset+1]-p.z);if(d<max){i=j;max=d}});return i}
 cv.onpointerdown=e=>{if(mode==='Drive'&&view==='Cab'){changeView('Explore');$('view').value='Explore'}drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId);if(mode==='Build'&&(tool==='Track'||tool==='Move'||tool==='Junction'&&!draft)){let p=local(e);if(p){
@@ -3135,7 +3154,10 @@ yaw=drag[2]-(e.clientX-drag[0])*.006;pitch=clamp(drag[3]+(e.clientY-drag[1])*.00
 cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;ghost.visible=ghostModel.visible=false;save();return}if(!click){if(mode==='Hall')highlight(null);return}
 if(mode==='Hall'){act(aimed(e));return}
 if(t.d.fault){let p=hit(e);if(p&&Math.hypot(p.x-t.g.position.x-t.d.fault[0],p.z-t.g.position.z-t.d.fault[1])<1.1){repair(t);return}}
-if(mode!=='Build')return;let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&!['Erase','Track','Junction'].includes(tool))return notice('Scenery limit reached');snapshot()
+if(mode!=='Build')return
+// A click on the train in Build drives it.
+if(onTrain(e)){setMode('Drive');return}
+let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&!['Erase','Track','Junction'].includes(tool))return notice('Scenery limit reached');snapshot()
 if(tool==='Erase'){let i=nearest(a,p,1,1),j=(t.d.branches||[]).findIndex(br=>nearest(br.pts,p,.8)>=0),k=nearest(t.d.points,p,.74)
  // A gold node wins over a model only when the click is nearer to it.
  if(k>=0&&i>=0&&Math.hypot(a[i][1]-p.x,a[i][2]-p.z)<Math.hypot(t.d.points[k][0]-p.x,t.d.points[k][1]-p.z))k=-1
@@ -3161,9 +3183,9 @@ window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='ra
  if(e.key.startsWith('Arrow'))e.preventDefault()
  if(e.key.toLowerCase()==='r'&&mode==='Build'&&isModel(tool)){spin=mod(spin+(e.shiftKey?-1:1)*pi/4,TAU);$('propTurn')?.oninput?.({target:{value:Math.round(spin*180/pi)}});ghostKey=''}
  if(e.key.toLowerCase()==='h'&&!e.repeat&&mode==='Drive')document.body.classList.toggle('cinema')
- if(e.key==='Escape'){document.body.classList.remove('cinema')
-  // Esc first cancels a junction being laid. Otherwise it leaves Build for the hall, to stand at the front of the table.
-  if(draft&&mode==='Build'){draft=null;build(t);markers();notice('Junction cancelled')}else if(mode==='Build')setMode('Hall')}
+ if(e.key==='Escape'){let hid=document.body.classList.contains('cinema');document.body.classList.remove('cinema')
+  // Esc first cancels a junction being laid, or brings back hidden controls. Otherwise it leaves the table for the hall, to stand at its front.
+  if(draft&&mode==='Build'){draft=null;build(t);markers();notice('Junction cancelled')}else if(mode!=='Hall'&&!hid)setMode('Hall')}
  keys[e.key.toLowerCase()]=true};window.onkeyup=e=>keys[e.key.toLowerCase()]=false;window.onblur=()=>keys={}
 cv.style??={}
 cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}

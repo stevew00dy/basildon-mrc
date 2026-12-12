@@ -629,8 +629,8 @@ setMode('Drive')
  assert.deepEqual(p[1],{kind:'board',boarded:true,look:'dots'});assert.deepEqual(p[2],blankWall());assert.deepEqual(p[3],{kind:'wood',boarded:true,look:'sky'});assert(!p[9])
  assert.deepEqual(parseLedger({...blankLedger(),walls:undefined}).walls,parseWalls())
  ledger.walls=keepWalls;ledger.cash=keepCash;stage(keepRoom)}
-// Building needs the player at a table: the Build button refuses from the middle of the hall, the workshop and the car park.
-{let keep=[room,walk.clone(),t],press=()=>[...$('modes').children].find(b=>b.textContent==='Build')
+// Building needs the player at a table.
+{let keep=[room,walk.clone(),t]
  setMode('Hall');let q=tables.find(q=>hallFor(q.num)===1);enter(1)
  walk.set(0,2.32,0);assert(nearTable()===null)
  let p=positionFor(q.num);walk.set(p.x,2.32,p.z+q.hz+3);assert(nearTable()===q)
@@ -699,5 +699,14 @@ for(let q of tables){
  let p=positionFor(q.num);assert.equal(walk.x,p.x);assert(walk.z>p.z+q.hz&&walk.z<p.z+q.hz+3.3,'front of table '+q.num+' at '+walk.z);assert.equal(yaw,0);assert(nearTable()===q)
 }
 {setMode('Build');draft={};window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Build');assert.equal(draft,null);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')
- // Esc does nothing of the kind in the hall or while driving.
- window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');select(0);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Drive');goTable(0)}
+ // Esc does nothing in the hall. While driving it goes back to the hall too, unless it is bringing back hidden controls.
+ window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');select(0);document.body.classList.add('cinema');window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Drive')
+ window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');assert(nearTable()===tables[0])}
+// There are no mode buttons. In the hall a click on a table builds on it and a click on its control box drives it, both only from beside the table.
+// In Build a click on the train drives it. Leave table is the only button, shown away from the hall.
+{let q=tables.find(q=>!q.d.fault&&!q.d.blank),i=tables.indexOf(q);goTable(i);assert($('modes').hidden)
+ walk.set(0,2.32,26);if(nearTable()!==q){act(q.num);assert.equal(mode,'Hall');act('ctl'+q.num);assert.equal(mode,'Hall')}
+ goTable(i);act(q.num);assert.equal(mode,'Build');assert(t===q);assert(!$('modes').hidden);assert(/^<button[^>]*>Leave table<\/button>$/.test($('modes').innerHTML))
+ setMode('Hall');assert($('modes').hidden)
+ act('ctl'+q.num);assert.equal(mode,'Drive');assert(t===q);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')
+ goTable(i)}

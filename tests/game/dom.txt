@@ -1,5 +1,5 @@
 let els={},ctx={beginPath(){},moveTo(){},lineTo(){},arc(){},stroke(){},fill(){},createRadialGradient(){return {addColorStop(){}}},createLinearGradient(){return {addColorStop(){}}},fillRect(){},strokeRect(){},fillText(){}}
-globalThis.document={body:{classList:{remove(){},toggle(){}},append(){},prepend(){}},createElement:()=>({getContext:()=>ctx}),getElementById:k=>els[k]??={children:[],showModal(){this.open=true},close(){this.open=false},append(){},replaceChildren(){}}}
+globalThis.document={body:{classList:{set:new Set,add(k){this.set.add(k)},remove(k){this.set.delete(k)},toggle(k,on=!this.set.has(k)){on?this.set.add(k):this.set.delete(k)},contains(k){return this.set.has(k)}},append(){},prepend(){}},createElement:()=>({getContext:()=>ctx}),getElementById:k=>els[k]??={children:[],showModal(){this.open=true},close(){this.open=false},append(){},replaceChildren(){}}}
 globalThis.Option=class{}
 globalThis.window={};globalThis.localStorage={getItem(k){return this[k]},setItem(k,v){this[k]=v}};globalThis.requestAnimationFrame=()=>{}
 let innerWidth=1400,innerHeight=850,devicePixelRatio=1
