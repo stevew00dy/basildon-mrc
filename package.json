@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test:game": "node tests/game/check.mjs && node tests/game/arcade.mjs",
     "deploy": "npm run build && gh-pages -d dist"
   },
   "devDependencies": {

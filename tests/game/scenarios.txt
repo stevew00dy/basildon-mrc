@@ -1,0 +1,1033 @@
+import assert from 'node:assert/strict'
+// The club's staff wander at random, so they are kept out of the halls until the tests written for them at the end.
+const park=p=>Object.assign(p,{room:-1,path:[],wait:Infinity})
+staff.forEach(park)
+assert.equal(mode,'Hall')
+assert.equal(walk.z,23.8)
+assert.equal(padsOf(1).children.length,3)
+let start=walk.clone()
+keys={w:true,shift:true};move(.1);keys={}
+assert.equal(start.distanceTo(walk),1.5)
+act('front');loop(last+16)
+assert(carpark.visible&&!warehouse.visible&&!t.g.visible)
+act('front');loop(last+16);assert.equal(room,1)
+cam.updateMatrixWorld()
+for(let n of [1,2,3,4]){
+ let p=positionFor(n);if(n!==1)p.y=-3.03;p.project(cam)
+ let pick=aimed({clientX:(p.x+1)*innerWidth/2,clientY:(1-p.y)*innerHeight/2})
+ console.log('bay',n,p.x.toFixed(2),p.y.toFixed(2),pick)
+ assert.equal(pick,n)
+ highlight(pick)
+}
+highlight(null)
+// Free bays carry a flat floor tag and no standing sign. The hall has one hanging club sign.
+for(let g of padsOf(1).children)assert.equal(g.children.filter(o=>!o.isInstancedMesh).length,1)
+for(let g of padsOf(1).children)assert(g.children.every(o=>o.isInstancedMesh||Math.abs(o.rotation.x+Math.PI/2)<1e-9))
+assert.equal(warehouse.children.filter(o=>o.isMesh&&!o.isInstancedMesh).length,2)
+// The club's real layouts lead the list and the first of them is suggested.
+act(3);assert.deepEqual(layoutOptions().length,choices.length);assert.equal(choices[+$('theme').value][0],'Dinas Mawddwy');assert.equal($('newGauge').value,'O')
+assert($('accept').disabled);$('accept').onclick();assert.equal(data.length,1);$('cancel').onclick()
+// A table bought in the hall leaves the player standing where they were, still in the hall.
+{let at=walk.clone(),look=[yaw,pitch];act(2);$('boardName').value='Steve’s line';$('accept').onclick();assert.equal(t.d.name,'Steve’s line');assert.equal(ledger.cash,25)
+ assert.equal(mode,'Hall');assert.equal(room,1);assert(walk.equals(at));assert.deepEqual([yaw,pitch],look);assert.equal(padsOf(1).children.length,2);loop(last+16);assert(t.g.visible)}
+assert.equal(t.num,2);assert(t.d.tunnel)
+// The older tests book events back to back, so this helper clears the rest between events. The calendar test below checks it.
+function book(k){
+ ledger.ran={};$('events').onclick();eventPick=k;office()
+ assert(!$('book').disabled);$('book').onclick()
+}
+// An open day opens as soon as it is booked, sells tickets as visitors arrive, then closes after three game hours.
+chance=()=>.5
+let plan=turnout(0,1)
+assert(plan.gross>0&&turnout(1,1).gross>plan.gross&&turnout(2,1).gross>turnout(1,1).gross)
+book(0);assert(ledger.event.open);assert.equal($('events').textContent,'Show open')
+let before=ledger.minute
+$('pause').onclick();tick(11);assert.equal(ledger.minute,before)
+$('pause').onclick();assert.equal(ledger.shows,0);assert.equal(ledger.event.note,'A steady trickle of visitors')
+// Visitors walk the aisles without crossing a table, and the hall empties after closing.
+let peak=0,walked=0
+function inHall(p){
+ let k=roomScale(p.room),ways=exits(p.room).map(e=>e[0])
+ // Only an open doorway lets a visitor past the walking area of a hall.
+ let door=ways.some(w=>sideWall(w)?Math.abs(p.z)<2&&Math.abs(p.x)<38.21*k&&(w==='left'?p.x<0:p.x>0):Math.abs(p.x)<2&&Math.abs(p.z)<28.21*k&&(w==='rear'?p.z<0:p.z>0))
+ assert((Math.abs(p.x)<37*k&&Math.abs(p.z)<26*k||door)&&Number.isFinite(p.h),'visitor outside hall '+[p.room,p.x,p.z])
+ for(let q of tables)if(hallFor(q.num)===p.room)assert(Math.abs(p.x-q.g.position.x)>q.hx+.5||Math.abs(p.z-q.g.position.z)>q.hz+.5,'visitor inside table '+q.num+' at '+[p.x,p.z])
+}
+for(let i=0;i<2400;i++){
+ tick(.05);stepCrowd(.05);peak=Math.max(peak,crowd.length)
+ if(i===600){assert(ledger.cash>25&&ledger.cash<25+plan.gross);assert.equal(ledger.shows,0)}
+ for(let p of crowd){
+  inHall(p)
+  walked++
+ }
+ if(i%200===0){drawCrowd();assert.equal(bodies.count,heads.count*6);assert(Array.from(bodies.instanceMatrix.array.slice(0,bodies.count*16)).every(Number.isFinite))}
+}
+assert(peak>5&&peak<=plan.visitors&&walked>1000,'crowd '+peak)
+assert.equal(crowd.length,0)
+assert.equal(ledger.shows,1);assert.equal(ledger.cash,25+plan.gross);assert.equal(ledger.event,null);assert.equal(ledger.visitors,plan.visitors)
+tick(1);assert.equal(ledger.shows,1)
+// The day's luck changes the takings, and better tables draw more visitors.
+chance=()=>0;let poor={type:2,at:0};openShow(poor)
+chance=()=>.999;let good={type:2,at:0};openShow(good)
+assert(tally(good).gross>tally(poor).gross*1.5&&good.note!==poor.note)
+chance=()=>.5
+let stars=rating(t.d),was=turnout(0).visitors;t.d.items.push(['Brooke House',0,0,.65],...Array.from({length:10},(_,i)=>['Tree',i,0,.65]))
+assert(rating(t.d)===stars+1.5&&turnout(0).visitors>was);t.d.items.length=0
+assert.equal(rating(newBoard(-1)),1.25);assert.equal(rating(newBoard(0)),2.75)
+// Halls are bought at their doors: Hall 2 from Hall 1, then Halls 3, 4 and 5 from the rear, left and right doors of Hall 2.
+for(let n of [4,3,102,7,6,5,8,103,10,9,104,11,105,12]){
+ let hall=hallPlan[n-100]
+ while(ledger.cash<(hall?hall.price:prices[n-1])){book(data.length>=4&&ledger.cash>=120?2:ledger.cash>=35?1:0);tick(11)}
+ setMode('Hall');enter(hall?hall.from:hallFor(n))
+ if(hall){act(hall.from===1?'left':'front');assert(!$('addBoard').open);if(mode!=='Hall'){assert.equal(mode,'Build');setMode('Hall');enter(hall.from)}}
+ act(hall?hall.wall:n)
+ assert($('addBoard').open);assert(!$('accept').disabled)
+ if(!hall){$('theme').value=(n-1)%choices.length;$('theme').onchange();$('newGauge').value=Object.keys(gauges)[(n-2)%Object.keys(gauges).length]}
+ $('accept').onclick();loop(last+16)
+ if(!hall)assert.equal(t.num,n)
+ else{assert(has(n-100)&&room===hall.from);act(hall.wall);assert(!$('addBoard').open)}
+}
+assert.deepEqual(opened,[2,3,4,5])
+assert.equal(tables.length,12)
+assert(milestones().every(([name,v,m])=>v>=m||['First trophy','The BMRC Show'].includes(name))||ledger.shows<10)
+console.log('Events, purchases, payouts, both halls, pause and car park passed',ledger.shows)
+for(let i=0;i<12;i++){
+ select(i)
+ for(let modeName of ['Drive','Build','Hall']){
+  setMode(modeName);keys={w:true,arrowright:true};loop(last+16);keys={}
+  assert(cam.position.toArray().every(Number.isFinite))
+ }
+ assert.equal(tables.filter(q=>q.g.visible).length,baysIn(hallFor(t.num)).length)
+}
+select(0);$('stock').onclick();$('reverse').onclick();$('brake').onclick()
+for(let v of ['Explore','Cab','Follow','Detail','Orbit']){changeView(v);loop(last+16)}
+setMode('Build');$('empty').onclick();$('undo').onclick();assert(!t.d.blank)
+for(let k of Object.keys(gauges)){$('gauge').value=k;$('gauge').onchange();assert.equal(t.d.gauge,k);runTrain(t)}
+for(let i=0;i<choices.length;i++){
+ $('template').value=i;$('applyScene').onclick();assert.equal(t.d.name,choices[i][0])
+ assert.equal(t.num,t.d.bay)
+ runTrain(t)
+}
+snapshot();for(let [i,asset] of ['Eiffel Tower','Elizabeth Tower','Brooke House','Hedge','Fence','Lamp','Planter'].entries())t.d.items.push([asset,2*i-7,0,.65])
+build(t);save()
+assert.equal(JSON.parse(localStorage[clubKey]).tables[0].items[0][0],'Eiffel Tower')
+$('undo').onclick();select(0);while(ledger.event)tick(11)
+book(0)
+let state=JSON.parse(localStorage[clubKey]),cashNow=ledger.cash
+assert.throws(()=>parseClub({...state,tables:[state.tables[0],state.tables[0]]}))
+assert.throws(()=>parseClub({...state,ledger:{...ledger,cash:-10}}))
+assert.equal(parseClub({schema:1,tables:[newBoard(0),newBoard(1)]}).tables[1].bay,2)
+$('settings').onclick();reviewSave(state);ledger.cash=1;$('restoreConfirm').onclick()
+assert.equal(ledger.cash,cashNow);assert.equal(data.length,12);assert.equal(t.num,1);assert.deepEqual(opened,[2,3,4,5])
+// A save from before there were five halls keeps its four large tables: they move to the large bays of Halls 2, 3 and 4.
+let old={schema:2,extended:true,currentBay:6,ledger:state.ledger,tables:[1,5,6,7,8].map(bay=>({...state.tables[0],bay}))},now=parseClub(old)
+assert.deepEqual(now.tables.map(d=>d.bay),[1,7,9,10,11]);assert.deepEqual(now.halls,[2,3,4]);assert.equal(now.currentBay,9);assert.equal(old.tables[1].bay,5)
+assert.deepEqual(parseClub({...old,tables:[old.tables[0]]}).halls,[2]);assert.deepEqual(parseClub({...old,extended:false,tables:[old.tables[0]]}).halls,[])
+assert.throws(()=>parseClub({...old,tables:[old.tables[0],{...old.tables[0],bay:9}]}))
+assert.deepEqual(parseClub({...state,halls:[2,7,'x']}).halls,[2,3,4,5])
+assert(ledger.event.open);tick(11);assert(ledger.event.open)
+// A show in progress survives a save and restore, and a damaged one is rejected.
+save();let live=JSON.parse(localStorage[clubKey]);assert.deepEqual(parseClub(live).ledger.event,ledger.event)
+assert.throws(()=>parseClub({...live,ledger:{...live.ledger,event:{...live.ledger.event,adults:-1}}}))
+tick(61);assert.equal(ledger.event,null);assert(ledger.cash>cashNow)
+// A booking waiting to open in a save from an older version opens at once.
+ledger.event=parseLedger({...ledger,event:{type:0,at:ledger.minute+500,lead:1440}}).event
+tick(1);assert(ledger.event.open&&ledger.event.at<=ledger.minute);while(ledger.event)tick(11)
+// The second hall is larger and so are its tables, with room to walk round them.
+let big=tables.find(q=>q.num===7),full=tables.find(q=>q.num===11)
+assert.deepEqual([t.hx,t.hz,big.hx,big.hz,full.hx,full.hz],[12,7,16,9,24,14])
+assert.deepEqual([1,2,3,4,5].map(r=>baysIn(r).map(n=>halfSize(n)[0]*2).join()),['24,24,24,24','24,24,32,32','24,24','48','48'])
+// The two tables of Hall 3 each fill one side of the hall, twice the length of a table, with the aisle between them.
+assert.deepEqual([9,10].map(n=>[positionFor(n).x,positionFor(n).z,...halfSize(n)].join()),['-24,0,12,22','24,0,12,22'])
+for(let a of tables){
+ let k=roomScale(hallFor(a.num))
+ assert(Math.abs(a.g.position.x)+a.hx+4<37*k&&Math.abs(a.g.position.z)+a.hz+4<25.52*k)
+ for(let b of tables)if(a!==b&&hallFor(a.num)===hallFor(b.num))assert(Math.abs(a.g.position.x-b.g.position.x)>=a.hx+b.hx+5||Math.abs(a.g.position.z-b.g.position.z)>=a.hz+b.hz+5)
+}
+setMode('Hall');enter(2);assert.equal(walk.z,23.8*1.2);loop(last+16);assert.equal(warehouse.scale.x,1.2);assert.equal(padsOf(2).children.length,0)
+walk.x=5;keys={w:true};for(let i=0;i<400;i++)move(.05);keys={};assert(walk.z<-25.52&&walk.z>-25.52*1.2)
+enter(1);loop(last+16);assert.equal(warehouse.scale.x,1)
+select(tables.indexOf(big));setMode('Build');loop(last+16);cam.updateMatrixWorld()
+assert(dist>30&&local({clientX:innerWidth/2,clientY:innerHeight/2}))
+let wide=structuredClone(big.d);wide.points[0]=[15,8];wide.items.push(['Tree',15,0,.65],['Tree',1,1,.65]);fitBoard(wide,1)
+assert(wide.points.every(([x,z])=>Math.abs(x)<=11.4&&Math.abs(z)<=6.4));assert.equal(wide.items.filter(o=>o[0]==='Tree').length,1)
+select(0);chance=()=>.5;book(2);let far=0
+for(let i=0;i<3200;i++){tick(.05);stepCrowd(.05);for(let p of crowd){inHall(p);far+=p.room>1}}
+assert(far>500&&!ledger.event,'second hall crowd '+far);assert(ledger.donations>0&&ledger.donations<1500,'donations '+ledger.donations)
+// Track left broken during an event spreads a bad word: the next event draws fewer visitors and fewer donations, then the word is spent.
+{assert.equal(ledger.word,0);let clean=turnout(0).visitors,gift=giving().chance,cash=ledger.cash,q=tables[0]
+ book(0);assert.equal(ledger.event.word,0)
+ for(let i=0;i<400;i++)tick(.05)
+ q.d.fault=[0,0,'tight']
+ while(ledger.event)tick(.05)
+ delete q.d.fault;q.held=false
+ assert(ledger.word>=.1&&ledger.word<=.5,'word '+ledger.word);assert(ledger.receipt.includes('Word will spread'))
+ let w=ledger.word;assert(turnout(0).visitors<clean);assert.equal(parseLedger(JSON.parse(JSON.stringify(ledger))).word,w)
+ office();assert($('pitch').textContent.includes('broken track'))
+ book(0);assert.equal(ledger.event.word,w);assert.equal(ledger.word,0)
+ assert(Math.abs(giving().chance-gift*(1-w))<1e-9);assert.equal(parseLedger(JSON.parse(JSON.stringify(ledger))).event.word,w)
+ while(ledger.event)tick(.05)
+ assert.equal(ledger.word,0);assert.equal(turnout(0).visitors,clean);assert.equal(giving().chance,gift);assert(!ledger.receipt.includes('Word will spread'))
+ ledger.shows-=2}
+// Donations follow the tables: one plain table brings few and small gifts, a full club of good tables brings many and larger ones.
+{let all=data,plain=newBoard(-1),fine={...newBoard(0),items:[['Brooke House',0,0,.65],...Array.from({length:40},(_,i)=>['Tree',i%9,0,.65])]}
+ data=[plain];let poor=giving();data=[fine];let one=giving();data=Array(11).fill(fine);let rich=giving();data=all
+ assert(poor.chance<one.chance&&one.chance<rich.chance&&rich.chance<=.7&&poor.chance>=.12,'chances '+[poor.chance,one.chance,rich.chance])
+ assert(Math.max(...poor.gifts)===5&&Math.max(...rich.gifts)>=10&&rich.gifts.length>one.gifts.length&&one.gifts.length>poor.gifts.length)
+ const mean=g=>g.gifts.reduce((a,b)=>a+b)/g.gifts.length;assert(mean(rich)>mean(one)&&mean(one)>mean(poor))}
+// An open hall is joined to its neighbour by an open doorway: the player walks through and the wall still stops them either side.
+setMode('Hall');enter(1);assert.equal(hallSets.reduce((n,h)=>n+h.pads.children.length,0),0);assert(hallSets.every(h=>h.doors.children.length))
+assert.deepEqual(exits(2),[['front',1],['rear',3],['left',4],['right',5]]);assert.deepEqual(route(4,5),[4,2,5]);assert.deepEqual(route(3,1),[3,2,1])
+const stride=(key,until)=>{keys={[key]:true};for(let i=0;i<200&&room!==until;i++)move(.05);keys={}}
+walk.set(0,2.32,-24);yaw=0;stride('w',2)
+assert.equal(room,2);assert(walk.z>32&&walk.z<33.84,'arrived at '+walk.z);loop(last+16);assert.equal(warehouse.scale.x,1.2)
+assert(!plugs.front.visible&&!plugs.rear.visible&&!plugs.left.visible&&!plugs.right.visible)
+stride('s',1);assert.equal(room,1);assert(walk.z<-26.5&&walk.z>-28.2)
+loop(last+16);assert(plugs.front.visible&&!plugs.rear.visible&&!plugs.left.visible&&!plugs.right.visible)
+walk.set(10,2.32,-24);keys={w:true};for(let i=0;i<40;i++)move(.05);assert(room===1&&walk.z>-25.52);keys={}
+// The side halls are turned a quarter: walking left out of Hall 2 arrives at the front of Hall 4 still walking forward.
+enter(2);walk.set(-40,2.32,0);yaw=pi/2;stride('w',4)
+assert.equal(room,4);assert(Math.abs(walk.x)<1e-6&&walk.z>32&&walk.z<33.84&&Math.abs(yaw)<1e-9,'hall 4 at '+[walk.x,walk.z,yaw])
+stride('w',0);assert(room===4&&walk.z>14.3&&walk.z<15,'stopped by the full-size table '+walk.z)
+walk.set(0,2.32,30);stride('s',2);assert.equal(room,2);assert(walk.x<-44&&Math.abs(walk.z)<1e-6&&Math.abs(yaw-pi/2)<1e-9)
+// Straight across Hall 2 and out of the right-hand door is Hall 5, and straight on from Hall 1 is Hall 3.
+walk.set(40,2.32,0);yaw=-pi/2;stride('w',5);assert.equal(room,5);assert(walk.z>32&&Math.abs(yaw)<1e-9)
+enter(2);walk.set(0,2.32,-28);yaw=0;stride('w',3);assert.equal(room,3);assert(walk.z>32)
+// From Hall 4 the far doorway of Hall 2 and Hall 5 beyond it are straight ahead through the door.
+enter(4);walk.set(0,2.32,20);yaw=pi;pitch=0;loop(last+16);cam.updateMatrixWorld()
+sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);assert(doorSeen(4,2)&&doorSeen(2,5))
+yaw=0;loop(last+16);cam.updateMatrixWorld();sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);assert(!doorSeen(4,2))
+// Visitors come in at the entrance of Hall 1 and walk through the doors to the hall they are visiting, and back out the same way.
+for(let goal of [2,3,4,5]){
+ crowd.length=0;let every=data;data=data.filter(d=>hallFor(d.bay)===goal);admit("adults");data=every
+ let p=crowd[0],seen=new Set;assert(p.room===1&&p.z>25)
+ for(let i=0;i<1500&&p.room!==goal;i++){stepCrowd(.05);inHall(p);seen.add(p.room)}
+ assert.equal(p.room,goal);assert.deepEqual([...seen],route(1,goal))
+ for(let i=0;i<200&&p.path.length;i++){stepCrowd(.05);inHall(p)}
+ leave(p);for(let i=0;i<3000&&crowd.includes(p);i++){stepCrowd(.05);inHall(p)}
+ assert(!crowd.includes(p)&&p.room===1&&p.z>25,'left from hall '+goal)
+}
+crowd.length=0;enter(1)
+// The side doors of Hall 1 stand open. The workshop is through the left one and the administration office through the right one.
+assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6],['right',7]]);assert.deepEqual(exits(6),[['front',1],['right',8]]);assert.deepEqual(exits(8),[['front',6]]);assert.deepEqual(route(8,7),[8,6,1,7]);assert.equal(roomName(8),'TEA ROOM');assert.deepEqual(route(6,7),[6,1,7])
+assert.equal(roomName(6),'WORKSHOP');assert.equal(roomName(7),'ADMINISTRATION OFFICE');assert.equal(roomName(2),'HALL 2')
+walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),null)
+stride('w',6);assert.equal(room,6);assert.equal($('venue').textContent,'WORKSHOP');assert(Math.abs(walk.x)<1e-6&&walk.z>10&&Math.abs(yaw)<1e-9,'workshop at '+[walk.x,walk.z,yaw])
+loop(last+16);assert(dens[6].g.visible&&!dens[7].g.visible&&!warehouse.visible&&hallSets[5].doors.visible)
+// The workbench stops the player. Building is done at a table, so the bench no longer opens Build.
+keys={w:true};for(let i=0;i<80;i++)move(.05);keys={};assert(walk.z>-9.1&&walk.z<-8.5,'bench stops at '+walk.z)
+pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'bench');act(aimed());assert.equal(mode,'Hall')
+// Walking back out of the workshop and across the hall leads into the office, where the computer opens Events.
+enter(6);yaw=pi;stride('w',1);assert.equal(room,1);assert(walk.x<-36&&Math.abs(walk.z)<1e-6)
+loop(last+16);assert(warehouse.visible&&!dens[6].g.visible)
+walk.set(30,2.32,0);yaw=-pi/2;stride('w',7);assert.equal(room,7);assert.equal($('venue').textContent,'ADMINISTRATION OFFICE')
+keys={w:true};for(let i=0;i<60;i++)move(.05);keys={};assert(walk.z>-4.7&&walk.z<-4.2,'desk stops at '+walk.z)
+pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eventsBox').open=false;act(aimed());assert($('eventsBox').open);$('eventsBox').open=false
+// The tea room is through the right doorway of the workshop.
+{let bank=[ledger.cash,ledger.earned],was=ledger.event,rand=Math.random
+ enter(6);walk.set(10,2.32,0);yaw=-pi/2;pitch=0;stride('w',8);assert.equal(room,8);assert.equal($('venue').textContent,'TEA ROOM')
+ loop(last+16);assert(dens[8].g.visible&&!dens[6].g.visible&&!cafeOut.visible&&cafeIn.children.length)
+ // The urn, the coffee machine and the snack shelf each make a batch for the cost of the supplies, up to what the room can hold.
+ ledger.cash=500;ledger.cafe=blankCafe()
+ walk.set(-4.6,2.32,-3.5);yaw=0;pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'tea');act(aimed())
+ // Tea and coffee take three seconds to make, and are paid for when they are ready. A second click meanwhile does nothing.
+ assert.equal(ledger.cafe.tea,0);assert(/Brewing/.test($('notice').textContent));act('tea');brewStep(1);assert.equal(ledger.cafe.tea,0);assert(brewBar.tea.visible);brewStep(2.1);assert.equal(ledger.cafe.tea,10);assert(!brewBar.tea.visible)
+ walk.x=4.6;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'coffee');act(aimed());brewStep(9)
+ walk.set(-6,2.32,-1.5);yaw=pi/2;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'snacks');act(aimed())
+ assert.deepEqual(ledger.cafe,{hatch:false,tea:10,coffee:10,snacks:12});assert.equal(ledger.cash,488);assert(/serving hatch/.test($('notice').textContent))
+ act('tea');brewStep(9);assert(/serving hatch/.test($('notice').textContent));ledger.cafe.tea=10;ledger.cash=488
+ act('tea');brewStep(9);act('tea');brewStep(9);act('tea');brewStep(9);assert.equal(ledger.cafe.tea,30);assert.equal(ledger.cash,484)
+ ledger.cash=1;act('coffee');brewStep(9);assert.equal(ledger.cafe.coffee,10);assert.equal(ledger.cash,1)
+ // Kitchen units and tables block the way.
+ walk.set(0,2.32,-3);yaw=0;keys={w:true};for(let i=0;i<60;i++)move(.05);keys={};assert(walk.z>-5.95&&walk.z<-5.4,'units stop at '+walk.z)
+ // Without the hatch nobody is sent to buy. The hatch is bought at its shutter, from the tea room or from Hall 1.
+ Math.random=()=>.1
+ for(let i=0;i<20;i++){let p=newVisitor(false,1);leave(p);assert(!p.path.some(g=>g.buy))}
+ walk.set(6,2.32,3.2);yaw=-pi/2;pitch=.2;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'hatch')
+ // The hatch is on the wall between the tea room and Hall 1, 10.4 wide on both sides. In the hall there is wall either side of it,
+ // between the workshop door frame and the end of the hall; in the tea room it is centred on its wall.
+ {let spot=dens[8].clicks.find(c=>c[5]==='hatch'),at=new V(spot[0]+.7,0,spot[1]).applyMatrix4(between(8,1));assert(Math.abs(at.x+38.2)<1,'tea room hatch is at '+[at.x,at.z]+' in Hall 1')
+  assert.equal(spot[4],hatchHalf);assert.equal(hatchHalf,5.2);assert.equal(spot[1],0)
+  assert(-4.61-(hatchAt+hatchHalf)>5&&hatchAt-hatchHalf+27.8>5)}
+ ledger.cash=100;act('hatch');assert($('addBoard').open&&$('accept').disabled);assert.equal($('buyTitle').textContent,'Add a serving hatch');$('accept').onclick();assert(!ledger.cafe.hatch);$('addBoard').close()
+ ledger.cash=400;enter(1);walk.set(-30,2.32,hatchAt-4);yaw=pi/2;pitch=.15;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'hatch');act(aimed())
+ assert.equal($('accept').textContent,'Add · £150');$('accept').onclick();assert(ledger.cafe.hatch);assert.equal(ledger.cash,250);assert.equal(mode,'Hall');assert.equal(room,1)
+ act('hatch');assert(!$('addBoard').open);assert(/Tea 30 · Coffee 10 · Snacks 12 · Make more/.test($('notice').textContent))
+ // Each sale takes one thing from the stock. There is no fridge and nothing else to stock: a save that had milk loses it.
+ {let c=ledger.cafe,funds=ledger.cash,v=newVisitor(false,1),all=()=>c.tea+c.coffee+c.snacks,had=all()
+  for(let i=0;i<5;i++)serve(v);assert.equal(all(),had-5);assert(ledger.cash>=funds+5)
+  assert(!dens[8].clicks.some(k=>k[5]==='milk'));assert(!('milk' in c));act('milk')
+  c.tea=30;c.coffee=10;c.snacks=12;enter(8)
+  // The player's own brew comes from the same stock, is carried from room to room and lasts until it is drunk.
+  walk.set(-7.25,2.32,-4);yaw=0;pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'cuptea');act(aimed())
+  assert.equal(brew.kind,'tea');assert.deepEqual([c.tea,c.coffee],[29,10]);assert.equal(cup.children.length,1)
+  act('cuptea');assert.equal(c.tea,29);assert(/holding a full tea/.test($('notice').textContent))
+  walk.x=7.25;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'cupcoffee');act(aimed());assert.equal(brew.kind,'coffee');assert.deepEqual([c.tea,c.coffee],[29,9])
+  c.tea=0;act('cuptea');assert.equal(brew.kind,'coffee');assert(/Click the urn/.test($('notice').textContent))
+  enter(1);loop(last+16);assert.equal(brew.kind,'coffee');sip(400);assert.equal(brew.left,sips,'a cup carried about stays full')
+  // Clicking the cup in hand takes a drink: the cup goes to the mouth and comes back with a fifth less in it.
+  let [sx,sy]=cupSpot(),at={clientX:(sx+1)/2*innerWidth,clientY:(1-sy)/2*innerHeight};assert.equal(aimed(at),'sip');assert.notEqual(aimed({clientX:innerWidth/2,clientY:innerHeight/2}),'sip');assert.notEqual(aimed(),'sip')
+  let full=new T.Box3().setFromObject(cup),rest=cup.position.clone();loop(last+16);rest.copy(cup.position)
+  act('sip');assert(gulp>0);act('sip');sip(gulpTime*.4);assert.equal(brew.left,sips,'not drunk until the cup is at the mouth');loop(last+1);assert(cup.position.z>rest.z+.5&&Math.abs(cup.position.x)<Math.abs(rest.x)/2&&cup.rotation.x>1,'cup comes up to the mouth')
+  sip(gulpTime*.2);assert.equal(brew.left,sips-1);assert(/80% left/.test($('notice').textContent));sip(gulpTime);assert.equal(gulp,0);loop(last+1);assert(cup.position.distanceTo(rest)<.02,'cup goes back to the hand')
+  for(let i=sips-2;i>=0;i--){act('sip');sip(gulpTime*2);assert.equal(brew.left,i)}
+  assert(/cup is empty/.test($('notice').textContent));assert(brew&&cup.children.length===1,'the empty cup stays in hand')
+  // An empty cup cannot be drunk from. Clicking it puts it down.
+  act('sip');assert.equal(gulp,0);assert.equal(brew,null);assert.equal(cup.children.length,0);assert.equal(aimed(at)==='sip',false)
+  c.coffee=0;act('cupcoffee');assert.equal(brew,null);c.coffee=3;act('cupcoffee');assert.equal(brew.kind,'coffee');brew=null;showCup()
+  // The middle of the tea room is clear: a straight walk from the door reaches the worktop, and one across the room reaches the counter.
+  enter(8);for(let x=-8;x<=8;x+=.5)for(let z=-5.5;z<=5;z+=.5)assert(!dens[8].solid.some(([sx,sz,hx,hz])=>Math.abs(x-sx)<hx+.4&&Math.abs(z-sz)<hz+.4),'tea room blocked at '+[x,z])
+  c.tea=30;c.coffee=10;ledger.cash=250;noticeTime=0;enter(1)}
+ loop(last+16);assert(cafeOut.visible&&cafeShown.startsWith(JSON.stringify(ledger.cafe)))
+ // A visitor on the way out walks round by the rear aisle, never through a table, buys one thing and leaves.
+ crowd.length=0;let p=newVisitor(false,1);p.x=0;p.z=0;leave(p);assert(p.path.some(g=>g.buy));crowd.push(p)
+ let stock=()=>ledger.cafe.tea+ledger.cafe.coffee+ledger.cafe.snacks,before=stock(),cups=0
+ for(let i=0;i<3000&&crowd.length;i++){stepCrowd(.1);cups+=!!p.cup;assert(!tables.some(q=>hallFor(q.num)===1&&Math.abs(q.g.position.x-p.x)<q.hx&&Math.abs(q.g.position.z-p.z)<q.hz),'visitor crossed a table at '+[p.x,p.z])}
+ assert(!crowd.length&&cups);assert.equal(stock(),before-1);assert(ledger.cash>250&&ledger.cash<=252)
+ // A family that arrives thirsty goes to the hatch together before the tables, and does not stop again on the way out.
+ before=stock();admit('families');assert.equal(crowd.length,4);assert(crowd.every(p=>p.path.some(g=>g.buy)))
+ for(let i=0;i<600&&crowd.some(p=>p.path.length);i++){stepCrowd(.1);for(let p of crowd)assert(!tables.some(q=>hallFor(q.num)===p.room&&Math.abs(q.g.position.x-p.x)<q.hx&&Math.abs(q.g.position.z-p.z)<q.hz),'family crossed a table at '+[p.x,p.z])}
+ assert.equal(stock(),before-4);assert(crowd.every(p=>p.fed));for(let p of crowd){leave(p);assert(!p.path.some(g=>g.buy))}
+ crowd.length=0
+ // With nothing left the visitor goes without and the tea room says so while a show is open.
+ Object.assign(ledger.cafe,{tea:0,coffee:0,snacks:0});let funds=ledger.cash,q=newVisitor(false,1);serve(q);assert.equal(ledger.cash,funds);assert(!q.cup)
+ ledger.event={type:0,at:ledger.minute,open:true,end:ledger.minute+60,paid:0,adults:0,kids:0,families:0,note:''};updateHud();assert(!$('cafe').hidden);assert.equal($('cafe').textContent,'Tea room · Out of tea, coffee, snacks')
+ select(0);$('cafe').onclick();assert.equal(mode,'Hall');assert.equal(room,8)
+ ledger.cash=50;act('tea');act('coffee');act('snacks');assert.equal($('cafe').textContent,'Tea room · Out of tea, coffee');brewStep(9);assert($('cafe').hidden)
+ ledger.event=was;updateHud();assert($('cafe').hidden)
+ // The tea room is kept in the save, and a damaged one is put right.
+ assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).cafe,ledger.cafe)
+ assert.deepEqual(parseLedger({...ledger,cafe:{hatch:1,tea:99,coffee:-3,snacks:'x',milk:500}}).cafe,{hatch:true,tea:30,coffee:0,snacks:0})
+ let old={...ledger};delete old.cafe;assert.deepEqual(parseLedger(old).cafe,blankCafe())
+ Math.random=rand;ledger.cafe=blankCafe();[ledger.cash,ledger.earned]=bank;crowd.length=0;enter(1);updateHud()}
+// Visitors never go into either room, and neither counts as a hall bought.
+assert(!opened.includes(6)&&!opened.includes(7));assert.deepEqual(parseClub({...clubState(),halls:[2,6,7]}).halls.filter(h=>h>5),[])
+enter(1)
+// A ticket shows its price over the visitor who paid it, and a family of four comes in on one ticket.
+crowd.length=0;admit('families');assert.deepEqual(crowd.map(p=>p.fee),[20,undefined,undefined,undefined]);assert(new Set(crowd.map(p=>p.room)).size===1)
+admit('kids');admit('adults');assert.deepEqual(crowd.slice(4).map(p=>p.fee),[5,8])
+setMode('Hall');enter(crowd[5].room);walk.set(0,2.32,0);drawCrowd()
+assert(labels.some(m=>m.visible&&m.material.map===labelMap('+£8')&&m.position.y>2))
+stepCrowd(3.1);drawCrowd();assert(labels.every(m=>!m.visible));crowd.length=0
+// Donations wait in the box in Hall 1 until it is clicked.
+enter(1);ledger.donations=0;let funds=ledger.cash;act('pot');assert.equal(ledger.cash,funds)
+ledger.donations=7;loop(last+16);assert(pot.visible&&potShown===7);act('pot');assert.deepEqual([ledger.cash,ledger.donations],[funds+7,0])
+walk.set(4.75,2.32,20);yaw=Math.PI;pitch=.25;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'pot')
+// The box wins over the entrance door behind it, even from right beside the door.
+walk.set(1,2.32,24.5);cam.position.copy(walk);cam.lookAt(3.9,-.6,26.5);cam.updateMatrixWorld();assert.equal(aimed(),'pot')
+// A donor crosses the front aisle, stops at the box, and the gift lands in it there, not before. The button walks the player to the box.
+{let rand=Math.random,sum=ledger.donations,p=newVisitor(false,1);crowd.length=0;crowd.push(p)
+ visit(p,1);p.x=p.path.at(-1).x;p.z=p.path.at(-1).z;p.path=[]
+ Math.random=()=>0;leave(p);Math.random=rand
+ assert(p.path.some(g=>g.give===1));assert.equal(ledger.donations,sum)
+ let held=0,seenGift=false
+ for(let i=0;i<4000&&crowd.length;i++){stepCrowd(.05);inHall(p);if(p.hold>0){held++;assert(Math.abs(p.x-4.75)<1&&p.z>25)}seenGift||=p.gift&&p.feeTime>0}
+ assert(!crowd.length&&held>20&&seenGift);assert.equal(ledger.donations,sum+1)
+ // Nothing in the interface announces or collects donations. The box itself is clicked.
+ act('pot');assert.equal(ledger.donations,0)}
+assert.equal(parseLedger({...ledger,donations:undefined}).donations,0);assert.equal(parseLedger({...ledger,donations:12.5}).donations,12)
+// A model shows the ground it will cover before it is placed.
+let f=footprint('House',.65);assert(f[2]-f[0]>1.5&&f[2]-f[0]<2.3&&f[3]-f[1]>1&&f[3]-f[1]<2)
+assert(footprint('Eiffel Tower',1.1)[2]>footprint('Eiffel Tower',.2)[2]*2)
+setMode('Build');loop(last+16);tool='House';cam.updateMatrixWorld()
+let spot=t.g.position.clone().project(cam),over={clientX:(spot.x+1)*innerWidth/2,clientY:(1-spot.y)*innerHeight/2}
+preview(over);assert(ghost.visible&&ghost.position.distanceTo(t.g.position)<1&&ghostFill.scale.x>1.5)
+// A see-through copy of the model stands at the pointer too.
+{let parts=[];ghostModel.traverse(o=>{if(o.isInstancedMesh)parts.push(o)})
+ assert(ghostModel.visible&&parts.length&&parts.every(o=>o.material.transparent)&&ghostModel.position.distanceTo(t.g.position)<1)}
+tool='Track';preview(over);assert(!ghost.visible&&!ghostModel.visible)
+// A junction lays a branch between two nodes. The train takes it once it is clear, without jumping.
+tool='Junction'
+let [ax,az]=t.d.points[2],[bx,bz]=t.d.points[5],score=rating(t.d)
+junction({x:ax,z:az});assert.deepEqual(draft,{a:2,pts:[],bend:0})
+junction({x:(ax+bx)/2,z:(az+bz)/2-1.5});junction({x:bx,z:bz})
+assert.equal(draft,null);assert.deepEqual([t.d.branches[0].a,t.d.branches[0].b,t.d.branches[0].pts.length],[2,5,1])
+build(t);markers();save()
+assert(validBoard(t.d)&&t.set==='1'&&t.rail!==t.path&&Math.abs(t.railLen-t.len)>.01);assert.equal(rating(t.d),Math.min(5,score+.25))
+assert.equal(parseClub(JSON.parse(localStorage[clubKey])).tables[0].branches.length,1)
+assert(!validBoard({...t.d,branches:[{a:2,b:2,pts:[[0,0]]}]}))
+assert(!validBoard({...t.d,branches:[{a:2,b:5,pts:[[0,0]]},{a:4,b:7,pts:[[0,0]]}]}))
+assert(!validBoard({...t.d,branches:[{a:2,b:5,pts:[]}]}))
+junction({x:t.d.points[3][0],z:t.d.points[3][1]});assert.equal(draft,null)
+// Track is laid in sections. The wheel bends the next one instead of zooming, and a bent section is laid with its bow.
+{let keep=structuredClone(t.d.branches),zoom=dist,[sx,sz]=t.d.points[8],[ex,ez]=t.d.points[10]
+ junction({x:sx,z:sz});assert.equal(draft.bend,0)
+ cv.onwheel({deltaY:120});cv.onwheel({deltaY:120});cv.onwheel({deltaY:-120});assert.equal(draft.bend,.1);assert.equal(dist,zoom)
+ for(let i=0;i<30;i++)cv.onwheel({deltaY:120});assert.equal(draft.bend,1)
+ draft.bend=.5;let goal={x:sx*.5,z:sz*.5};showSection(goal);assert(sectionLine.visible&&sectionBars.every(b=>b.scale.x>0&&Number.isFinite(b.rotation.y)))
+ junction(goal);assert.equal(draft.pts.length,2)
+ let [mx,mz]=draft.pts[0],dx=goal.x-sx,dz=goal.z-sz,side=((mx-sx)*dz-(mz-sz)*dx)/Math.hypot(dx,dz)
+ assert(Math.abs(Math.abs(side)-.2*Math.hypot(dx,dz))<1e-6,'bow '+side);assert.deepEqual(draft.pts[1],[goal.x,goal.z])
+ draft.bend=0;junction({x:goal.x*.5,z:goal.z*.5});assert.equal(draft.pts.length,3)
+ junction({x:ex,z:ez});assert.equal(draft,null);assert.equal(t.d.branches.length,2);assert(validBoard(t.d));build(t)
+ loop(last+16);assert(!sectionLine.visible)
+ junction({x:t.d.points[14]?.[0]??0,z:t.d.points[14]?.[1]??0});window.onkeydown({key:'Escape',target:{}});assert.equal(draft,null)
+ t.d.branches=keep;t.set=null;build(t);cv.onwheel({deltaY:120});assert(dist>zoom);dist=zoom}
+// Track breaks only where a corner is too tight or a model stands on the line. A break stops the train, costs a star and is paid for with a click.
+{let keepD=structuredClone(t.d),keepSet=t.set,cash=ledger.cash,was=chance,q=t
+ q.d.branches=[];q.set=null;build(q)
+ assert.deepEqual(hazards(q),[]);assert.equal(riskAdvice(q),'')
+ chance=()=>0;wear();assert.equal(q.d.fault,undefined)
+ let on=q.rail.getPointAt(.5),stars=rating(q.d)
+ q.d.items.push(['Tree',on.x,on.z,.65],['Tree',on.x,on.z+1.5,.65]);build(q)
+ assert.deepEqual(hazards(q).map(h=>h.kind),['blocked']);assert(riskAdvice(q).includes('1 model on the line'))
+ chance=()=>.5;wear();assert.equal(q.d.fault,undefined)
+ q.speed=0;chance=()=>0;wear();assert.equal(q.d.fault,undefined)
+ q.speed=q.target=1.2;wear();assert.deepEqual(q.d.fault,[on.x,on.z,'blocked']);assert(!$('alert').hidden&&$('alert').textContent.includes('Table '+tag(q.num)));$('alert').onclick();assert($('notice').textContent.includes('Click the red marker'));assert(q.mark&&q.mark.parent===q.g&&validBoard(q.d))
+ assert.equal(rating(q.d),Math.max(1,Math.min(5,1+Math.min(1,q.d.items.length/10)+stars-1-Math.min(1,(q.d.items.length-2)/10))-1))
+ chance=()=>.5;wear()
+ for(let i=0;i<4000&&!(q.held&&q.speed===0);i++)advance(q,.05)
+ assert(q.held&&q.speed===0);let gap=q.rail.getPointAt(q.distance/q.railLen).distanceTo(on);assert(gap<3,'stopped '+gap)
+ build(q);assert(q.mark&&q.mark.parent===q.g)
+ assert.equal(parseClub(JSON.parse(JSON.stringify(clubState()))).tables.find(d=>d.bay===q.num).fault[2],'blocked')
+ assert(!validBoard({...q.d,fault:[0,0,'x']})&&!validBoard({...q.d,fault:[0,'a','tight']}))
+ ledger.cash=5;repair(q);assert(q.d.fault&&ledger.cash===5&&!q.fixing)
+ // Broken track looks broken: torn-up rails, sleepers and rubble lie under the beacon.
+ assert(q.mark.children[0].children.length>10)
+ ledger.cash=100;let f=q.d.fault,g=q.g.position.clone().add(new V(f[0],.1,f[1]));cam.updateMatrixWorld();g.project(cam)
+  drag=[(g.x+1)*innerWidth/2,(1-g.y)*innerHeight/2,yaw,pitch];cv.onpointerup({clientX:(g.x+1)*innerWidth/2,clientY:(1-g.y)*innerHeight/2})
+ // The click starts the repair. It takes between two and ten seconds, a spanner works at the break, and the money goes when it is done.
+ assert(q.d.fault&&q.fixing&&q.fixing.total>=2&&q.fixing.total<=10);assert.equal(ledger.cash,100-repairCost(q));assert.equal(q.d.fault[3],'paid');assert(validBoard(q.d));assert.equal(pops.at(-1).text,'−'+money(repairCost(q)));assert(pops.at(-1).sum<0);assert(q.mark.userData.tool&&!q.mark.userData.icon.visible)
+ let left=q.fixing.left,shown=pops.length;repair(q);assert.equal(q.fixing.left,left,'a second click does not restart it');assert.equal(pops.length,shown);assert.equal(ledger.cash,100-repairCost(q));assert($('notice').textContent.includes('Repair under way'))
+ // A repair cut short, as by closing the game, starts again without a second charge.
+ q.fixing=null;repair(q);assert(q.fixing);assert.equal(ledger.cash,100-repairCost(q));assert.equal(pops.length,shown)
+ stepRepairs(1.9,500);assert(q.d.fault&&q.fixing);assert(q.mark.userData.bar.scale.x>0)
+ stepRepairs(8.2,900)
+ assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-repairCost(q));assert(!q.mark&&!q.held&&!q.fixing);assert($('alert').hidden)
+ for(let i=0;i<200;i++)advance(q,.05);assert(q.speed>1)
+ // A kink in the line is a tight corner.
+ q.d.items.length-=2;let [x0,z0]=q.d.points[3],[x1,z1]=q.d.points[4];q.d.points.splice(4,0,[(x0+x1)/2+.9,(z0+z1)/2+.9]);build(q)
+ assert(hazards(q).some(h=>h.kind==='tight'));assert(riskAdvice(q).includes('tight corner'))
+ wear();assert.equal(q.d.fault,undefined)
+ chance=()=>0;wear();assert.equal(q.d.fault[2],'tight')
+ // In the hall a click on the table repairs it instead of opening it.
+ chance=()=>.5;let m=mode,i=idx;setMode('Hall');$('alert').onclick();assert.equal(mode,'Hall');assert.equal(t,q);assert(nearTable()===q);act(q.num);assert.equal(mode,'Hall');assert(q.fixing);stepRepairs(10.1,0);assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-2*repairCost(q))
+ setMode(m);chance=was;ledger.cash=cash;data[idx]=q.d=keepD;q.set=keepSet;q.held=false;build(q);markers();save()}
+setMode('Drive')
+for(let want of ['0','1']){
+ t.d.branches[0].on=want==='1';let jump=-1
+ for(let i=0;i<4000&&jump<0;i++){
+  advance(t,.05);let was=onTrack(t,t.distance).clone();setPoints(t)
+  if(t.set===want)jump=was.distanceTo(onTrack(t,t.distance))
+ }
+ assert(jump>=0&&jump<.06,'points '+want+' moved the train '+jump)
+ assert.equal(Math.abs(t.railLen-t.len)<1e-6,want==='0')
+ for(let n=0;n<120;n++){t.distance=n/120*t.railLen;runTrain(t);assert(t.cars.every(car=>car.position.toArray().every(Number.isFinite)))}
+}
+for(let q of tables)runTrain(q)
+scene.updateMatrixWorld();scene.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('matrix')})
+console.log('Presets, gauges, engine views, editing, backup, migration, validation, large tables, tickets, donations, outlines and junctions passed')
+let total=0,tris=0,count=0
+scene.traverse(o=>{
+ if(!o.isMesh)return
+ if(!o.material?.isMaterial)throw Error('invalid material '+o.material)
+ let {position,normal}=o.geometry.attributes
+ if(!position.array.every(Number.isFinite)||!normal.array.every(Number.isFinite))throw Error('invalid vertex')
+ count++;if(o.userData.part)total+=position.count
+ tris+=(o.geometry.index?o.geometry.index.count:position.count)/3*(o.isInstancedMesh?o.count:1)
+})
+console.log({total,tris,count})
+for(let q of tables){
+ let slip=0,minGap=9,minGapFromPlatform=9,small,dmin=0,dmax=0
+ for(let n=0;n<300;n++){
+  q.distance=n/300*q.len;runTrain(q)
+  let prev
+  for(let car of q.cars){
+   let h=car.rotation.y,forward=new V(Math.cos(h),0,-Math.sin(h)),side=new V(-forward.z,0,forward.x),pos=car.position,l=car.userData.l
+   if(prev){
+    let ctr=prev.end.clone().sub(pos).addScaledVector(forward,-l),along=prev.f.clone().add(forward).normalize(),gap=ctr.dot(along)-.309*2*Math.sqrt(Math.max(0,(1-prev.f.dot(forward))/2))
+    if(gap<minGap){minGap=gap;small=n}
+    dmax=Math.max(dmax,ctr.length())
+   }
+   for(let i=-20;i<=20;i++){
+    let p=pos.clone().addScaledVector(forward,l*i/20).addScaledVector(side,-.31)
+    if(p.z>2&&p.x>-3&&p.x<5){
+     minGapFromPlatform=Math.min(minGapFromPlatform,p.z-4.455)
+    }
+   }
+   prev={end:pos.clone().addScaledVector(forward,-l),f:forward}
+  }
+ }
+ console.log(q.d.name,{minGap,small,dmax,minGapFromPlatform})
+}
+
+// A click outside the Settings window closes it. A click inside does not.
+{let box=$('settingsBox');box.getBoundingClientRect=()=>({left:100,right:500,top:100,bottom:400})
+ $('settings').onclick();assert(box.open)
+ box.onclick({target:{},clientX:10,clientY:10});box.onclick({target:box,clientX:200,clientY:200});assert(box.open)
+ box.onclick({target:box,clientX:10,clientY:10});assert(!box.open)}
+// Every stock layout fills every size of table: the track reaches towards all four edges, stays on the table and has no tight corner.
+for(let n of [1,5,7,8,9,11,12])for(let i=-1;i<choices.length;i++){
+ let [hx,hz]=halfSize(n),d=fitBoard(growBoard(newBoard(i),n),n);d.bay=n
+ assert(validBoard(d),'valid '+[n,i])
+ let xs=d.points.map(p=>p[0]),zs=d.points.map(p=>p[1])
+ for(let [lo,hi,h] of [[Math.min(...xs),Math.max(...xs),hx],[Math.min(...zs),Math.max(...zs),hz]])assert(lo>-h+.5&&hi<h-.5&&hi-lo>h*1.25,'fit '+[n,i,lo,hi,h])
+ assert.equal(d.lift??0,Math.round(4.95*(hz/7-1)*100)/100)
+ let c=curve(d.points);assert.deepEqual(hazards({d,rail:c,railLen:c.getLength()}),[],'tight '+[n,i])
+}
+// The floor of each hall is painted for its own bays, at their own size, and each of them can be bought until a table stands there.
+{let keep=opened,own=new Set(data.map(d=>d.bay));opened=[2,3,4,5];rebuildHall()
+ for(let r of [1,2,3,4,5]){
+  let bays=baysIn(r),marks=hallSets[r-1].doors.children.filter(g=>g.children.length===1&&g.children[0].count===8)
+  assert.equal(marks.length,bays.length,'marks in hall '+r)
+  for(let n of bays){let p=positionFor(n);assert(marks.some(g=>g.position.x===p.x&&g.position.z===p.z))}
+  assert.deepEqual(padsOf(r).children.map(g=>g.userData.bay).sort(),bays.filter(n=>!own.has(n)).sort())
+  for(let n of bays){let p=positionFor(n),[hx,hz]=halfSize(n),k=roomScale(r);assert(Math.abs(p.x)+hx<37*k&&Math.abs(p.z)+hz<26*k,'bay inside hall '+n)}
+ }
+ opened=keep;rebuildHall()}
+// The station of a grown layout stands beside its platform straight.
+{lift=4.95;begin(scene);box(1,.1,3.5,1,1,1,0);let m=batch[0].at(-1)[0].elements[14];assert.equal(m,8.45);box(8,.1,3.5,1,1,1,0);assert.equal(batch[0].at(-1)[0].elements[14],3.5);lift=0;box(1,.1,3.5,1,1,1,0);assert.equal(batch[0].at(-1)[0].elements[14],3.5);scene.remove(root)}
+
+// Hall 1 and Hall 2 hold four tables each, Hall 3 two, and Halls 4 and 5 one each.
+assert.deepEqual([1,2,3,4,5].map(r=>baysIn(r).length),[4,4,2,1,1]);assert.equal(prices.length,limit)
+// A save from before Hall 2 had its fourth table keeps every table in its hall: tables 8 to 11 become 9 to 12.
+{let three={schema:3,halls:[2,3,4,5],currentBay:10,ledger:blankLedger(),tables:[1,5,7,8,9,10,11].map(bay=>({...newBoard(0),bay}))},four=parseClub(three)
+ assert.deepEqual(four.tables.map(d=>d.bay),[1,5,7,9,10,11,12]);assert.equal(four.currentBay,11);assert.equal(four.schema,4);assert.deepEqual(four.halls,[2,3,4,5])
+ assert.deepEqual(parseClub(JSON.parse(JSON.stringify(four))).tables.map(d=>d.bay),[1,5,7,9,10,11,12])
+ assert.throws(()=>parseClub({...three,tables:[three.tables[0],{...newBoard(0),bay:12}]}))}
+// Leaving a table for the hall stands the player at that table, clear of every table, in the right room.
+for(let i=0;i<tables.length;i++){
+ select(i);setMode('Hall');let q=tables[i],p=positionFor(q.num),[hx,hz]=halfSize(q.num)
+ assert.equal(room,hallFor(q.num));assert.equal(walk.x,p.x);assert(Math.abs(walk.z-p.z)<hz+3.3)
+ assert(!baysIn(room).some(n=>{let o=positionFor(n),[ox,oz]=halfSize(n);return Math.abs(walk.x-o.x)<ox+.5&&Math.abs(walk.z-o.z)<oz+.5}))
+ assert.equal(nearTable(),q)
+ setMode('Build');assert.equal(t,q);setMode('Hall');assert.equal(nearTable(),q)
+}
+// Every model in the kit builds, covers some ground, turns and scales.
+for(let k of models){let f=footprint(k,.65);assert(f.every(Number.isFinite)&&f[2]>f[0]&&f[3]>f[1],k)}
+{let a=footprint('Platform',.65),b=footprint('Platform',.65,pi/2),c=footprint('Platform',.65,0,2)
+ assert(Math.abs((a[2]-a[0])-(b[3]-b[1]))<.01&&Math.abs((a[3]-a[1])-(b[2]-b[0]))<.01)
+ assert(Math.abs((c[2]-c[0])-2*(a[2]-a[0]))<.01);assert.equal(turn,null)}
+select(0);setMode('Build')
+{let q=t,keep=structuredClone(q.d),cash=ledger.cash
+ // Five kinds of model earn the variety mark, and a turned and scaled model is a valid save.
+ q.d.items=[];q.d.branches=[];q.d.count=0;q.d.blank=false;delete q.d.fault;let base=rating(q.d)
+ q.d.items=[['Tree',9,5,.65,0,1],['Pine',8,5,.65,1,1.5],['Bush',7,5,.65],['Rock',6,5,.65,.5,2]];build(q)
+ assert(Math.abs(rating(q.d)-base-.4-.25)<1e-9);assert(validBoard(q.d));assert(scoreCard(q).includes('Variety'))
+ assert(['Poor','Fair','Good','Very good','Excellent'].includes(verdict(rating(q.d))))
+ // Models that span the line are not an obstruction. Anything else on the line is.
+ let on=q.rail.getPointAt(.3);q.d.items=[['Footbridge',on.x,on.z,.65,0,1]];build(q);assert.deepEqual(hazards(q),[])
+ q.d.items=[['Church',on.x,on.z,.65,0,1]];build(q);assert.deepEqual(hazards(q).map(h=>h.kind),['blocked']);q.d.items=[]
+ // Every stock layout and every track plan runs clean on every size of table.
+ for(let k=0;k<defaults.length;k++){replace(growBoard(newBoard(k),q.num));assert.equal(trackTest(q).result,'pass','preset '+k)}
+ for(let size of new Set(tables)){
+  for(let name in plans){let pts=planPoints(name,size),f={d:{points:pts,items:[],branches:[]},path:curve(pts),size:1,len:1}
+   assert.equal(trackTest(f).result,'pass',name+' on '+size.num);assert(pts.every(([x,z])=>Math.abs(x)<size.hx-.5&&Math.abs(z)<size.hz-.4))}
+ }
+ // Pulling one node of an oval towards its neighbour makes a corner that is first tight, then too sharp.
+ const kink=f=>{let pts=planPoints('Oval',q),a=pts[3],b=pts[5];pts[4]=[(a[0]+b[0])/2,(a[1]+b[1])/2-f*4];return pts}
+ const lay=pts=>{delete q.d.fault;q.held=false;q.d.points=pts;q.d.branches=[];q.set=null;build(q);q.speed=0;q.distance=0}
+ let tightAt=null,sharpAt=null
+ for(let f=0;f<=1.5;f+=.05){lay(kink(f));let r=trackTest(q);if(r.sharp)sharpAt??=f;else if(r.tight)tightAt??=f}
+ assert(tightAt!=null&&sharpAt!=null)
+ const run=(sec)=>{for(let i=0;i<sec*20&&!q.d.fault;i++)advance(q,.05)}
+ // A tight corner is safe at the usual speed and throws the train off at full throttle.
+ lay(kink(tightAt));let test=trackTest(q);assert.equal(test.result,'caution');assert(test.limit>1.19&&test.limit<5)
+ q.target=1.19;run(q.len/1.19*2.2);assert.equal(q.d.fault,undefined)
+ q.target=5;run(60);assert.equal(q.d.fault[2],'derail');assert.equal(q.speed,0);assert(q.held);assert(validBoard(q.d))
+ runTrain(q);assert(q.cars.every(car=>car.rotation.x!==0))
+ // Putting the train back costs nothing, and the throttle is brought under the corner's limit.
+ noticeTime=0;repair(q);assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,cash);assert(q.target<=test.limit)
+ run(q.len/q.target*2.2);assert.equal(q.d.fault,undefined);runTrain(q)
+ // A sharp corner derails the train at any speed. A click cannot fix it. Easing the corner in Build does.
+ lay(kink(sharpAt));assert.equal(trackTest(q).result,'fail');q.target=.5;run(200);assert.equal(q.d.fault[2],'sharp')
+ repair(q);assert.equal(q.d.fault[2],'sharp');assert.equal(ledger.cash,cash)
+ q.target=1.19;run(5);assert.equal(q.speed,0)
+ assert(ease(q)>0);build(q);assert.equal(trackTest(q).sharp,0);assert.equal(trackTest(q).tight,0);assert.equal(q.d.fault,undefined)
+ assert(q.d.points.every(([x,z])=>Math.abs(x)<q.hx&&Math.abs(z)<q.hz))
+ // The buttons: ease, plans, undo and redo.
+ lay(kink(sharpAt));history=[];future=[];$('ease').onclick();assert.equal(trackTest(t).result,'pass');assert.equal(history.length,1)
+ let eased=JSON.stringify(t.d.points);$('undo').onclick();assert.equal(trackTest(t).result,'fail');$('redo').onclick();assert.equal(JSON.stringify(t.d.points),eased)
+ $('plan').value='Dog bone';$('layPlan').onclick();assert.deepEqual(t.d.points,planPoints('Dog bone',t));$('test').onclick();assert($('trackReport').textContent.startsWith('Runs clean'))
+ // Clicks on the table: place a turned model, turn it, move it, erase it, erase a track node.
+ loop(last+16);cam.updateMatrixWorld();cv.setPointerCapture??=()=>{}
+ const click=(x,z,more={})=>{let s=new V(x,0,z).add(t.g.position).project(cam),e={clientX:(s.x+1)*innerWidth/2,clientY:(1-s.y)*innerHeight/2,pointerId:1,...more};cv.onpointerdown(e);cv.onpointerup(e)}
+ t.d.items=[];build(t);tool='Signal box';spin=pi/2;grow=1.5;click(0,0)
+ assert.equal(t.d.items.length,1);assert.deepEqual([t.d.items[0][0],t.d.items[0][4],t.d.items[0][5]],['Signal box',pi/2,1.5])
+ assert(Math.hypot(t.d.items[0][1],t.d.items[0][2])<.05)
+ tool='Turn';click(0,0);assert(Math.abs(t.d.items[0][4]-pi*3/4)<1e-9);click(0,0,{shiftKey:true});assert(Math.abs(t.d.items[0][4]-pi/2)<1e-9)
+ tool='Move';click(0,0);click(3,3);assert.equal(t.d.items.length,1)
+ tool='Erase';click(0,0);assert.equal(t.d.items.length,0)
+ let n=t.d.points.length,[nx,nz]=t.d.points[2];click(nx,nz);assert.equal(t.d.points.length,n-1)
+ t.d.points=t.d.points.slice(0,4);build(t);noticeTime=0;click(...t.d.points[0]);assert.equal(t.d.points.length,4)
+ tool='Tree';spin=0;grow=1;ledger.cash=cash;history=[];future=[];replace(keep);q.target=1.19;q.speed=0;q.held=false;save()}
+setMode('Drive')
+// The arcade machines stand in Hall 3 only, clear of its tables, and a click on one opens its game.
+{let keepOpen=opened,asked=[];opened=[2,3];globalThis.arcadeGames={open:k=>asked.push(k)}
+ setMode('Hall');enter(3);stage(3);assert(arcade.visible);stage(1);assert(!arcade.visible);stage(3)
+ for(let [key,,,x] of cabinets){
+  assert(Math.abs(x)+1.2<wallDist(3,'left')&&-arcadeZ+1<wallDist(3,'rear'))
+  assert(!baysIn(3).some(n=>{let o=positionFor(n),[ox,oz]=halfSize(n);return Math.abs(x-o.x)<ox+3&&Math.abs(arcadeZ-o.z)<oz+3}))
+  walk.set(x,2.32,arcadeZ+5);yaw=0;pitch=.1;walkView();cam.updateMatrixWorld();assert.equal(aimed(),key);act(aimed())
+ }
+ assert.deepEqual(asked,['snake','invaders','pacman'])
+ $('arcadeBox').open=true;assert(modal());$('arcadeBox').open=false;assert(!modal())
+ enter(1);walk.set(-30,2.32,-20);yaw=0;walkView();cam.updateMatrixWorld();assert(!cabinets.some(c=>c[0]===aimed()))
+ delete globalThis.arcadeGames;opened=keepOpen;setMode('Drive')}
+// The club dog: bought from the bed in the workshop, fed from the sack, watered from the bowl, and saved.
+{let keepL=structuredClone(ledger),was=giving().chance
+ ledger.cash=100;ledger.dog=blankDog();setMode('Hall');enter(6);noticeTime=0
+ assert($('dog').hidden);act('sack');assert.equal(ledger.cash,100);act('dogwater');assert.equal(ledger.dog.water,0)
+ for(let k of ['bed','dogfood','dogwater','sack'])assert(dens[6].clicks.some(c=>c[5]===k))
+ act('bed');assert($('addBoard').open);assert.equal($('buyTitle').textContent,'Get a club dog');$('accept').onclick()
+ assert(ledger.dog.owned);assert.equal(ledger.cash,100-dogDeal.price);assert(!$('addBoard').open);act('bed');assert(!$('addBoard').open&&$('bedBox').open);$('bedClose').onclick();assert(!$('bedBox').open)
+ // Food comes from the sack a scoop at a time. Water is free. A dog that wants a meal takes one at once.
+ act('dogfood');assert.equal(ledger.dog.food,0);act('sack');assert.equal(ledger.dog.sack,dogDeal.bag);assert.equal(ledger.cash,100-dogDeal.price-dogDeal.cost)
+ act('dogfood');assert.equal(ledger.dog.sack,dogDeal.bag-1);assert.equal(ledger.dog.food,0);assert(ledger.dog.fed>.9)
+ for(let i=0;i<6;i++)act('dogfood');assert.equal(ledger.dog.food,dogDeal.bowl);assert.equal(ledger.dog.sack,dogDeal.bag-1-dogDeal.bowl)
+ act('dogwater');assert.equal(ledger.dog.water,dogDeal.bowl-1);assert(ledger.dog.wet>.9)
+ act('sack');act('sack');assert(ledger.dog.sack<=dogDeal.most)
+ // A content dog wanders on its own: it covers ground, goes through doorways, never stands in a table or outside the room, and raises the chance of a donation by a quarter.
+ assert.equal(dogNeed(),'');assert(Math.abs(giving().chance-was*1.25)<1e-9)
+ {let rooms=new Set,far=0,start=null,keepOpen=opened;opened=[2,3]
+  for(let i=0;i<40000;i++){
+   stepDog(.05,i);rooms.add(dogAt.room);start??=[dogAt.x,dogAt.z];if(dogAt.room===6)far=Math.max(far,Math.hypot(dogAt.x-start[0],dogAt.z-start[1]))
+   assert(has(dogAt.room)&&dogAt.room>0);assert(dogClear(dogAt.room,dogAt.x,dogAt.z,.5))
+   assert(Math.abs(dogAt.x)<=wallDist(dogAt.room,'left')&&Math.abs(dogAt.z)<=wallDist(dogAt.room,'rear'))
+  }
+  assert(far>5);assert(rooms.has(6)&&rooms.has(1)&&rooms.has(2),[...rooms].join());opened=keepOpen}
+ // It does not come to the player: with the player standing still the dog is usually somewhere else.
+ dogAt.room=-1;enter(1);stepDog(.05,0);assert.equal(dogAt.room,6);stage(6);assert(dog.visible);stage(2);assert(!dog.visible);stage(1)
+ // The bowls empty over the day. With both empty the dog goes hungry and thirsty, stays on its bed and the flag shows.
+ let said=0;for(let i=0;i<3000;i++)dogMinute()
+ assert.equal(ledger.dog.food,0);assert.equal(ledger.dog.water,0);assert.equal(dogNeed(),'hungry and thirsty');updateHud();assert(!$('dog').hidden)
+ assert.equal(giving().chance,was);stepDog(.05,0);assert.equal(dogAt.room,6);assert.deepEqual([dogAt.x,dogAt.z],bedSpot)
+ $('dog').onclick();assert.equal(room,6);act('dogwater');assert.equal(dogNeed(),'hungry');act('dogfood');assert.equal(dogNeed(),'');updateHud();assert($('dog').hidden)
+ // A save keeps the dog, and a damaged one is put right.
+ assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).dog,ledger.dog)
+ assert.deepEqual(parseDog({owned:1,follow:"yes",food:99,water:-3,sack:'x',fed:7,wet:NaN}),{owned:true,name:"",follow:false,food:dogDeal.bowl,water:0,sack:0,fed:1,wet:1});assert.deepEqual(parseLedger({...blankLedger(),dog:undefined}).dog,blankDog())
+ ledger=keepL;dogAt.room=-1;setMode('Drive');updateHud();save()}
+// Outside: traffic keeps to the road, visitors' cars park in a free bay before the group walks in, and leave afterwards.
+{let keepEv=ledger.event,keepCrowd=crowd.splice(0),through=cars.filter(c=>c.mode==='road')
+ assert.equal(through.length,5);assert.equal(bays.length,16);ledger.event=null
+ for(let i=0;i<2000;i++){stepCars(.05);for(let c of through){assert(Math.abs(c.x)<=roadEnd+110&&[nearLane,farLane].includes(c.z));assert(c.g.visible)}}
+ // Same-lane traffic never overlaps.
+ for(let a of through)for(let b of through)if(a!==b&&a.z===b.z)assert(Math.abs(a.x-b.x)>11)
+ // A family arrives: nobody is in the hall until the car is parked in its bay.
+ ledger.event={type:1,at:ledger.minute,open:true,end:ledger.minute+600,paid:0,adults:0,kids:0,families:0,note:''}
+ arrive('families');let car=cars.find(c=>c.mode==='in');assert(car&&car.bay.car===car);assert.equal(crowd.length,0)
+ let steps=0;while(car.mode==='in'&&steps++<4000){stepCars(.05);assert(car.mode!=='in'||crowd.length===0)}
+ assert.equal(car.mode,'parked');assert.deepEqual([car.x,car.z],[car.bay.x,car.bay.z]);assert.equal(crowd.length,4)
+ // It stands square in the bay, nose the way the bay faces.
+ assert(Math.abs(Math.sin(car.h)+car.bay.nose)<.05,'heading '+car.h)
+ // Sixteen bays: the seventeenth group walks in at once.
+ for(let i=0;i<15;i++)arrive('adults');assert(bays.every(b=>b.car));let n=crowd.length;arrive('adults');assert.equal(crowd.length,n+1)
+ for(let i=0;i<4000&&cars.some(c=>c.mode==='in');i++)stepCars(.05)
+ assert.equal(cars.filter(c=>c.mode==='parked').length,16);assert.equal(new Set(cars.filter(c=>c.mode==='parked').map(c=>c.bay)).size,16)
+ // When the show closes the cars leave and every bay is free again.
+ ledger.event=null;for(let i=0;i<6000&&cars.some(c=>c.mode==='parked'||c.mode==='out');i++)stepCars(.05)
+ assert(bays.every(b=>!b.car));assert.equal(cars.filter(c=>c.mode==='road').length,5);assert(cars.filter(c=>c.mode==='spare').every(c=>!c.g.visible))
+ // The banner on the building shows only while an event is booked or open.
+ eventSign();assert(!banner.visible);ledger.event={type:0,at:ledger.minute+600};eventSign();assert(banner.visible)
+ ledger.event=keepEv;eventSign();crowd.length=0;crowd.push(...keepCrowd)}
+// Walls: every hall starts as a timber shed; steel and timber swap for free; plasterboard is paid once per hall and decoration each time.
+{let keepWalls=structuredClone(ledger.walls),keepCash=ledger.cash,keepRoom=room
+ ledger.walls=parseWalls();ledger.cash=1000
+ assert.deepEqual(Object.keys(ledger.walls),['1','2','3','4','5']);assert(Object.values(ledger.walls).every(w=>w.kind==='wood'&&!w.boarded))
+ stage(1);assert(wallLining.visible&&ribs.every(g=>!g.visible));assert.equal(lineMat.map,wallPicture({kind:'wood'}))
+ assert(setWall(1,'steel'));assert.equal(ledger.cash,1000);stage(1);assert(!wallLining.visible&&ribs.every(g=>g.visible))
+ assert(!setWall(1,'steel'));assert(!setWall(1,'brick'));assert(!setWall(6,'wood'))
+ // Decorating needs plasterboard first.
+ assert(!decorate(1,'sage'));assert.equal(ledger.cash,1000)
+ assert(setWall(1,'board'));assert.equal(ledger.cash,880);assert.equal(ledger.walls[1].look,'bare');stage(1);assert(wallLining.visible)
+ assert(decorate(1,'sage'));assert.equal(ledger.cash,840);assert(!decorate(1,'sage'));assert.equal(ledger.cash,840)
+ assert(decorate(1,'trellis'));assert.equal(ledger.cash,750);stage(1);assert.equal(lineMat.map,wallPicture({kind:'board',look:'trellis'}))
+ // Back to timber and to plasterboard again costs nothing more, and the paper is still up.
+ assert(setWall(1,'wood'));assert(setWall(1,'board'));assert.equal(ledger.cash,750);assert.equal(ledger.walls[1].look,'trellis')
+ // The bigger halls cost more, each hall keeps its own finish, and the picture is stretched back to size in a wider hall.
+ assert.equal(wallCost(2,'board'),175);ledger.cash=100;assert(!setWall(2,'board'));assert.equal(ledger.cash,100);assert.equal(ledger.walls[2].kind,'wood')
+ stage(2);assert.equal(lineMat.map,wallPicture({kind:'wood'}));assert.equal(lineMat.map.repeat.x,1.2);stage(1);assert.equal(lineMat.map.repeat.x,1)
+ // Every picture can be drawn, and each is made once.
+ for(let k of [...Object.keys(paints),...Object.keys(papers),'bare'])assert.equal(wallPicture({kind:'board',look:k}),wallPicture({kind:'board',look:k}))
+ // Saves: old saves without walls get timber; nonsense is dropped; a look survives only on boarded walls.
+ let p=parseWalls({1:{kind:'board',look:'dots'},2:{kind:'tin',look:'dots'},3:{kind:'wood',boarded:true,look:'sky'},9:{kind:'steel'}})
+ assert.deepEqual(p[1],{kind:'board',boarded:true,look:'dots'});assert.deepEqual(p[2],blankWall());assert.deepEqual(p[3],{kind:'wood',boarded:true,look:'sky'});assert(!p[9])
+ assert.deepEqual(parseLedger({...blankLedger(),walls:undefined}).walls,parseWalls())
+ ledger.walls=keepWalls;ledger.cash=keepCash;stage(keepRoom)}
+// Building needs the player at a table.
+{let keep=[room,walk.clone(),t]
+ setMode('Hall');let q=tables.find(q=>hallFor(q.num)===1);enter(1)
+ walk.set(0,2.32,0);assert(nearTable()===null)
+ let p=positionFor(q.num);walk.set(p.x,2.32,p.z+q.hz+3);assert(nearTable()===q)
+ walk.set(0,2.32,26);assert(nearTable()===null)
+ enter(6);assert(nearTable()===null);enter(0,true);assert(nearTable()===null);enter(keep[0]);walk.copy(keep[1])}
+// The dashed aisle never runs under a table bay: across Halls 1 and 2, front to rear in Hall 3, none round the single big tables.
+assert.deepEqual([1,2,3,4,5,6].map(aisle),[['across','along'],['across','along'],['along'],[],[],[]])
+// Decorating is done from the corner of the workshop, for any hall that is open.
+{let keepWalls=structuredClone(ledger.walls),keepCash=ledger.cash
+ assert(dens[6].clicks.some(c=>c[5]==='decor'));ledger.cash=500;wallRoom=1;wallMenu()
+ assert(setWall(1,'steel'));assert(setWall(1,'wood'))
+ ledger.walls=keepWalls;ledger.cash=keepCash}
+// The administration office is shut on days one and two, with a notice on its door, and opens on day three.
+{let keepMinute=ledger.minute,keepLoan={...ledger.loan},keepCash=ledger.cash,keepRoom=room,keepWalk=walk.clone()
+ setMode('Hall');ledger.minute=540;enter(1)
+ assert(!has(7));assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6]]);assert(shut(1).includes(7))
+ // Walking at the door does not get through, and clicking it says when to come back, without offering a sale.
+ walk.set(30,2.32,0);yaw=-pi/2;keys={w:true};for(let i=0;i<120;i++)move(.05);keys={};assert.equal(room,1)
+ act('right');assert(!$('addBoard').open);assert($('notice').textContent.includes('Come back on Day 3'))
+ ledger.minute=2879;assert(!has(7));ledger.minute=2880;assert(has(7));enter(1);assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6],['right',7]])
+ // Loans: borrowing adds cash and debt, the limit holds, interest is added once a day and repayment clears it.
+ ledger.loan=parseLoan();ledger.cash=50;ledger.minute=3*1440+600
+ assert(borrow(500));assert.equal(ledger.cash,550);assert.equal(ledger.loan.owed,500);assert(!borrow(123))
+ assert(borrow(1000));assert(borrow(500));assert(!borrow(250));assert.equal(ledger.loan.owed,2000);assert.equal(ledger.cash,2050)
+ loanInterest();assert.equal(ledger.loan.owed,2000)
+ ledger.minute+=1440;loanInterest();assert.equal(ledger.loan.owed,2040);loanInterest();assert.equal(ledger.loan.owed,2040)
+ ledger.minute+=2880;loanInterest();assert.equal(ledger.loan.owed,2040+41+42)
+ assert(repay(100));assert.equal(ledger.loan.owed,2023);assert.equal(ledger.cash,1950)
+ // Repaying is limited by the cash in hand, and a cleared loan gathers no interest.
+ assert(repay(1e9));assert.equal(ledger.cash,0);assert.equal(ledger.loan.owed,73);assert(!repay(50))
+ ledger.cash=100;assert(repay(1e9));assert.equal(ledger.loan.owed,0);assert.equal(ledger.cash,27);assert(!repay(10))
+ ledger.minute+=1440*5;loanInterest();assert.equal(ledger.loan.owed,0);assert(borrow(250));ledger.minute+=1440;loanInterest();assert.equal(ledger.loan.owed,255)
+ // Saves keep the debt and drop nonsense.
+ assert.deepEqual(parseLoan({owed:-5,day:'x'}),{owed:0,day:0});assert.deepEqual(parseLoan({owed:300.4,day:7}),{owed:300,day:7});assert.deepEqual(parseLedger({...blankLedger(),loan:undefined}).loan,{owed:0,day:0})
+ ledger.minute=keepMinute;ledger.loan=keepLoan;ledger.cash=keepCash;officeWas=null;enter(keepRoom);walk.copy(keepWalk)}
+// Alerts can be put away, come back when the problem changes, and clear when it is fixed.
+{let keep=ledger.donations
+ let q=tables[0],was=q.d.fault;q.d.fault=[0,0,'blocked'];updateHud();assert(!$('alert').hidden);dismiss('alert');updateHud();assert($('alert').hidden)
+ // A different fault is a different problem, so the alert returns.
+ q.d.fault=[0,0,'derail'];updateHud();assert(!$('alert').hidden)
+ // The table list marks the faulty table and the button itself with a red dot.
+ assert($('layout').innerHTML.includes('class=dot'));assert.equal($('tableMenu').innerHTML.split('class=dot').length-1,1)
+ delete q.d.fault;updateHud();assert($('alert').hidden);assert(!$('layout').innerHTML.includes('class=dot'));assert(!$('tableMenu').innerHTML.includes('class=dot'))
+ if(was)q.d.fault=was;ledger.donations=keep;updateHud()}
+// Picking a table from the list takes the player to stand at it in its own hall, in Hall mode.
+{let keepIdx=idx,i=tables.length-1,q=tables[i]
+ select(0);assert.equal(mode,'Drive');goTable(i);assert.equal(mode,'Hall');assert.equal(t,q);assert.equal(room,hallFor(q.num));assert(nearTable()===q)
+ // Names are escaped in the menu.
+ let name=q.d.name;q.d.name='<b>x';tableList();assert(!$('tableMenu').innerHTML.includes('<b>x'));q.d.name=name;tableList()
+ goTable(keepIdx)}
+// Money popping up: income shows green with a plus, spending red with a minus, and small sums arriving together are added up.
+{let keep=ledger.cash,n=pops.length
+ cashWatch(1e7);cashWatch(1e7+1);assert.equal(pops.length,n,'nothing changed, nothing shown')
+ ledger.cash+=8;cashWatch(1e7+2e3);assert.deepEqual([pops.at(-1).sum,pops.at(-1).text],[8,'+'+money(8)])
+ ledger.cash+=5;cashWatch(1e7+2100);ledger.cash+=20;cashWatch(1e7+2200);assert.equal(pops.length,n+1,'held back for a moment')
+ cashWatch(1e7+4e3);assert.equal(pops.at(-1).sum,25);assert.equal(pops.length,n+2)
+ ledger.cash-=40;cashWatch(1e7+6e3);assert.deepEqual([pops.at(-1).sum,pops.at(-1).text],[-40,'−'+money(40)])
+ ledger.cash=keep;cashSeen=keep}
+// Esc in Build goes back to the hall the table is in, standing at the front of the table and facing it. With a junction half laid it cancels that first.
+for(let q of tables){
+ goTable(tables.indexOf(q));walk.set(0,2.32,0);setMode('Build');assert.equal(mode,'Build')
+ window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');assert.equal(room,hallFor(q.num))
+ let p=positionFor(q.num);assert.equal(walk.x,p.x);assert(walk.z>p.z+q.hz&&walk.z<p.z+q.hz+3.3,'front of table '+q.num+' at '+walk.z);assert.equal(yaw,0);assert(nearTable()===q)
+}
+{setMode('Build');draft={};window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Build');assert.equal(draft,null);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')
+ // Esc does nothing in the hall. While driving it goes back to the hall too, unless it is bringing back hidden controls.
+ window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');select(0);document.body.classList.add('cinema');window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Drive')
+ window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');assert(nearTable()===tables[0])}
+// There are no mode buttons. In the hall a click on a table builds on it and a click on its control box drives it, both only from beside the table.
+// In Build a click on the train drives it. Leave table is the only button, shown away from the hall.
+{let q=tables.find(q=>!q.d.fault&&!q.d.blank),i=tables.indexOf(q);goTable(i);assert($('modes').hidden)
+ walk.set(0,2.32,26);if(nearTable()!==q){act(q.num);assert.equal(mode,'Hall')}
+ goTable(i);act(q.num);assert.equal(mode,'Build');assert(t===q);assert(!$('modes').hidden);assert(/^<button[^>]*>Leave table<\/button>$/.test($('modes').innerHTML))
+ setMode('Hall');assert($('modes').hidden)
+ // Nothing in the hall opens Drive: aiming at the control box picks its table, which opens Build.
+ {let p=positionFor(q.num);walk.set(p.x+ctlX(q.hx),2.32,p.z+q.hz+3.2);yaw=0;pitch=.62;walkView();cam.updateMatrixWorld();assert.equal(aimed(),q.num)}
+ // In Build the control box or the train drives.
+ setMode('Build');loop(last+16);cam.updateMatrixWorld()
+ {let v=new V(positionFor(q.num).x+ctlX(q.hx),0,positionFor(q.num).z+q.hz+.42).project(cam),e={clientX:(v.x+1)*innerWidth/2,clientY:(1-v.y)*innerHeight/2}
+  assert(onControl(e));drag=[e.clientX,e.clientY,yaw,pitch];cv.onpointerup(e);assert.equal(mode,'Drive');assert(t===q)
+  window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')}
+ goTable(i)}
+
+// The picture drops in resolution when frames run slow, and comes back when there is time to spare.
+{let keep={...gov},keepRatio=devicePixelRatio,run=(real,secs)=>{let n=0;for(let e=0;e<secs;e+=real)n+=pace(real);return n}
+ devicePixelRatio=2;assert.deepEqual(grades(),[1.6,1.3,1,.8,.65])
+ Object.assign(gov,{grade:0,avg:1/60,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0})
+ // Sixty frames a second changes nothing. A long stall or a hidden tab changes nothing.
+ assert.equal(run(1/60,30),0);assert.equal(gov.grade,0);assert.equal(pace(3),false);assert.equal(pace(0),false);assert.equal(gov.grade,0)
+ // Twenty five frames a second drops a grade, and a drop that helps is kept.
+ run(1/25,3);assert.equal(gov.grade,1);run(1/50,5);assert.equal(gov.grade,1)
+ // Time to spare for long enough raises it again.
+ run(1/60,12);assert.equal(gov.grade,0)
+ // A drop that does not help is undone and the game stops trying for a while.
+ Object.assign(gov,{grade:0,avg:1/30,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0})
+ run(1/30,2.4);assert.equal(gov.grade,1);run(1/30,2.4);assert.equal(gov.grade,0);assert(gov.locked>50);run(1/30,30);assert.equal(gov.grade,0)
+ // A screen of ordinary sharpness has fewer grades, and never goes below the last.
+ devicePixelRatio=1;assert.deepEqual(grades(),[1,.8,.65])
+ Object.assign(gov,{grade:0,avg:1/15,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0})
+ for(let f of [1/15,1/20,1/30,1/30]){let was=gov.grade;for(let i=0;i<400&&gov.grade===was;i++)pace(f)};assert.equal(gov.grade,2)
+ devicePixelRatio=keepRatio;Object.assign(gov,keep)}
+
+
+// Track laid from a junction is track like any other. The Track tool drags its nodes and adds nodes to it, Erase takes one node
+// at a time, and erasing a junction point removes the junction and leaves the loop alone.
+{let q=tables.find(q=>!q.d.fault&&!q.d.blank&&!q.d.branches?.length&&q.d.points.length>=8),keep=structuredClone(q.d),keepTool=tool
+ q.d.items=[];build(q);goTable(tables.indexOf(q));setMode('Build');loop(last+16);cam.updateMatrixWorld()
+ const at=(x,z)=>{let v=new V(q.g.position.x+x,0,q.g.position.z+z).project(cam);return {clientX:(v.x+1)*innerWidth/2,clientY:(1-v.y)*innerHeight/2,pointerId:1}}
+ const click=(x,z)=>{let e=at(x,z);cv.onpointerdown(e);cv.onpointerup(e)}
+ cv.setPointerCapture??=()=>{}
+ let n=q.d.points.length,[ax,az]=q.d.points[1],[bx,bz]=q.d.points[4],mid=[(ax+bx)/2*.6,(az+bz)/2*.6]
+ tool='Junction';junction({x:ax,z:az});junction({x:mid[0],z:mid[1]});junction({x:bx,z:bz});assert.equal(q.d.branches.length,1)
+ let br=q.d.branches[0];assert.equal(br.pts.length,1)
+ // Add a node on the new track with the Track tool, half way from the junction point to its first node.
+ tool='Track';let [sx,sz]=q.d.points[br.a],hx=(sx+mid[0])/2,hz=(sz+mid[1])/2
+ if(local(at(hx,hz))){
+  click(hx,hz);assert.equal(br.pts.length,2,'node added to the junction track');assert.equal(q.d.points.length,n)
+  // Drag it.
+  let from=at(...br.pts[0]),to=at(br.pts[0][0]+.5,br.pts[0][1]);cv.onpointerdown(from);assert(picking>=1000);cv.onpointermove(to);cv.onpointerup(to)
+  assert(Math.abs(br.pts[0][0]-(hx+.5))<.2,'node dragged with the Track tool')
+  // Erase takes one node, then the last node takes the junction.
+  tool='Erase';click(...br.pts[0]);assert.equal(q.d.branches.length,1);assert.equal(br.pts.length,1)
+  click(...br.pts[0]);assert.equal(q.d.branches.length,0);assert.equal(q.d.points.length,n)
+ }
+ // Erasing a junction point removes the junction and keeps the loop node.
+ tool='Junction';junction({x:ax,z:az});junction({x:mid[0],z:mid[1]});junction({x:bx,z:bz});assert.equal(q.d.branches.length,1)
+ tool='Erase';if(local(at(ax,az))){click(ax,az);assert.equal(q.d.branches.length,0);assert.equal(q.d.points.length,n)}
+ tool=keepTool;data[tables.indexOf(q)]=q.d=keep;q.set=null;build(q);setMode('Hall');save()}
+
+// Every stock layout laid on a long Hall 3 table runs clean, with nothing tight and nothing standing on the line.
+for(let n of [9,10])for(let k=0;k<choices.length;k++){
+ let d=fitBoard(growBoard(newBoard(k),n),n);Object.assign(d,{bay:n,name:'x',gauge:'OO'});assert(validBoard(d),'valid '+k)
+ let q=createTable(d);build(q);q.speed=q.target=1.2;assert.deepEqual(hazards(q).map(h=>h.kind),[],'layout '+k+' on table '+n);assert(trackTest(q).say.startsWith('Runs clean'),trackTest(q).say)
+ scene.remove(q.g);clear(q.g)}
+
+// Everything the game says about the real club is still on the club's website, and its pictures are still served.
+{let {readFileSync,existsSync}=await import('node:fs'),site=['src/App.tsx','src/layouts-data.ts'].map(f=>readFileSync(f,'utf8')).join(' ').replace(/\s+/g,' ')
+ let {staff:roles,photos,...facts}=club,all=[]
+ const walk2=v=>typeof v==='string'?all.push(v):Object.values(v).forEach(walk2)
+ walk2(facts);assert(all.length>40)
+ for(let text of all)assert(site.includes(text),'not on the website: '+text)
+ for(let who of roles){assert(site.includes('"'+who.desk+'"'),who.desk);assert(staffLines[who.desk].length)}
+ for(let k in photos)assert(existsSync('public/'+photos[k].slice(3)),photos[k])}
+
+// Where staff stand in the small rooms can be reached in straight lines from the door, clear of the furniture.
+for(let r of [6,7,8]){
+ let {hub,spots}=denSpots[r],W=38.2*roomScale(r),D=28.2*roomScale(r),door={x:0,z:D-3.2}
+ const clearLine=(a,b)=>{for(let i=0;i<=40;i++){let x=a.x+(b.x-a.x)*i/40,z=a.z+(b.z-a.z)*i/40
+  assert(Math.abs(x)<W-.9&&Math.abs(z)<D-.9,'in room '+r)
+  assert(!dens[r].solid.some(([sx,sz,hx,hz])=>Math.abs(sx-x)<hx+.3&&Math.abs(sz-z)<hz+.3),'room '+r+' blocked at '+x.toFixed(1)+','+z.toFixed(1))}}
+ for(let j of [-.75,.75])clearLine({x:j,z:door.z},hub)
+ for(let [x,z] of spots)clearLine(hub,{x,z})
+ if(r===6)clearLine(hub,{x:W-3.2,z:.75})}
+
+// Staff are about with no show on. Over a long day they visit every open room, and never walk through a table or the furniture.
+{let keepOpen=opened,keepMinute=ledger.minute,seen=new Set,moved=0
+ opened=[2,3,4,5];ledger.minute=officeOpens+10
+ staff.forEach(staffStart)
+ assert(!ledger.event&&staff.length===4)
+ for(let i=0;i<60000;i++){
+  let was=staff.map(p=>p.x+p.z);stepStaff(.1)
+  staff.forEach((p,k)=>{
+   seen.add(p.room);if(p.x+p.z!==was[k])moved++
+   assert(has(p.room),'room '+p.room)
+   for(let q of tables)if(hallFor(q.num)===p.room)assert(!(Math.abs(p.x-q.g.position.x)<q.hx+.3&&Math.abs(p.z-q.g.position.z)<q.hz+.3),p.role+' walked through table '+q.num+' at '+p.x.toFixed(1)+','+p.z.toFixed(1))
+   for(let [sx,sz,hx,hz] of dens[p.room]?.solid||[])assert(!(Math.abs(sx-p.x)<hx+.25&&Math.abs(sz-p.z)<hz+.25),p.role+' walked through furniture in room '+p.room+' at '+p.x.toFixed(1)+','+p.z.toFixed(1))
+   assert(Math.abs(p.x)<38.2*roomScale(p.room)+.01&&Math.abs(p.z)<28.2*roomScale(p.room)+.01,p.role+' left room '+p.room)
+  })
+ }
+ assert.deepEqual([...seen].sort(),[1,2,3,4,5,6,7,8]);assert(moved>20000)
+ // The office is not somewhere to go while it is shut, and the halls not yet bought are not either.
+ opened=[];ledger.minute=0;staff.forEach(staffStart);seen.clear()
+ for(let i=0;i<20000;i++){stepStaff(.1);for(let p of staff)seen.add(p.room)}
+ assert.deepEqual([...seen].sort(),[1,6,8])
+ // They are drawn with a badge, and clicking one gives a line from the website under their role.
+ setMode('Hall');enter(1);Object.assign(staff[0],{room:1,x:0,z:10,path:[],wait:99});staff.slice(1).forEach(park)
+ walk.set(0,2.32,20);yaw=0;pitch=.19;walkView();cam.updateMatrixWorld();drawCrowd(1)
+ assert(badges[0].visible&&!badges[1].visible);assert(heads.count>=1)
+ let g=new V(0,0,10).project(cam),hit=aimed({clientX:(g.x+1)*innerWidth/2,clientY:(1-g.y)*innerHeight/2});assert.equal(hit,'staff0')
+ act(hit);assert($('notice').textContent.startsWith('Secretary · Founded in 1979'));act(hit);assert(/Wednesday evening/.test($('notice').textContent))
+ opened=keepOpen;ledger.minute=keepMinute;staff.forEach(park);rebuildHall()}
+console.log('Website facts, staff rooms, staff walking and badges passed')
+
+// Drawing is kept to what can be seen.
+{let keepOpen=opened,keepCafe={...ledger.cafe};opened=[2,3,4,5];rebuildHall();setMode('Hall');ledger.cafe.hatch=false
+ let frame=()=>{loop(last+16);return {...drawn}}
+ // Facing a wall with no doorway in view only the hall the player is in is drawn, with its own tables.
+ enter(4);walk.set(0,2.32,20);yaw=0;pitch=0;assert.deepEqual(frame(),{halls:1,tables:tables.filter(q=>hallFor(q.num)===4).length})
+ // Facing the door, the halls in line beyond it are drawn too, each only in the part of the screen its doorways cover.
+ yaw=pi;assert(frame().halls>=3);assert(viewInto(2)&&viewInto(5));let through=viewInto(5),first=viewInto(2)
+ assert(through[0]>=first[0]&&through[2]<=first[2]&&through[2]-through[0]<.5,'Hall 5 shows only through the doorway of Hall 2: '+through)
+ // A hall to one side of that line is not drawn, and neither is a table in a hall beyond that the doorway does not show.
+ assert.equal(viewInto(3),null)
+ enter(2);walk.set(-30,2.32,0);yaw=pi;let own=tables.filter(q=>hallFor(q.num)===2).length,back=frame()
+ assert(back.halls>=2&&back.tables<own+tables.filter(q=>hallFor(q.num)===1).length,'tables drawn '+back.tables)
+ // Standing in a doorway the hall beyond fills the view.
+ enter(1);walk.set(0,2.32,-27.9);yaw=0;frame();assert.deepEqual(viewInto(2),[-1,-1,1,1])
+ // Shadows are left on for the player's own hall after every frame, whatever was drawn before it.
+ assert(sun.shadow.autoUpdate&&sun.shadow.intensity===1)
+ // The serving hatch adds the tea room only once it is bought and in view. Seen through it, the tea room's door is closed off.
+ enter(1);walk.set(-20,2.32,hatchAt);yaw=pi/2;let shut=frame().halls;ledger.cafe.hatch=true;assert.equal(frame().halls,shut+1)
+ yaw=-pi/2;frame();assert.equal(hatchRect(),null);assert(!teaDoorBlind.visible)
+ // The smallest parts of a table's scenery cast no shadow, and are left out when the table is more than 45 away.
+ let q=tables.find(q=>hallFor(q.num)===1),fine=[];q.g.traverse(o=>{if(o.userData.fine)fine.push(o)})
+ assert(fine.length>0&&fine.every(o=>!o.castShadow&&o.isInstancedMesh))
+ let p=q.g.position;walk.set(p.x+q.hx+3,2.32,p.z);frame();assert(fine.every(o=>o.visible))
+ enter(2);q.fineShown=undefined;let spot=tables.find(q=>hallFor(q.num)===2)
+ if(spot){let f=[];spot.g.traverse(o=>{if(o.userData.fine)f.push(o)});let sp=spot.g.position,sx=sp.x>0?-36:36,sz=sp.z>0?-26:26
+  if(Math.hypot(Math.max(0,Math.abs(sx-sp.x)-spot.hx),Math.max(0,Math.abs(sz-sp.z)-spot.hz))>46){walk.set(sx,2.32,sz);frame();assert(f.every(o=>!o.visible));walk.set(sp.x+spot.hx+3,2.32,sp.z);frame();assert(f.every(o=>o.visible))}}
+ // A machine that stays slow gives up shadows, once, after the resolution has had its chance.
+ let keep={...gov};Object.assign(gov,{grade:0,avg:1/20,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0,plain:false});sun.castShadow=true
+ for(let e=0;e<10;e+=1/20)pace(1/20);assert(sun.castShadow&&!gov.plain);for(let e=0;e<8;e+=1/20)pace(1/20);assert(!sun.castShadow&&gov.plain)
+ Object.assign(gov,{avg:1/60,slow:0});for(let e=0;e<30;e+=1/60)pace(1/60);assert(!sun.castShadow)
+ sun.castShadow=true;Object.assign(gov,keep)
+ Object.assign(ledger.cafe,keepCafe);opened=keepOpen;rebuildHall();enter(1)}
+console.log('Drawing only what is seen passed')
+
+// Driving at a table, the hall round it is the hall it stands in, with its doorways open, and there is always a way out.
+{setMode('Hall');select(0);changeView('Follow');loop(last+16);assert.equal(mode,'Drive');assert(hallShown);assert.equal(room,hallFor(t.num))
+ assert(exits(room).length>0&&exits(room).every(([w])=>!plugs[w]?.visible),'doorways are open while driving')
+ assert(hallSets.find(h=>h.r===room).doors.visible&&!hallSets.find(h=>h.r===room).pads.visible)
+ // From far above the table is shown on its own, as before.
+ changeView('Orbit');loop(last+16);assert(!hallShown&&!warehouse.visible)
+ // Moving in the free view stays at the table until the player walks away from it. Then they are on foot in the same hall, where they had got to.
+ changeView('Explore');loop(last+16);let z0=free.z;keys={s:true};loop(last+16);assert.equal(mode,'Drive');assert(free.z>z0)
+ for(let i=0;i<400&&mode==='Drive';i++){keys={s:true};loop(last+16)}
+ assert.equal(mode,'Hall');assert.equal(room,hallFor(t.num));assert(Math.abs(walk.z-Math.min(t.g.position.z+t.hz+5,25.52*roomScale(room)-.2))<.3,'walked to '+walk.z);assert.equal(walk.y,2.32)
+ assert(/walked away from the table/.test($('notice').textContent));keys={}
+ // Every room has a way out that can be walked: straight back from where a room is entered leads to the room it opens off.
+ let keepOpen=opened,keepMinute=ledger.minute;opened=[2,3,4,5];ledger.minute=officeOpens+10;rebuildHall()
+ for(let r of [2,3,4,5,6,7,8]){enter(r);yaw=pi;keys={w:true};for(let i=0;i<300&&room===r;i++)move(.05);assert.equal(room,hallPlan[r].from,'way out of room '+r)}
+ keys={};opened=keepOpen;ledger.minute=keepMinute;rebuildHall();enter(1)}
+console.log('Driving in the real hall and a way out of every room passed')
+
+// The calendar: five events from the club's website, each resting after it has been held, and competitions for one table.
+{let keep=JSON.stringify(ledger),lucky=chance;chance=()=>.5;paused=false
+ Object.assign(ledger,{cash:5000,event:null,contest:null,ran:{},judged:{},trophies:0,verdict:'',word:0});crowd.length=0
+ assert.deepEqual(shows.slice(3),['Rail Club de Meaux weekend','The BMRC Show']);assert.equal(shows.length,eventKinds.length)
+ // Bigger events earn more, so there is always something better to work towards.
+ let gross=shows.map((_,k)=>turnout(k).gross-fees[k]);console.log('event profits at an average day',gross.join(' '));for(let k=1;k<gross.length;k++)assert(gross[k]>gross[k-1],'event '+k+' earns more than the one before')
+ // An event that has just closed cannot be held again until it has rested. The open day is always there.
+ $('events').onclick();eventPick=2;office();assert(!$('book').disabled);$('book').onclick();assert.equal(ledger.event.type,2)
+ let ev=ledger.event;ledger.minute=Math.ceil(ev.end);closeShow(ev);assert.equal(ledger.ran[2],ledger.minute);assert.equal(resting(2),24*60);assert.equal(resting(0),0)
+ // Even the free open day rests for a few hours once it has been held, so it cannot be run back to back.
+ ledger.ran[0]=ledger.minute;eventPick=0;office();assert($('book').disabled);assert.equal(resting(0),6*60);delete ledger.ran[0]
+ eventPick=2;office();assert($('book').disabled);assert(/Regional show.*Again in 24 hours/.test($('kinds').innerHTML));$('book').onclick();assert.equal(ledger.event,null)
+ eventPick=0;office();assert(!$('book').disabled)
+ ledger.minute+=24*60-30;assert.equal(resting(2),30);office();assert(/Regional show.*Again in 30 minutes/.test($('kinds').innerHTML));ledger.minute+=30;eventPick=2;office();assert(!$('book').disabled)
+ // The BMRC Show needs eight tables, as the regional show needs four.
+ eventPick=4;office();assert.equal($('book').disabled,tables.length<8);assert(/two halls/.test($('pitch').textContent))
+ // The rest survives a save, and nonsense in a save is dropped.
+ let back=parseLedger(JSON.parse(JSON.stringify({...ledger,ran:{2:ledger.minute-5,9:4,1:'x'},contest:{kind:7,bay:1,end:0}})));assert.deepEqual(back.ran,{2:ledger.minute-5});assert.equal(back.contest,null)
+ // A competition: one table is entered, the fee is paid and two judges walk to that table.
+ let q=tables[0],cash=ledger.cash;$('events').onclick();contestPick=0;entryPick=q.d.bay;office()
+ assert(/Enter Table/.test($('enter').textContent)&&!$('enter').disabled);assert.equal($('contests').innerHTML.split('<button').length,4)
+ let fair=contestScore(0,q,0);assert(fair>0&&fair<=100);assert($('contestPitch').textContent.includes('about '+fair+' of 100'))
+ $('enter').onclick();assert.equal(ledger.cash,cash-20);assert.deepEqual([ledger.contest.kind,ledger.contest.bay],[0,q.d.bay]);assert.equal(crowd.filter(p=>p.judge).length,2)
+ office();assert($('enter').disabled&&/already at a table/.test($('enter').textContent));assert(/judges are at Table/.test($('contestNote').textContent))
+ for(let i=0;i<600;i++)stepCrowd(.1);let js=crowd.filter(p=>p.judge);assert.equal(js.length,2,'the judges stay while they judge')
+ for(let p of js){assert.equal(p.room,hallFor(q.d.bay));assert.equal(p.bay,q.d.bay);let c=positionFor(q.d.bay),[hx,hz]=halfSize(q.d.bay);assert(Math.abs(p.x-c.x)<hx+3&&Math.abs(p.z-c.z)<hz+3,'a judge is at the table')}
+ // A reload during judging brings the judges back.
+ crowd.length=0;stepCrowd(.1);assert.equal(crowd.filter(p=>p.judge).length,2)
+ // The result: marks out of 100 set against three other clubs, a prize for a place and a trophy for first.
+ cash=ledger.cash;let c=ledger.contest;ledger.minute=c.end;displayMinute=-1;tick(.01);assert.equal(ledger.contest,null)
+ let place=1+contests[0].rivals.filter(v=>v>=fair).length,prize=contests[0].prizes[place-1]||0
+ assert.equal(ledger.cash-cash,prize);assert.equal(ledger.trophies,+(place===1));assert(ledger.verdict.includes('scored '+fair+' of 100'));assert(/of four/.test(ledger.verdict))
+ for(let i=0;i<900&&crowd.some(p=>p.judge);i++)stepCrowd(.1);assert(!crowd.some(p=>p.judge),'the judges go home');assert(contestRest(0)>0);office();assert($('enter').disabled&&/Held again in/.test($('enter').textContent))
+ // A better table scores more, and broken track during the judging costs marks in the Operating Cup.
+ let bare={d:{...q.d,items:[],blank:true,count:0,branches:[]},path:q.path,size:q.size,len:q.len};assert(contestScore(0,bare,0)<fair)
+ assert(contestScore(1,q,30)<contestScore(1,q,0))
+ // A first place is a trophy, and trophies bring more visitors.
+ let was=turnout(2).visitors;ledger.trophies=3;assert(turnout(2).visitors>was)
+ // Layout of the Year is only for tables of four stars or better, and a table with broken track cannot be entered.
+ contestPick=2;office();assert.equal(/Needs a table of ★ 4/.test($('enter').textContent),rating(q.d)<4)
+ q.d.fault=[0,0,'worn'];contestPick=1;office();assert(/Repair its track/.test($('enter').textContent));delete q.d.fault
+ $('eventsBox').close();ledger=parseLedger(JSON.parse(keep));chance=lucky;crowd.length=0;updateHud()}
+console.log('Calendar, rests between events and competitions passed')
+
+// A click on the dog asks whether it should follow the player or roam. Following, it stays near the player, through doorways too.
+{let keep=JSON.stringify(ledger.dog),keepOpen=opened,at=[dogAt.room,dogAt.x,dogAt.z];opened=[2,3];setMode('Hall')
+ Object.assign(ledger.dog,{owned:true,follow:false,fed:1,wet:1});enter(1);walk.set(0,2.32,10);Object.assign(dogAt,{room:1,x:0,z:3,goal:null,rest:9,moving:false})
+ yaw=0;pitch=.57;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'dog');act(aimed());assert($('dogBox').open&&modal());assert(/roaming/.test($('dogNote').textContent));assert.equal($('dogRoam').className,'on')
+ $('dogFollow').onclick();assert(ledger.dog.follow&&!$('dogBox').open);assert(/will follow you/.test($('notice').textContent));assert(parseDog(JSON.parse(JSON.stringify(ledger.dog))).follow)
+ // It comes to the player and stops a few steps off, clear of the tables all the way.
+ walk.set(20,2.32,18);const run=n=>{for(let i=0;i<n;i++){stepDog(.05,i);assert(dogClear(dogAt.room,dogAt.x,dogAt.z,.5))}};run(400)
+ let gap=()=>Math.hypot(dogAt.x-walk.x,dogAt.z-walk.z);assert.equal(dogAt.room,1);assert(gap()<3.7&&gap()>1,'dog is '+gap()+' away');assert(!dogAt.moving)
+ walk.set(-20,2.32,18);run(400);assert(gap()<3.7)
+ // The player goes two rooms away and the dog comes after them. It waits indoors while they are in the car park.
+ enter(3);run(1500);assert.equal(dogAt.room,3);assert(gap()<3.7,'dog is '+gap()+' away in Hall 3')
+ enter(7);ledger.minute=Math.max(ledger.minute,officeOpens+1);run(1500);assert.equal(dogAt.room,7);assert(gap()<3.7)
+ enter(0);run(600);assert.equal(dogAt.room,1)
+ // A hungry dog goes to its bed whatever it was told. Told to roam, it stops coming after the player.
+ enter(1);ledger.dog.fed=0;stepDog(.05,0);assert.equal(dogAt.room,6);assert.deepEqual([dogAt.x,dogAt.z],bedSpot);ledger.dog.fed=1
+ enter(6);walk.set(bedSpot[0],2.32,bedSpot[1]+5);yaw=0;pitch=.73;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'dog');act('dog');assert(/following you/.test($('dogNote').textContent));$('dogRoam').onclick();assert(!ledger.dog.follow)
+ enter(1);walk.set(30,2.32,20);let near=0;for(let i=0;i<3000;i++){stepDog(.05,i);if(dogAt.room===1&&gap()<3.7)near++};assert(near<1500,'a roaming dog does not keep to heel')
+ ledger.dog=parseDog(JSON.parse(keep));opened=keepOpen;Object.assign(dogAt,{room:at[0],x:at[1],z:at[2],goal:null});enter(1)}
+console.log('Dog follows or roams passed')
+
+// The house button takes the player to the front door of Hall 1 from any room and from a table.
+{let keepOpen=opened;opened=[2,3];setMode('Hall');enter(3);walk.set(9,2.32,-9);yaw=2;$('home').onclick()
+ assert.equal(mode,'Hall');assert.equal(room,1);assert.deepEqual([walk.x,walk.z,yaw],[0,23.8*roomScale(1),0]);assert(/front door/.test($('notice').textContent))
+ select(0);loop(last+16);assert.equal(mode,'Drive');$('home').onclick();assert.equal(mode,'Hall');assert.equal(room,1);assert.equal(walk.z,23.8*roomScale(1))
+ enter(8);$('home').onclick();assert.equal(room,1);enter(0);$('home').onclick();assert.equal(room,1)
+ opened=keepOpen;rebuildHall()}
+console.log('Home button passed')
+
+// The pause button is an icon with no word: two bars while the clock runs, a play triangle while it is paused.
+{let was=paused;paused=false;updateHud();assert(/<rect/.test($('pause').innerHTML)&&!/Pause|Play/.test($('pause').innerHTML));assert.equal($('pause').title,'Pause')
+ $('pause').onclick();assert(paused);assert(/<path/.test($('pause').innerHTML)&&!/<rect/.test($('pause').innerHTML));assert.equal($('pause').title,'Play')
+ $('pause').onclick();assert(!paused&&/<rect/.test($('pause').innerHTML));if(was!==paused)$('pause').onclick()}
+console.log('Pause icon passed')
+
+// With every table bought the bottom bar no longer repeats the number of tables: the button to add one goes away.
+{updateExpansion();assert.equal($('expand').hidden,tables.length===limit);assert.equal($('expand').textContent,'+ Table')
+ let keep=tables.slice();while(tables.length<limit)tables.push(tables[0]);updateExpansion();assert($('expand').hidden);assert(!/tables/.test($('expand').textContent))
+ tables.length=1;updateExpansion();assert(!$('expand').hidden);tables.length=0;tables.push(...keep);updateExpansion()}
+console.log('Bottom bar table count passed')
+
+// The office keeps lifetime records: visitors, events, money made and where it came from, competitions and trophies.
+{let keep=JSON.stringify(ledger),lucky=chance;chance=()=>.5;paused=false
+ Object.assign(ledger,{cash:500,event:null,contest:null,ran:{},judged:{},trophies:0,shows:0,visitors:0,earned:0,donations:0,word:0,life:blankLife()});crowd.length=0
+ // An event adds its visitors, its ticket money and one to its own count.
+ $('events').onclick();eventPick=0;office();$('book').onclick();let ev=ledger.event
+ for(let i=0;i<400&&ledger.event;i++){displayMinute=-1;ledger.minute=Math.min(ev.end,ledger.minute+1);tick(.001)}
+ assert.equal(ledger.event,null);let sold=tally(ev);assert(sold.visitors>0);assert.equal(ledger.life.tickets,sold.gross);assert.equal(ledger.life.best,sold.visitors);assert.deepEqual(ledger.life.held,[1,0,0,0,0])
+ // Donations count when the box is emptied, tea room sales as they are made, prizes when the judges decide.
+ ledger.donations=7;act('pot');assert.equal(ledger.life.donations,7)
+ ledger.cafe.tea=3;serve(newVisitor(false,1));assert.equal(ledger.life.cafe,menu.tea.price)
+ enterContest(0,tables[0]);let c=ledger.contest,before=ledger.earned;ledger.minute=c.end;displayMinute=-1;tick(.001);assert.equal(ledger.life.contests,1);assert.equal(ledger.life.prizes,ledger.earned-before)
+ let l=ledger.life;assert.equal(ledger.earned,l.tickets+l.donations+l.cafe+l.prizes,'the parts add up to the total')
+ // The window lists them.
+ office();let rows=Object.fromEntries(records().map(r=>[r[0],r[1]]))
+ assert.equal(rows['Visitors in total'],String(sold.visitors));assert.equal(rows['Events held'],'1');assert.equal(rows['Club open day'],'1');assert(!('Regional show' in rows))
+ assert.equal(rows['Money made in total'],money(ledger.earned));assert.equal(rows['Ticket sales'],money(sold.gross));assert.equal(rows['Donations'],'£7');assert.equal(rows['Competitions entered'],'1');assert.equal(rows['Tables'],tables.length+' of 12')
+ assert($('records').innerHTML.includes('Visitors in total<span>'+sold.visitors+'</span>'))
+ // They survive a save. A club saved before they were counted puts its total under tickets.
+ assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).life,ledger.life)
+ let old=JSON.parse(JSON.stringify(ledger));delete old.life;assert.equal(parseLedger(old).life.tickets,ledger.earned);assert.deepEqual(parseLife({tickets:-4,held:[2,'x'],best:1e99}).held,[2,0,0,0,0])
+ $('eventsBox').close();ledger=parseLedger(JSON.parse(keep));chance=lucky;crowd.length=0;updateHud()}
+console.log('Club records passed')
+
+// The rail under the windows of the front and rear walls runs the whole wall, corner bays included, broken only by the columns and the doorway.
+{let m=new T.Matrix4,p=new V,q=new T.Quaternion,k=new V,spans={}
+ warehouse.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);m.decompose(p,q,k);if(Math.abs(p.y-2.6)<.01&&Math.abs(Math.abs(p.z)-27.1)<.01&&k.x>2&&k.x<12)(spans[Math.sign(p.z)]??=[]).push([p.x-k.x/2,p.x+k.x/2])}})
+ for(let s of [-1,1]){let list=spans[s].sort((a,b)=>a[0]-b[0]);assert(list[0][0]<-37.5&&list.at(-1)[1]>37.5,'rail reaches both corners');for(let i=1;i<list.length;i++)assert(list[i][0]-list[i-1][1]<.4||list[i-1][1]<0&&list[i][0]>0,'no gap in the rail but the doorway')}}
+console.log('Wall rail passed')
+
+// Clicking the bed of a dog the club owns lets it be renamed. The new name is used everywhere and is kept in a save.
+{let keep=JSON.stringify(ledger.dog);setMode('Hall');Object.assign(ledger.dog,{owned:true,name:'',fed:1,wet:1,follow:false});assert.equal(dogName(),'Buffer')
+ act('bed');assert($('bedBox').open&&modal());assert.equal($('petName').value,'Buffer');assert(/Buffer is happy · Food bowl/.test($('bedNote').textContent))
+ $('petName').value='  Rex <b>  the   2nd ';$('petSave').onclick();assert(!$('bedBox').open);assert.equal(dogName(),'Rex b the 2nd');assert(/Buffer is now called Rex b the 2nd/.test($('notice').textContent))
+ $('petName').value='Shunter';renameDog();assert.equal(ledger.dog.name,'Shunter')
+ dogMenu();assert.equal($('dogName').textContent,'Shunter');assert(/Shunter is roaming/.test($('dogNote').textContent));$('dogBox').close()
+ ledger.dog.fed=0;updateHud();assert(/Shunter is hungry/.test($('dog').textContent));ledger.dog.fed=1
+ assert.equal(parseDog(JSON.parse(JSON.stringify(ledger.dog))).name,'Shunter');assert.equal(parseDog({owned:true,name:'x'.repeat(99)}).name.length,16);assert.equal(parseDog({owned:true,name:7}).name,'')
+ // An empty name goes back to the one it came with. A club without a dog is still offered one.
+ act('bed');$('petName').value='   ';$('petSave').onclick();assert.equal(dogName(),'Buffer');assert.equal(ledger.dog.name,'')
+ ledger.dog.owned=false;act('bed');assert(!$('bedBox').open);assert($('addBoard').open);$('addBoard').close()
+ ledger.dog=parseDog(JSON.parse(keep));updateHud()}
+console.log('Dog rename passed')
+
+// The dashed aisles run both ways wherever no table bay is in the way, so the line from Hall 1 carries on through Hall 2 to Hall 3.
+assert.deepEqual(aisle(1),['across','along']);assert.deepEqual(aisle(2),['across','along']);assert.deepEqual(aisle(3),['along']);assert.deepEqual(aisle(4),[]);assert.deepEqual(aisle(5),[])
+console.log('Aisles passed')
+
+// Walking from the workshop into Hall 1 turns the player a quarter. A look being dragged with the mouse turns with them,
+// so the next mouse movement does not swing the view back and send the player the wrong way.
+{setMode('Hall');enter(6);walk.set(0,2.32,10);yaw=pi+.2;drag=[100,100,yaw,pitch]
+ keys={w:true};for(let i=0;i<200&&room===6;i++)move(.05);keys={}
+ assert.equal(room,1);let turned=yaw
+ cv.onpointermove({clientX:100,clientY:100});assert(Math.abs(yaw-turned)<1e-9,'the view stays put: '+yaw+' against '+turned)
+ cv.onpointermove({clientX:110,clientY:100});assert(Math.abs(yaw-(turned-.06))<1e-9)
+ drag=null;highlight(null)}
+// Time to spare in a small room does not raise the resolution: only frames drawn in a hall count towards that.
+{let keep={...gov},dpr=globalThis.devicePixelRatio;globalThis.devicePixelRatio=2
+ Object.assign(gov,{grade:2,avg:1/60,since:0,calm:0,wait:8,rose:99,trial:0,locked:0,slow:0})
+ for(let i=0;i<1200;i++)assert(!pace(1/60,true));assert.equal(gov.grade,2)
+ let rose=false;for(let i=0;i<300&&!rose;i++)rose=pace(1/60,false);assert(!rose,'not at once on coming out of the small room')
+ for(let i=0;i<400&&!rose;i++)rose=pace(1/60,false);assert(rose);assert.equal(gov.grade,1)
+ Object.assign(gov,keep);globalThis.devicePixelRatio=dpr}
+// Every room is drawn once ahead of time, one a frame, and again after the halls change.
+{enter(1);assert.equal(warming,null);loop(last+16);assert.equal(warming.length,new Set([1,...opened,6,7,8,0]).size-1)
+ for(let i=0;i<12;i++)loop(last+16);assert.equal(warming.length,0);assert(!carpark.visible&&warehouse.visible)
+ rebuildHall();assert.equal(warming,null)}
+console.log('Smooth walking passed')
