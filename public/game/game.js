@@ -7,7 +7,30 @@ try{render=new T.WebGLRenderer({antialias:true})}catch(error){
 }
 const scene=new T.Scene,cam=new T.PerspectiveCamera(40,1,.055,210)
 document.body.prepend(render.domElement)
-function resize(){render.setPixelRatio(Math.min(devicePixelRatio,1.6));render.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}window.onresize=resize;resize()
+// Keeps the game smooth on a slow graphics card. When frames run slow the picture is drawn at a lower resolution,
+// and it is raised again when there has been time to spare for a while. A drop that does not help is undone,
+// because then the resolution is not what is holding the frame back.
+const gov={grade:0,avg:1/60,since:0,wait:8,rose:99,trial:0,locked:4,lock:60,slow:0}
+const grades=()=>[...new Set([1.6,1.3,1,.8,.65].map(v=>Math.min(v,devicePixelRatio||1)))]
+function pace(real){
+ // A long gap is a hidden tab or a one-off stall, not the speed of the machine.
+ if(!(real>0)||real>.5)return false
+ let g=gov,most=grades().length-1
+ g.avg+=(real-g.avg)*Math.min(1,real*2);g.since+=real;g.rose+=real;g.slow=g.avg>1/42?g.slow+real:0
+ if(g.locked>0){g.locked-=real;return false}
+ if(g.trial&&g.since>2){
+  let helped=g.avg<g.trial*.9;g.trial=0
+  if(!helped){g.grade--;g.locked=g.lock;g.lock=Math.min(600,g.lock*3);g.since=0;return true}
+ }
+ if(g.slow>2&&g.since>2&&g.grade<most){
+  // Dropping again soon after a rise means the rise was a mistake, so the next one waits longer.
+  if(g.rose<12)g.wait=Math.min(120,g.wait*2)
+  g.trial=g.avg;g.grade++;g.since=0;return true
+ }
+ if(g.avg<1/56&&g.since>g.wait&&g.grade>0){g.grade--;g.since=0;g.rose=0;return true}
+ return false
+}
+function resize(){let list=grades();gov.grade=Math.min(gov.grade,list.length-1);render.setPixelRatio(list[gov.grade]);render.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}window.onresize=resize;resize()
 render.autoClear=false;render.setClearColor(0x9fbaca);scene.fog=new T.FogExp2(0xb7c3b5,.024)
 let sky=new T.HemisphereLight(0xfff8e6,0xa2aabb,1.75),sun=new T.DirectionalLight(0xffefd2,2.24)
 sun.position.set(-11,18,9);scene.add(sun.target);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-15,right:15,bottom:-15,top:15,far:55});sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.005;sun.shadow.bias=-.000095;render.shadowMap.enabled=true;render.shadowMap.type=T.PCFSoftShadowMap;scene.add(sky,sun)
@@ -3195,6 +3218,7 @@ let last=performance.now(),hallShown=true
 function loop(now){let real=Math.min(1,Math.max(0,(now-last)/1000)),dt=Math.min(.065,real);last=now
 // The hall is not redrawn behind an arcade game, so the game has the whole frame to itself.
 if($('arcadeBox').open){requestAnimationFrame(loop);return}
+if(pace(real))resize()
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0

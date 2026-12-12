@@ -710,3 +710,22 @@ for(let q of tables){
  setMode('Hall');assert($('modes').hidden)
  act('ctl'+q.num);assert.equal(mode,'Drive');assert(t===q);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')
  goTable(i)}
+
+// The picture drops in resolution when frames run slow, and comes back when there is time to spare.
+{let keep={...gov},keepRatio=devicePixelRatio,run=(real,secs)=>{let n=0;for(let e=0;e<secs;e+=real)n+=pace(real);return n}
+ devicePixelRatio=2;assert.deepEqual(grades(),[1.6,1.3,1,.8,.65])
+ Object.assign(gov,{grade:0,avg:1/60,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0})
+ // Sixty frames a second changes nothing. A long stall or a hidden tab changes nothing.
+ assert.equal(run(1/60,30),0);assert.equal(gov.grade,0);assert.equal(pace(3),false);assert.equal(pace(0),false);assert.equal(gov.grade,0)
+ // Twenty five frames a second drops a grade, and a drop that helps is kept.
+ run(1/25,3);assert.equal(gov.grade,1);run(1/50,5);assert.equal(gov.grade,1)
+ // Time to spare for long enough raises it again.
+ run(1/60,12);assert.equal(gov.grade,0)
+ // A drop that does not help is undone and the game stops trying for a while.
+ Object.assign(gov,{grade:0,avg:1/30,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0})
+ run(1/30,2.4);assert.equal(gov.grade,1);run(1/30,2.4);assert.equal(gov.grade,0);assert(gov.locked>50);run(1/30,30);assert.equal(gov.grade,0)
+ // A screen of ordinary sharpness has fewer grades, and never goes below the last.
+ devicePixelRatio=1;assert.deepEqual(grades(),[1,.8,.65])
+ Object.assign(gov,{grade:0,avg:1/15,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0})
+ for(let f of [1/15,1/20,1/30,1/30]){let was=gov.grade;for(let i=0;i<400&&gov.grade===was;i++)pace(f)};assert.equal(gov.grade,2)
+ devicePixelRatio=keepRatio;Object.assign(gov,keep)}
