@@ -31,8 +31,9 @@ assert($('accept').disabled);$('accept').onclick();assert.equal(data.length,1);$
 {let at=walk.clone(),look=[yaw,pitch];act(2);$('boardName').value='Steve’s line';$('accept').onclick();assert.equal(t.d.name,'Steve’s line');assert.equal(ledger.cash,25)
  assert.equal(mode,'Hall');assert.equal(room,1);assert(walk.equals(at));assert.deepEqual([yaw,pitch],look);assert.equal(padsOf(1).children.length,2);loop(last+16);assert(t.g.visible)}
 assert.equal(t.num,2);assert(t.d.tunnel)
+// The older tests book events back to back, so this helper clears the rest between events. The calendar test below checks it.
 function book(k){
- $('events').onclick();eventPick=k;office()
+ ledger.ran={};$('events').onclick();eventPick=k;office()
  assert(!$('book').disabled);$('book').onclick()
 }
 // An open day opens as soon as it is booked, sells tickets as visitors arrive, then closes after three game hours.
@@ -88,7 +89,7 @@ for(let n of [4,3,102,7,6,5,8,103,10,9,104,11,105,12]){
 }
 assert.deepEqual(opened,[2,3,4,5])
 assert.equal(tables.length,12)
-assert(milestones().every(([,v,m])=>v>=m)||ledger.shows<10)
+assert(milestones().every(([name,v,m])=>v>=m||['First trophy','The BMRC Show'].includes(name))||ledger.shows<10)
 console.log('Events, purchases, payouts, both halls, pause and car park passed',ledger.shows)
 for(let i=0;i<12;i++){
  select(i)
@@ -878,3 +879,47 @@ console.log('Drawing only what is seen passed')
  for(let r of [2,3,4,5,6,7,8]){enter(r);yaw=pi;keys={w:true};for(let i=0;i<300&&room===r;i++)move(.05);assert.equal(room,hallPlan[r].from,'way out of room '+r)}
  keys={};opened=keepOpen;ledger.minute=keepMinute;rebuildHall();enter(1)}
 console.log('Driving in the real hall and a way out of every room passed')
+
+// The calendar: five events from the club's website, each resting after it has been held, and competitions for one table.
+{let keep=JSON.stringify(ledger),lucky=chance;chance=()=>.5;paused=false
+ Object.assign(ledger,{cash:5000,event:null,contest:null,ran:{},judged:{},trophies:0,verdict:'',word:0});crowd.length=0
+ assert.deepEqual(shows.slice(3),['Rail Club de Meaux weekend','The BMRC Show']);assert.equal(shows.length,eventKinds.length)
+ // Bigger events earn more, so there is always something better to work towards.
+ let gross=shows.map((_,k)=>turnout(k).gross-fees[k]);console.log('event profits at an average day',gross.join(' '));for(let k=1;k<gross.length;k++)assert(gross[k]>gross[k-1],'event '+k+' earns more than the one before')
+ // An event that has just closed cannot be held again until it has rested. The open day is always there.
+ $('events').onclick();eventPick=2;office();assert(!$('book').disabled);$('book').onclick();assert.equal(ledger.event.type,2)
+ let ev=ledger.event;ledger.minute=Math.ceil(ev.end);closeShow(ev);assert.equal(ledger.ran[2],ledger.minute);assert.equal(resting(2),24*60);assert.equal(resting(0),0)
+ // Even the free open day rests for a few hours once it has been held, so it cannot be run back to back.
+ ledger.ran[0]=ledger.minute;eventPick=0;office();assert($('book').disabled);assert.equal(resting(0),6*60);delete ledger.ran[0]
+ eventPick=2;office();assert($('book').disabled);assert(/Regional show.*Again in 24 hours/.test($('kinds').innerHTML));$('book').onclick();assert.equal(ledger.event,null)
+ eventPick=0;office();assert(!$('book').disabled)
+ ledger.minute+=24*60-30;assert.equal(resting(2),30);office();assert(/Regional show.*Again in 30 minutes/.test($('kinds').innerHTML));ledger.minute+=30;eventPick=2;office();assert(!$('book').disabled)
+ // The BMRC Show needs eight tables, as the regional show needs four.
+ eventPick=4;office();assert.equal($('book').disabled,tables.length<8);assert(/two halls/.test($('pitch').textContent))
+ // The rest survives a save, and nonsense in a save is dropped.
+ let back=parseLedger(JSON.parse(JSON.stringify({...ledger,ran:{2:ledger.minute-5,9:4,1:'x'},contest:{kind:7,bay:1,end:0}})));assert.deepEqual(back.ran,{2:ledger.minute-5});assert.equal(back.contest,null)
+ // A competition: one table is entered, the fee is paid and two judges walk to that table.
+ let q=tables[0],cash=ledger.cash;$('events').onclick();contestPick=0;entryPick=q.d.bay;office()
+ assert(/Enter Table/.test($('enter').textContent)&&!$('enter').disabled);assert.equal($('contests').innerHTML.split('<button').length,4)
+ let fair=contestScore(0,q,0);assert(fair>0&&fair<=100);assert($('contestPitch').textContent.includes('about '+fair+' of 100'))
+ $('enter').onclick();assert.equal(ledger.cash,cash-20);assert.deepEqual([ledger.contest.kind,ledger.contest.bay],[0,q.d.bay]);assert.equal(crowd.filter(p=>p.judge).length,2)
+ office();assert($('enter').disabled&&/already at a table/.test($('enter').textContent));assert(/judges are at Table/.test($('contestNote').textContent))
+ for(let i=0;i<600;i++)stepCrowd(.1);let js=crowd.filter(p=>p.judge);assert.equal(js.length,2,'the judges stay while they judge')
+ for(let p of js){assert.equal(p.room,hallFor(q.d.bay));assert.equal(p.bay,q.d.bay);let c=positionFor(q.d.bay),[hx,hz]=halfSize(q.d.bay);assert(Math.abs(p.x-c.x)<hx+3&&Math.abs(p.z-c.z)<hz+3,'a judge is at the table')}
+ // A reload during judging brings the judges back.
+ crowd.length=0;stepCrowd(.1);assert.equal(crowd.filter(p=>p.judge).length,2)
+ // The result: marks out of 100 set against three other clubs, a prize for a place and a trophy for first.
+ cash=ledger.cash;let c=ledger.contest;ledger.minute=c.end;displayMinute=-1;tick(.01);assert.equal(ledger.contest,null)
+ let place=1+contests[0].rivals.filter(v=>v>=fair).length,prize=contests[0].prizes[place-1]||0
+ assert.equal(ledger.cash-cash,prize);assert.equal(ledger.trophies,+(place===1));assert(ledger.verdict.includes('scored '+fair+' of 100'));assert(/of four/.test(ledger.verdict))
+ for(let i=0;i<900&&crowd.some(p=>p.judge);i++)stepCrowd(.1);assert(!crowd.some(p=>p.judge),'the judges go home');assert(contestRest(0)>0);office();assert($('enter').disabled&&/Held again in/.test($('enter').textContent))
+ // A better table scores more, and broken track during the judging costs marks in the Operating Cup.
+ let bare={d:{...q.d,items:[],blank:true,count:0,branches:[]},path:q.path,size:q.size,len:q.len};assert(contestScore(0,bare,0)<fair)
+ assert(contestScore(1,q,30)<contestScore(1,q,0))
+ // A first place is a trophy, and trophies bring more visitors.
+ let was=turnout(2).visitors;ledger.trophies=3;assert(turnout(2).visitors>was)
+ // Layout of the Year is only for tables of four stars or better, and a table with broken track cannot be entered.
+ contestPick=2;office();assert.equal(/Needs a table of ★ 4/.test($('enter').textContent),rating(q.d)<4)
+ q.d.fault=[0,0,'worn'];contestPick=1;office();assert(/Repair its track/.test($('enter').textContent));delete q.d.fault
+ $('eventsBox').close();ledger=parseLedger(JSON.parse(keep));chance=lucky;crowd.length=0;updateHud()}
+console.log('Calendar, rests between events and competitions passed')
