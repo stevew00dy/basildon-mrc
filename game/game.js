@@ -2257,13 +2257,13 @@ function floorTag(label,price){
  let m=new T.Mesh(new T.PlaneGeometry(8.4,4.2),new T.MeshBasicMaterial({map,transparent:true,opacity:.42,depthWrite:false}))
  m.rotation.x=-pi/2;m.position.y=-3.03;root.add(m)
 }
-// Which way a hall's aisle can run without passing under a table bay.
+// Which ways a hall's aisles can run without passing under a table bay: across it, along it from front to rear, or both.
 function aisle(r){
- let bays=baysIn(r).map(n=>[positionFor(n),halfSize(n)])
- if(!bays.length)return null
- if(bays.every(([p,[,hz]])=>Math.abs(p.z)-hz>3))return 'across'
- if(bays.every(([p,[hx]])=>Math.abs(p.x)-hx>3))return 'along'
- return null
+ let bays=baysIn(r).map(n=>[positionFor(n),halfSize(n)]),ways=[]
+ if(!bays.length)return ways
+ if(bays.every(([p,[,hz]])=>Math.abs(p.z)-hz>=3))ways.push('across')
+ if(bays.every(([p,[hx]])=>Math.abs(p.x)-hx>=3))ways.push('along')
+ return ways
 }
 function hallParts({r,doors,pads}){
  clear(doors);clear(pads)
@@ -2278,12 +2278,14 @@ function hallParts({r,doors,pads}){
   shutDoor(hallPlan[h].wall,roomName(h))
   at(hallPlan[h].wall,()=>{let z=1.51-wallDist(r,hallPlan[h].wall);sign('CLOSED',0,1.75,z+.33,3.6,.8,'#c22a1c','#fff');sign('COME BACK LATER',0,.8,z+.33,4.4,.8,'#fff6da','#1d2a2c')})
  }
- // The dashed aisle runs across the hall, or from front to rear where tables stand in the way, or not at all round one big table.
- let lane=aisle(r)
- if(lane){
+ // Dashed aisles run across the hall and from front to rear, wherever no table stands in the way, so not at all round one big table.
+ let lanes=aisle(r)
+ if(lanes.length){
   let wide=roomScale(r);begin(doors)
-  let far=(lane==='across'?35:25)*wide
-  for(let u=-far;u<far;u+=2)for(let e of [-2,2])lane==='across'?box(u+.65,-3.05,e,1.3,.02,.095,0xffc455):box(e,-3.05,u+.65,.095,.02,1.3,0xffc455)
+  for(let lane of lanes){
+   let far=(lane==='across'?35:25)*wide
+   for(let u=-far;u<far;u+=2)for(let e of [-2,2])lane==='across'?box(u+.65,-3.05,e,1.3,.02,.095,0xffc455):box(e,-3.05,u+.65,.095,.02,1.3,0xffc455)
+  }
   finish()
  }
  for(let n of baysIn(r)){
