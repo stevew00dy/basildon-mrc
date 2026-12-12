@@ -22,22 +22,28 @@ function sign(txt,x,y,z,w,h,bg='#123262',fg='#fff',ang=0){let c=document.createE
 const charcoal=0x243137,ivory=0xffedd0,glass=0x325468,oak=0x885737,steel=0x808b90
 function line(a,b,y,w,h,c){let x=b.x-a.x,z=b.z-a.z;box(a.x+x/2,y,a.z+z/2,Math.hypot(x,z)+.012,h,w,c,-Math.atan2(z,x))}
 begin(scene);box(0,-3.22,0,80,.32,60,0x717776)
-for(let j of [-1,1]){for(let s of [-1,1])box(s*21.05,5,j*28,34.9,17,.4,0x52606a);box(0,8.65,j*28,7.2,9.7,.4,0x52606a);box(j*38,5,0,.4,17,56,0x58636a)
+for(let j of [-1,1]){for(let s of [-1,1])box(s*21.05,5,j*28,34.9,17,.4,0x52606a);box(0,8.65,j*28,7.2,9.7,.4,0x52606a);for(let s of [-1,1])box(j*38,5,s*15.8,.4,17,24.4,0x58636a);box(j*38,8.65,0,.4,9.7,7.2,0x58636a)
 for(let x=-36;x<=36;x+=6){if(x)box(x,5,27.6*j,.32,17,.55,charcoal);else box(0,8.85,27.6*j,.32,9.3,.55,charcoal);box(x,10,0,.25,.36,56,charcoal);for(let k=0;k<4;k++)box(x+.69+k*1.36,6,j*27.7,1.23,4.6,.36,0xd1e7ed)}
-for(let z=-26;z<28;z+=6){box(37.6*j,5,z,.5,17,.36,charcoal);box(0,11,z,76,.4,.25,steel);for(let x=-30;x<=30;x+=10){box(x,9.5,z,5,.23,.64,charcoal);box(x,9.35,z,4.85,.1,.52,0xfff9db)}}}
+for(let z=-26;z<28;z+=6){if(z+2)box(37.6*j,5,z,.5,17,.36,charcoal);else box(37.6*j,8.85,z,.5,9.3,.36,charcoal);box(0,11,z,76,.4,.25,steel);for(let x=-30;x<=30;x+=10){box(x,9.5,z,5,.23,.64,charcoal);box(x,9.35,z,4.85,.1,.52,0xfff9db)}}}
 box(0,13,0,80,.5,60,0x525b63)
 for(let x=-35;x<35;x+=2)for(let z of [-2,2])box(x,-3.05,z,1.3,.02,.095,0xffc455)
 hallArt()
 const warehouse=root,signFaces=root.children.filter(o=>!o.isInstancedMesh)
 finish()
-// Each end wall has a doorway. A plug fills it wherever the door is still shut.
-const plugs=[1,-1].map(j=>{
- let g=begin(warehouse)
+// Every wall has a doorway. A plug fills it wherever there is no open door.
+const plugs={}
+for(let [name,j] of [['front',1],['rear',-1]]){
+ plugs[name]=begin(warehouse)
  box(0,.15,j*28,7.2,7.3,.4,0x52606a);box(0,.35,27.6*j,.32,7.7,.55,charcoal)
  box(0,-1.91,j*27.28,7.2,2.26,.21,0x183c40);box(0,-.69,j*27.18,7.2,.135,.13,0xeec465);box(0,2.6,j*27.1,7.2,.21,.214,0x2d4042)
  for(let i=-3;i<=3;i++)box(i,1.1,j*27.48,.06,6.2,.06,0x728089)
- finish();return g
-})
+ finish()
+}
+for(let [name,j] of [['right',1],['left',-1]]){
+ plugs[name]=begin(warehouse)
+ box(j*38,.15,0,.4,7.3,7.2,0x58636a);box(37.6*j,.35,-2,.5,7.7,.36,charcoal)
+ finish()
+}
 warehouse.traverse(m=>{m.castShadow=false})
 function circuit(i){
  const z=4.926, r=5.14-i*.25
@@ -239,7 +245,7 @@ function parseLedger(v){
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
 function milestones(){
- return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+extended,1],['Show organiser',ledger.shows,10],['Grand exhibition',tables.length,8]]
+ return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+has(2),1],['Show organiser',ledger.shows,10],['Grand exhibition',tables.length,8],['All five halls',opened.length,4]]
 }
 function updateHud(){
  let ev=ledger.event
@@ -247,7 +253,7 @@ function updateHud(){
  $('day').textContent=dayOf(ledger.minute).toUpperCase()
  $('clock').textContent=paused?'Paused':timeOf(ledger.minute)
  $('pause').textContent=paused?'▶ Play':'Ⅱ Pause'
- $('venue').textContent=mode==='Hall'?(room?'HALL '+room:'CAR PARK'):'TABLE 0'+t.num
+ $('venue').textContent=mode==='Hall'?(room?'HALL '+room:'CAR PARK'):'TABLE '+tag(t.num)
  $('stars')?.replaceChildren(ratingAdvice(t.d))
  $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table'):(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
  $('events').textContent=ev?'Show open':'Events'
@@ -322,9 +328,14 @@ $('book').onclick=()=>{
  ledger.cash-=fees[type];ledger.event={type,at:ledger.minute}
  $('eventsBox').close();openShow(ledger.event);updateHud()
 }
-const limit=8,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,600,800,1000,1200]
+const limit=11,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,500,600,900,1200,1400,2500,2500],tag=n=>String(n).padStart(2,'0')
 const money=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB')
-let preventOverwrite=false;let archived=[],extended=false,currentBay=1,saveError=false
+// Hall 1 leads to Hall 2 through its rear wall, and Hall 2 leads on to Halls 3, 4 and 5 through its rear, left and right walls.
+const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'A larger hall with two standard tables, one large 32 by 18 table and doors to three more halls.'},3:{from:2,wall:'rear',price:1500,name:'third',pitch:'A hall for two large 32 by 18 tables, one either side of the aisle.'},4:{from:2,wall:'left',price:2500,name:'fourth',pitch:'A hall given over to one full-size 48 by 28 table.'},5:{from:2,wall:'right',price:2500,name:'fifth',pitch:'A hall given over to one full-size 48 by 28 table.'}}
+// Bay number to hall, centre and half size.
+const bayPlan=[,[1,-15,-11,12,7],[1,15,-11,12,7],[1,-15,11,12,7],[1,15,11,12,7],[2,-20,15,12,7],[2,20,15,12,7],[2,-23,-16,16,9],[3,-22,0,16,9],[3,22,0,16,9],[4,0,0,24,14],[5,0,0,24,14]]
+let preventOverwrite=false;let archived=[],opened=[],currentBay=1,saveError=false
+const has=r=>r===1||opened.includes(r)
 function newBoard(style,name){
  const board=structuredClone(defaults[style<0?0:style])
  if(style<0){board.blank=true;board.name='New layout'}
@@ -335,18 +346,26 @@ function validBoard(d){
  return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)
 }
 function parseClub(state){
- if(!state||![1,2].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
- let bays=new Set()
- state.tables.forEach((d,i)=>{if(state.schema===1)d.bay=i+1
- if(!Number.isInteger(d.bay)||d.bay<1||d.bay>limit||bays.has(d.bay))throw Error('Invalid table number')
- bays.add(d.bay)})
+ if(!state||![1,2,3].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
+ // Before schema 3 the second hall held four large tables, numbered 5 to 8. They keep their size in the large bays of today's halls.
+ let bays=new Set(),moved=state.schema<3?{5:7,6:8,7:9,8:10}:{},halls=new Set(state.schema===3&&Array.isArray(state.halls)?state.halls.filter(h=>hallPlan[h]):[])
+ let tables=state.tables.map((d,i)=>{
+  let bay=state.schema===1?i+1:moved[d.bay]||d.bay
+  if(!Number.isInteger(bay)||bay<1||bay>limit||bays.has(bay)||state.schema===2&&d.bay>8)throw Error('Invalid table number')
+  bays.add(bay);return {...d,bay}
+ })
  if(!bays.has(1))throw Error('Missing first table')
- return {schema:2,ledger:parseLedger(state.ledger),tables:state.tables,extended:state.extended===true||[...bays].some(x=>x>4),currentBay:bays.has(state.currentBay)?state.currentBay:1,archived:Array.isArray(state.archived)?state.archived.filter(validBoard).slice(0,4):[]}
+ if(state.schema<3&&state.extended===true)halls.add(2)
+ for(let b of bays)halls.add(bayPlan[b][0])
+ for(let h of [...halls])if(h>2)halls.add(2)
+ halls.delete(1)
+ let current=moved[state.currentBay]||state.currentBay
+ return {schema:3,ledger:parseLedger(state.ledger),tables,halls:[...halls].sort(),currentBay:bays.has(current)?current:1,archived:Array.isArray(state.archived)?state.archived.filter(validBoard).slice(0,4):[]}
 }
 function readClub(){
  try{
   const src=localStorage.getItem(clubKey)
-  if(src){let state=parseClub(JSON.parse(src));extended=state.extended;archived=state.archived;currentBay=state.currentBay;ledger=state.ledger;return state.tables}
+  if(src){let state=parseClub(JSON.parse(src));opened=state.halls;archived=state.archived;currentBay=state.currentBay;ledger=state.ledger;return state.tables}
   let old=JSON.parse(localStorage.getItem('bmrcYard3')||'null')
   if(Array.isArray(old)&&old.length&&old.every(validBoard)){archived=old.slice(0,4);return [{...old[0],bay:1}]}
  }catch{saveError=true;preventOverwrite=true}
@@ -354,7 +373,7 @@ function readClub(){
 }
 let data=readClub()
 window.onpagehide=()=>save()
-function clubState(){return {schema:2,ledger,currentBay,extended,tables:data,archived}}
+function clubState(){return {schema:3,ledger,currentBay,halls:opened,tables:data,archived}}
 function save(){
  try{if(preventOverwrite)throw Error();localStorage.setItem(clubKey,JSON.stringify(clubState()));saveError=false}
  catch{saveError=true}
@@ -384,7 +403,7 @@ $('restoreInput').onchange=async e=>{
 $('restoreConfirm').onclick=()=>{
  if(!staging)return
  for(let q of tables){scene.remove(q.g);clear(q.g)}
- preventOverwrite=false;crowd.length=0;spawnKey=null;ledger=staging.ledger;paused=ledger.paused;displayMinute=-1;data=staging.tables;extended=staging.extended;archived=staging.archived;currentBay=staging.currentBay
+ preventOverwrite=false;crowd.length=0;spawnKey=null;ledger=staging.ledger;paused=ledger.paused;displayMinute=-1;data=staging.tables;opened=staging.halls;archived=staging.archived;currentBay=staging.currentBay
  tables.splice(0,tables.length,...data.map(createTable));tables.forEach(build)
  mode='Drive';select(data.findIndex(d=>d.bay===currentBay));$('settingsBox').close();staging=null
 }
@@ -444,7 +463,7 @@ function boardRim(d,num){
   box(s*(HX-.13),-1.735,0,.061,2.369,2*HZ-.32,0x17393b)
   for(let i=1-HX;i<HX;i++)box(i,-.273,s*(HZ+.038),.049,.05,.05,brass,0,1,pi/2)
  }
- sign('0'+num+'    '+d.name,0,-.287,HZ+.056,3.271,.39,'#102e31','#fbd88e')
+ sign(tag(num)+'    '+d.name,0,-.287,HZ+.056,3.271,.39,'#102e31','#fbd88e')
  sign('Basildon Model Railway Club',0,-1.662,HZ-.001,7.19,1.056,'#112c30','#fceacf')
 }
 function bloom(x,z){
@@ -605,15 +624,43 @@ function footprint(kind,size){
  }
  return footprints.get(key)
 }
-const hallFor=n=>n<=4?1:2
-// The second hall is a fifth larger, and its tables are 32 by 18 instead of 24 by 14.
-const roomScale=r=>r===2?1.2:1,doorZ=r=>28*roomScale(r)-1.31
-const halfSize=n=>n<=4?[12,7]:[16,9]
+const hallFor=n=>bayPlan[n][0],baysIn=r=>bayPlan.flatMap((b,n)=>b&&b[0]===r?[n]:[])
+// Every hall after the first is a fifth larger. Tables are 24 by 14, 32 by 18 or 48 by 28.
+const roomScale=r=>r>1?1.2:1
+const halfSize=n=>bayPlan[n].slice(3)
 // Half the width and depth of the table being built.
 let HX=12,HZ=7
-function positionFor(n){
- let i=(n-1)%4,[x,z]=n<=4?[15,11]:[20,14]
- return new V(i%2?x:-x,0,i<2?-z:z)
+function positionFor(n){return new V(bayPlan[n][1],0,bayPlan[n][2])}
+// Walls are named from inside a hall facing away from its entrance: front is behind you, rear is ahead.
+const wallTurn={rear:0,front:pi,left:pi/2,right:-pi/2},sideWall=w=>w==='left'||w==='right'
+const wallDist=(r,w)=>(sideWall(w)?38.2:28.2)*roomScale(r)
+// The middle of a doorway, or a point that far inside it.
+function doorPoint(r,w,inset=0){let d=wallDist(r,w)-inset;return w==='rear'?{x:0,z:-d}:w==='front'?{x:0,z:d}:w==='left'?{x:-d,z:0}:{x:d,z:0}}
+const wallTo=(a,b)=>hallPlan[b]?.from===a?hallPlan[b].wall:'front'
+const chain=r=>{let c=[r];while(c[0]>1)c.unshift(hallPlan[c[0]].from);return c}
+// The halls passed through on the way from one to another, both ends included.
+function route(a,b){let A=chain(a),B=chain(b),i=0;while(A[i+1]&&A[i+1]===B[i+1])i++;return [...A.slice(i+1).reverse(),...B.slice(i)]}
+// Open doorways out of a hall, as [wall, hall beyond], and the doors still to be bought.
+function exits(r){
+ let out=r>1?[['front',hallPlan[r].from]]:[]
+ for(let h in hallPlan)if(hallPlan[h].from===r&&has(+h))out.push([hallPlan[h].wall,+h])
+ return r>0?out:[]
+}
+const shut=r=>Object.keys(hallPlan).map(Number).filter(h=>hallPlan[h].from===r&&!has(h))
+// Each hall keeps its own coordinates. hallMatrix places a hall in the coordinates of Hall 1, and a hall
+// joins its parent through its own front wall, so the side halls are turned a quarter.
+const hallMatrix=[,new T.Matrix4],hallAngle=[0,0]
+for(let h of [2,3,4,5]){
+ let {from,wall}=hallPlan[h],o=doorPoint(from,wall,-wallDist(h,'front'))
+ hallMatrix[h]=hallMatrix[from].clone().multiply(new T.Matrix4().makeRotationY(wallTurn[wall]).setPosition(o.x,0,o.z))
+ hallAngle[h]=hallAngle[from]+wallTurn[wall]
+}
+const crossings=new Map
+// Takes a point in hall a to the same place in the coordinates of hall b.
+function between(a,b){
+ let key=a*8+b
+ if(!crossings.has(key))crossings.set(key,hallMatrix[b].clone().invert().multiply(hallMatrix[a]))
+ return crossings.get(key)
 }
 // Keep a layout made for a larger table on the board it is placed on.
 function fitBoard(d,n){
@@ -630,12 +677,16 @@ function createTable(d){
  let [hx,hz]=halfSize(d.bay)
  return {g,d,num:d.bay,hx,hz,cars:[],distance:6.94,speed:1.19,target:1.19,dir:1}
 }
-const pads=new T.Group,doors=new T.Group,carpark=new T.Group,farPads=new T.Group,farDoors=new T.Group
-scene.add(pads,doors,carpark,farPads,farDoors)
-// Hall 2 stands behind Hall 1 and shares its rear wall. Each hall keeps its own coordinates, this far apart.
-const hallGap=62.04,linked=()=>extended&&room>0
-const sight=new T.Frustum,sightMatrix=new T.Matrix4,doorwayBox=[new T.Box3(new V(-3.1,-3.05,-28.3),new V(3.1,3.5,-26.5)),new T.Box3(new V(-3.1,-3.05,32),new V(3.1,3.5,33.9))]
-const hallPrice=800
+const carpark=new T.Group,hallSets=[1,2,3,4,5].map(r=>({r,doors:new T.Group,pads:new T.Group}))
+scene.add(carpark,...hallSets.flatMap(h=>[h.doors,h.pads]))
+const padsOf=r=>hallSets[r-1]?.pads
+const sight=new T.Frustum,sightMatrix=new T.Matrix4,doorBox=new T.Box3
+// Whether the doorway out of hall u towards hall v can be seen from the hall the player is in.
+function doorSeen(u,v){
+ let w=wallTo(u,v),p=doorPoint(u,w,.9),a=sideWall(w)?1:3.1,b=sideWall(w)?3.1:1
+ doorBox.min.set(p.x-a,-3.05,p.z-b);doorBox.max.set(p.x+a,3.5,p.z+b)
+ return sight.intersectsBox(doorBox.applyMatrix4(between(u,room)))
+}
 // The donations box stands beside the entrance of Hall 1 and shows what is waiting to be collected.
 const pot=new T.Group,potFace=document.createElement('canvas'),potMap=new T.CanvasTexture(potFace)
 potFace.width=512;potFace.height=256;potMap.colorSpace=T.SRGBColorSpace;scene.add(pot)
@@ -657,14 +708,15 @@ function potSign(){
  let c=potFace.getContext('2d');c.fillStyle='#0d3434';c.fillRect(0,0,512,256);c.strokeStyle=c.fillStyle='#ffe1a0';c.lineWidth=8;c.strokeRect(10,10,492,236)
  c.textAlign='center';c.font='bold 62px Arial';c.fillText('DONATIONS',256,92,460);c.font='900 110px Arial';c.fillText(money(potShown),256,208,460);potMap.needsUpdate=true
 }
-// An open doorway through the wall between the halls, with a deep frame that hides the cut wall.
-function doorway(r){
- let k=roomScale(r),dir=r===1?1:-1,face=-dir*28.2*k,inner=-dir*(26.8*k-.2),mid=(face+inner)/2,deep=Math.abs(face-inner)
- for(let s of [-1,1])box(s*3.82,.23,mid,1.58,7.44,deep,0x143d3d)
- box(0,3.71,mid,9.22,.48,deep,0x143d3d)
+// An open doorway through a wall, with a deep frame that hides the cut wall. Like every door it is built
+// for the rear wall and then turned to the wall it belongs to.
+function doorway(r,w,label){
+ let face=-wallDist(r,w),inner=face+1.6,mid=(face+inner)/2
+ for(let s of [-1,1])box(s*3.82,.23,mid,1.58,7.44,1.6,0x143d3d)
+ box(0,3.71,mid,9.22,.48,1.6,0x143d3d)
  for(let s of [-1,1])box(s*3.17,.25,inner,.28,6.7,.1,0xe3cf9f)
  box(0,3.64,inner,6.61,.33,.1,0xe3cf9f)
- sign(r===1?'HALL 2':'HALL 1',0,4.61,inner+.08*dir,7.7,1.34,'#0d3434','#ffe1a0',dir<0?pi:0)
+ sign(label,0,4.61,inner+.08,7.7,1.34,'#0d3434','#ffe1a0')
 }
 function door(z,label,exterior=false){
  let dir=z<0?1:-1
@@ -730,27 +782,24 @@ function floorTag(label,price){
  let m=new T.Mesh(new T.PlaneGeometry(8.4,4.2),new T.MeshBasicMaterial({map,transparent:true,opacity:.42,depthWrite:false}))
  m.rotation.x=-pi/2;m.position.y=-3.03;root.add(m)
 }
-function hallParts(r,doorSet,padSet){
- begin(doorSet)
- if(r===1){door(doorZ(1),'EXIT   /   CAR PARK');if(extended)doorway(1);else door(-doorZ(1),'HALL 2   /   '+money(hallPrice))}
- else{doorway(2);door(-doorZ(2),'END OF EXHIBITION')}
- finish()
- for(let n=r*4-3;n<=r*4;n++){
+function hallParts({r,doors,pads}){
+ clear(doors);clear(pads)
+ if(!has(r))return
+ const at=(w,make)=>{begin(doors).rotation.y=wallTurn[w];make();finish()}
+ const shutDoor=(w,label)=>at(w,()=>door(1.51-wallDist(r,w),label))
+ if(r===1){shutDoor('front','EXIT   /   CAR PARK');shutDoor('left','WORKSHOP');shutDoor('right','EXHIBITION OFFICE')}
+ for(let [w,h] of exits(r))at(w,()=>doorway(r,w,'HALL '+h))
+ for(let h of shut(r))shutDoor(hallPlan[h].wall,'HALL '+h+'   /   '+money(hallPlan[h].price))
+ for(let n of baysIn(r)){
   if(data.some(d=>d.bay===n))continue
-  let p=positionFor(n),grp=begin(padSet,p.x,0,p.z),[hx,hz]=halfSize(n)
+  let p=positionFor(n),grp=begin(pads,p.x,0,p.z),[hx,hz]=halfSize(n)
   grp.userData.bay=n
   box(0,-3.05,0,2*hx-.16,.014,2*hz-.13,padColour)
-  floorTag('TABLE 0'+n,money(prices[n-1]))
+  floorTag('TABLE '+tag(n),money(prices[n-1]))
   finish()
  }
 }
-function rebuildHall(){
- for(let g of [pads,doors,farPads,farDoors])clear(g)
- hover=null
- if(room===0)return
- hallParts(room,doors,pads)
- if(linked())hallParts(3-room,farDoors,farPads)
-}
+function rebuildHall(){hover=null;hallSets.forEach(hallParts)}
 function enter(r,back=false){
  room=r;cv.style.cursor='';walk.set(0,2.32,(back?-22.4:23.8)*roomScale(r));yaw=back?pi:0;pitch=.19;keys={}
  rebuildHall();updateHud()
@@ -764,13 +813,20 @@ function hallMode(){
 }
 function move(dt){
  let x=Number(!!keys.d)-Number(!!keys.a),z=Number(!!keys.s)-Number(!!keys.w)
- let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt),wide=roomScale(room)
+ let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt),wide=roomScale(room),ways=exits(room)
+ // A doorway lets the player past the wall, but only within its width.
+ const through=p=>ways.some(([w])=>w==='rear'?p.z<0&&Math.abs(p.x)<2.6:w==='front'?p.z>0&&Math.abs(p.x)<2.6:w==='left'?p.x<0&&Math.abs(p.z)<2.6:p.x>0&&Math.abs(p.z)<2.6)
  for(let axis of ['x','z']){
   let next=walk.clone();next[axis]+=offset[axis]
-  if(Math.abs(next.x)<(room?37*wide:35.5)&&(Math.abs(next.z)<25.52*wide||linked()&&Math.abs(next.x)<2.6&&(room===1?next.z<0:next.z>0))&&(!room||!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<hx+.37&&Math.abs(g.position.z-next.z)<hz+.39)))walk.copy(next)
+  if((Math.abs(next.x)<(room?37*wide:35.5)&&Math.abs(next.z)<25.52*wide||through(next))&&(!room||!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<hx+.37&&Math.abs(g.position.z-next.z)<hz+.39)))walk.copy(next)
  }
- // Past the middle of the shared wall the player is in the other hall.
- if(linked()&&(room===1?walk.z<-28.2:walk.z>33.84)){walk.z+=room===1?hallGap:-hallGap;room=3-room;rebuildHall();updateHud()}
+ // Past the middle of a shared wall the player is in the next hall, in that hall's coordinates.
+ for(let [w,h] of ways){
+  let d=wallDist(room,w)
+  if(w==='rear'?walk.z<-d:w==='front'?walk.z>d:w==='left'?walk.x<-d:walk.x>d){
+   walk.applyMatrix4(between(room,h));yaw+=hallAngle[room]-hallAngle[h];room=h;highlight(null);updateHud();break
+  }
+ }
 }
 function aimed(e){
  ray.setFromCamera(e?{x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2}:{x:0,y:0},cam)
@@ -780,8 +836,12 @@ function aimed(e){
   if(p&&p.distanceTo(walk)<best){best=p.distanceTo(walk);result=key}
  }
  if(room){
-  if(room===1){test(0,doorZ(1)-.07,4,5.28,.4,'front');if(!extended)test(0,.07-doorZ(1),4,5.28,.4,'rear');test(4.75,26.7,1.2,1.5,.5,'pot')}
-  for(let n=room*4-3;n<=room*4;n++){
+  for(let w of [...(room===1?['front','left','right']:[]),...shut(room).map(h=>hallPlan[h].wall)]){
+   let p=doorPoint(room,w,1.58),side=sideWall(w)
+   test(p.x,p.z,side?.4:4,5.28,side?4:.4,w)
+  }
+  if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot')
+  for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
   }
@@ -791,7 +851,7 @@ function aimed(e){
 function highlight(key){
  if(key===hover)return
  hover=key;cv.style.cursor=key?'pointer':''
- for(let g of pads.children){
+ for(let g of padsOf(room)?.children||[]){
   let lit=g.userData.bay===key
   for(let obj of g.children){
    if(obj.isInstancedMesh){obj.setColorAt(0,new T.Color(lit?padLit:padColour));obj.instanceColor.needsUpdate=true}
@@ -810,27 +870,32 @@ function act(key){
   ledger.cash+=sum;ledger.earned+=sum;ledger.donations=0;save();updateHud()
   return notice('Collected '+money(sum)+' from the donations box')
  }
- if(key==='rear'&&room===1&&!extended)return offer(9)
  if(key==='front'&&room<2)return room?enter(0,true):enter(1)
+ // The side doors of Hall 1 lead to the workshop, where the selected table is built, and to the exhibition office.
+ if(room===1&&key==='left')return setMode('Build')
+ if(room===1&&key==='right')return $('events').onclick()
+ let h=shut(room).find(h=>hallPlan[h].wall===key)
+ if(h)offer(100+h)
 }
 function updateExpansion(){
- $('expand').textContent=tables.length===8?'8 tables':'+ Table'
+ $('expand').textContent=tables.length===limit?limit+' tables':'+ Table'
  $('expand').title='Find the next free table'
 }
 function expansion(){
- let n=Array.from({length:extended?8:4},(_,i)=>i+1).find(n=>!data.some(d=>d.bay===n))
- if(n)return offer(n)
+ let n=bayPlan.findIndex((b,n)=>b&&has(b[0])&&!data.some(d=>d.bay===n))
+ if(n>0)return offer(n)
  setMode('Hall')
- if(!extended)notice('Hall 1 is full · Walk to the far door to open Hall 2')
+ if(opened.length<4)notice((has(2)?'Every table is taken · Open another hall from Hall 2':'Hall 1 is full · Walk to the far door to open Hall 2'))
 }
 function offer(n){
- if(n!==9&&(n>4&&!extended||data.some(d=>d.bay===n)))return
+ let hall=hallPlan[n-100]
+ if(hall?has(n-100)||!has(hall.from):!has(hallFor(n))||data.some(d=>d.bay===n))return
  choice=n;keys={}
- const cost=n===9?hallPrice:prices[n-1],can=ledger.cash>=cost
- $('slot').textContent=n===9?'CLUB EXPANSION':'HALL '+hallFor(n)+'   /   TABLE 0'+n+'   /   '+halfSize(n).map(v=>v*2).join(' × ')
+ const cost=hall?hall.price:prices[n-1],can=ledger.cash>=cost,size=hall?'':halfSize(n).map(v=>v*2).join(' by ')
+ $('slot').textContent=hall?'CLUB EXPANSION':'HALL '+hallFor(n)+'   /   TABLE '+tag(n)+'   /   '+halfSize(n).map(v=>v*2).join(' × ')
  $('level').textContent=money(ledger.cash)+' available'
- $('buyTitle').textContent=n===9?'Open a second hall':'Buy table 0'+n
- $('buyFields').hidden=n===9
+ $('buyTitle').textContent=hall?'Open a '+hall.name+' hall':'Buy table '+tag(n)
+ $('buyFields').hidden=!!hall
  $('theme').replaceChildren(...layoutOptions(),new Option('Empty landscape',-1),...archived.map((a,i)=>new Option('Saved · '+a.name,100+i)))
  let own=choices.findIndex(([,,club],i)=>club&&!data.some(d=>d.preset===i))
  $('theme').value=String(own>=0?own:(n-1)%choices.length)
@@ -839,21 +904,21 @@ function offer(n){
  ;($('theme').onchange=()=>{
   let k=+$('theme').value,d=k>=100?archived[k-100]:defaults[k]
   $('blurb').textContent=choices[k]?.[1]||(d?'A copy of your previous layout.':'A blank landscape with an editable running line.')
-  $('boardName').placeholder=d?.name||'Table 0'+n
+  $('boardName').placeholder=d?.name||'Table '+tag(n)
   $('newGauge').value=d?.gauge||'OO'
  })()
- $('quote').textContent=(n===9?'Unlock a larger hall with space for four 32 by 18 tables. ':n>4?'A large table, 32 by 18 against 24 by 14 in Hall 1. ':'')+(can?'Balance after purchase · '+money(ledger.cash-cost):'Earn another '+money(cost-ledger.cash)+' from events.')
- $('accept').textContent=(n===9?'Unlock':'Buy')+' · '+money(cost)
+ $('quote').textContent=(hall?hall.pitch+' ':size==='48 by 28'?'A full-size table, 48 by 28 against 24 by 14 in Hall 1. ':size==='32 by 18'?'A large table, 32 by 18 against 24 by 14 in Hall 1. ':'')+(can?'Balance after purchase · '+money(ledger.cash-cost):'Earn another '+money(cost-ledger.cash)+' from events.')
+ $('accept').textContent=(hall?'Unlock':'Buy')+' · '+money(cost)
  $('accept').disabled=!can
  $('addBoard').showModal()
 }
 $('expand').onclick=expansion
 $('cancel').onclick=()=>$('addBoard').close()
 $('accept').onclick=()=>{
- let n=choice,k=+$('theme').value,price=n===9?hallPrice:prices[n-1]
- if(!$('addBoard').open||ledger.cash<price||!price||(n===9?extended:data.some(d=>d.bay===n)))return
+ let n=choice,k=+$('theme').value,hall=hallPlan[n-100],price=hall?hall.price:prices[n-1]
+ if(!$('addBoard').open||ledger.cash<price||!price||(hall?has(n-100):data.some(d=>d.bay===n)))return
  $('addBoard').close();ledger.cash-=price
- if(n===9){extended=true;if(mode==='Hall')rebuildHall();else setMode('Hall');save();notice('Hall 2 is open · Walk through the door');return}
+ if(hall){opened.push(n-100);opened.sort();if(mode==='Hall')rebuildHall();else setMode('Hall');save();notice('Hall '+(n-100)+' is open · Walk through the door');return}
  let d=fitBoard(k>=100?structuredClone(archived[k-100]):newBoard(k),n)
  Object.assign(d,{bay:n,name:$('boardName').value.trim()||$('boardName').placeholder,gauge:$('newGauge').value})
  data.push(d);let q=createTable(d);tables.push(q);build(q);select(tables.length-1)
@@ -896,7 +961,7 @@ function changeView(v){
  if(view==='Explore'){free.copy(t.g.position).add(new V(0,1.78,t.hz+1.42));pitch=.211;yaw=0}
 }
 function workshopPanel(){
- return `<small>TABLE 0${t.num} &nbsp; · &nbsp; FREE BUILD</small>
+ return `<small>TABLE ${tag(t.num)} &nbsp; · &nbsp; FREE BUILD</small>
  <h2>Layout workshop</h2>
  <input id=name maxlength=28 aria-label="Layout name">
  <label>Track gauge<select id=gauge>${gaugeOptions}</select></label>
@@ -1566,7 +1631,8 @@ const tint=list=>new T.Color(pick(list))
 // Each visitor keeps to a lane around a table. Lane corners are numbered 0 to 3
 // anticlockwise from the low x, low z corner, and u is a corner plus a share of the next side.
 const laneOf=(p,bay)=>{let c=positionFor(bay),[hx,hz]=halfSize(bay);return [c,hx+p.lane,hz+p.lane]}
-const innerCorner=bay=>{let c=positionFor(bay);return c.x<0?(c.z<0?2:1):(c.z<0?3:0)}
+// The corner of a table's lane nearest the way in: towards the middle of the hall, or the front for a table that fills it.
+const innerCorner=bay=>{let c=positionFor(bay);return !c.x?2:c.x<0?(c.z<0?2:1):(c.z<0?3:0)}
 function lanePoint(c,A,B,u){
  let i=Math.floor(u)%4,f=u-Math.floor(u),at=[[-A,-B],[A,-B],[A,B],[-A,B]],a=at[i],b=at[(i+1)%4]
  return {x:c.x+a[0]+(b[0]-a[0])*f,z:c.z+a[1]+(b[1]-a[1])*f}
@@ -1577,6 +1643,18 @@ function laneRoute(c,A,B,from,to){
  while(done<need-1e-6){out.push(lanePoint(c,A,B,(k%4+4)%4));k+=dir;done++}
  out.push(lanePoint(c,A,B,to));return out
 }
+// The way from one hall into the next: up to the doorway, across the wall, and a few steps in.
+// j keeps each visitor a little to one side so a crowd does not walk in a single line.
+function passage(a,b,j){
+ let w=wallTo(a,b),v=wallTo(b,a),at=(r,wl,inset)=>{let p=doorPoint(r,wl,inset);return sideWall(wl)?{x:p.x,z:p.z+j}:{x:p.x+j,z:p.z}}
+ return [at(a,w,3.2),{...at(a,w,0),hop:b},{...at(b,v,3.2),pass:true}]
+}
+// Every step of a walk between two halls. Halls on the way are crossed through their middle, which is kept clear of tables.
+function journey(a,b,j=(Math.random()-.5)*1.8){
+ let halls=route(a,b),out=[]
+ for(let i=0;i<halls.length-1;i++){if(i)out.push({x:j,z:j});out.push(...passage(halls[i],halls[i+1],j))}
+ return out
+}
 function newVisitor(child,room){
  return {room,bay:0,u:null,x:(Math.random()-.5)*3,z:25.3*roomScale(room),h:pi,look:pi,path:[],wait:0,leaving:false,stride:Math.random()*TAU,
   lane:.9+Math.random(),s:child?.6+Math.random()*.16:.9+Math.random()*.16,speed:(child?4.6:3.6)+Math.random(),stay:26+Math.random()*34,
@@ -1584,12 +1662,12 @@ function newVisitor(child,room){
 }
 // One ticket lets in one visitor, or a family of four who walk in together.
 function admit(kind){
- let group=kind==='families'?[false,false,true,true]:[kind==='kids'],room=pick(data.map(d=>hallFor(d.bay))),far=room===2&&extended,x=(Math.random()-.5)*(4-group.length)
+ let group=kind==='families'?[false,false,true,true]:[kind==='kids'],room=pick(data.map(d=>hallFor(d.bay))),x=(Math.random()-.5)*(4-group.length)
  group.forEach((child,i)=>{
   if(crowd.length>=crowdCap)return
-  let p=newVisitor(child,far?1:room);p.x=x+(i-(group.length-1)/2)*.9
-  // Visitors bound for Hall 2 walk the length of Hall 1 and through the open door.
-  if(far){p.path=[{x:p.x*.6,z:-25.4},{x:p.x*.6,z:-28.2,hop:2}];p.stay+=14}
+  let p=newVisitor(child,1);p.x=x+(i-(group.length-1)/2)*.9
+  // Everyone comes in at the entrance of Hall 1 and walks on to the hall they are visiting.
+  if(room>1){p.path=journey(1,room,p.x*.6);p.stay+=14*(route(1,room).length-1)}
   if(!i){p.fee=ticket[kind];p.feeTime=3}
   crowd.push(p)
  })
@@ -1606,8 +1684,7 @@ function visit(p,bay){
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
  let x=(Math.random()-.5)*3
- if(p.room===2&&extended)p.path.push({x:x*.6,z:30.5},{x:x*.6,z:33.84,hop:1},{x:x*.6,z:-25.4},{x,z:25.4})
- else p.path.push({x,z:25.4*roomScale(p.room)})
+ p.path.push(...journey(p.room,1,x*.6),{x,z:25.4})
  p.leaving=true;p.u=null
  // Some visitors drop a few pounds in the donations box on the way out.
  if(Math.random()<.3)ledger.donations=Math.min(9999,ledger.donations+pick([1,1,2,2,5]))
@@ -1645,7 +1722,10 @@ function stepCrowd(dt){
   if(far&&crowd.some(q=>q!==p&&q.room===p.room&&q.path.length&&Math.hypot(q.x-p.x,q.z-p.z)<1.6&&(q.x-p.x)*dx+(q.z-p.z)*dz>0&&Math.sin(q.h)*dx+Math.cos(q.h)*dz>far*.3))step*=.3
   if(far<=step){
    p.x=goal.x;p.z=goal.z;p.path.shift()
-   if(goal.hop){p.room=goal.hop;p.z+=goal.hop===2?hallGap:-hallGap;if(goal.hop===2)p.path=[{x:p.x,z:30.5,pass:true}]}
+   if(goal.hop){
+    let at=new V(p.x,0,p.z).applyMatrix4(between(p.room,goal.hop)),turn=hallAngle[p.room]-hallAngle[goal.hop]
+    p.x=at.x;p.z=at.z;p.h+=turn;p.look+=turn;p.room=goal.hop
+   }
    else if(goal.pass)p.wait=0
    else if(!p.path.length)p.wait=3+Math.random()*7
    continue
@@ -1726,7 +1806,7 @@ function junction(p){
  list.push(br);draft=null;t.set=null
  notice('Junction built · Set the points in Drive')
 }
-function list(){updateExpansion();$('layout').replaceChildren(...data.map((d,i)=>new Option('0'+d.bay+'   '+d.name,i)));$('layout').value=idx;$('credit').innerHTML=data.some(d=>d.osm)?'<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>':''}
+function list(){updateExpansion();$('layout').replaceChildren(...data.map((d,i)=>new Option(tag(d.bay)+'   '+d.name,i)));$('layout').value=idx;$('credit').innerHTML=data.some(d=>d.osm)?'<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>':''}
 function select(i){if(mode==="Build"){build(t);mode="Drive"}idx=+i;t=tables[idx];currentBay=t.num;history=[];list();setMode('Drive');save()}
 $('layout').onchange=e=>select(e.target.value)
 $('pause').onclick=()=>{paused=ledger.paused=!paused;updateHud();save()}
@@ -1834,10 +1914,9 @@ carpark.visible=outside;potSign()
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
-let both=mode==='Hall'&&linked()
 for(let q of tables){
  if(!paused){advance(q,dt);setPoints(q)}
- if(mode==='Hall'?both||hallFor(q.num)===room:q===t){runTrain(q);puff(q,paused?0:dt)}
+ if(mode==='Hall'||q===t){runTrain(q);puff(q,paused?0:dt)}
 }
 if(!paused)stepCrowd(dt)
 sun.target.position.copy(mode==="Hall"?walk:t.g.position)
@@ -1859,23 +1938,30 @@ else{
 }
 shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
 render.clear()
-// The hall next door is drawn first, in its own coordinates, and the two share one depth buffer.
-// It is skipped whenever the doorway is out of sight.
-if(both){cam.updateMatrixWorld();sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));both=sight.intersectsBox(doorwayBox[room-1])}
-if(both){
- let shift=room===1?hallGap:-hallGap
- stage(3-room);for(let o of [cam,sun,sun.target])o.position.z+=shift
- render.render(scene,cam)
- for(let o of [cam,sun,sun.target])o.position.z-=shift
+// Halls seen through open doorways are drawn first, each in its own coordinates, and they all share one depth buffer.
+// A hall is skipped when a doorway on the way to it is out of sight.
+if(mode==='Hall'&&room&&opened.length){
+ cam.updateMatrixWorld();sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+ let moved=[cam,sun,sun.target],home=moved.map(o=>o.position.clone()),facing=cam.rotation.y
+ for(let r of [1,...opened]){
+  let way=route(room,r)
+  if(r===room||!way.slice(0,-1).every((u,i)=>doorSeen(u,way[i+1])))continue
+  let shift=between(room,r)
+  stage(r);for(let o of moved)o.position.applyMatrix4(shift)
+  cam.rotation.y=facing+hallAngle[room]-hallAngle[r]
+  render.render(scene,cam)
+  moved.forEach((o,i)=>o.position.copy(home[i]));cam.rotation.y=facing
+ }
 }
 stage(room);render.render(scene,cam);requestAnimationFrame(loop)}
 // Shows one hall's walls, tables, doors and visitors.
 function stage(r){
- let here=r===room,hall=mode==='Hall',wide=roomScale(r)
+ let hall=mode==='Hall',wide=roomScale(r)
  warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
- plugs[0].visible=!hall||r<2;plugs[1].visible=!hall||r>1||!extended
+ let open=exits(r).map(e=>e[0])
+ for(let w in plugs)plugs[w].visible=!hall||!open.includes(w)
  pot.visible=hall&&r===1
- doors.visible=pads.visible=hall&&here&&r>0;farDoors.visible=farPads.visible=hall&&!here
+ for(let h of hallSets)h.doors.visible=h.pads.visible=hall&&h.r===r
  for(let q of tables)q.g.visible=hall?hallFor(q.num)===r:q===t
  drawCrowd(r)
 }
