@@ -165,8 +165,7 @@ function ratingAdvice(d){
  return 'Visitor appeal ★ '+rating(d).toFixed(1)+' of 5. '+(todo.length&&rating(d)<5?'To raise it, '+todo.join(', ')+'.':'This table is at its best.')
 }
 const appeal=()=>data.reduce((sum,d)=>sum+rating(d),0)
-const publicity=lead=>lead>=1440?1.2:lead>=120?1:.9
-function blankLedger(){return {cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,receipt:'Schedule your first open day to earn ticket income.',paused:false}}
+function blankLedger(){return {cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 function parseLedger(v){
  if(v==null)return blankLedger()
@@ -174,7 +173,7 @@ function parseLedger(v){
  let e=v.event,event=null
  if(e!=null){
   if(![0,1,2].includes(e.type)||!Number.isFinite(e.at)||e.at<0||e.at>v.minute+1441)throw Error('Invalid booking')
-  event={type:e.type,at:e.at,lead:Number.isFinite(e.lead)?e.lead:30}
+  event={type:e.type,at:e.at}
   if(e.open){
    if(!['end','paid','adults','kids','families'].every(k=>Number.isFinite(e[k])&&e[k]>=0&&e[k]<1e7))throw Error('Invalid booking')
    Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80)})
@@ -193,15 +192,15 @@ function updateHud(){
  $('day').textContent=dayOf(ledger.minute).toUpperCase()
  $('clock').textContent=paused?'Paused':timeOf(ledger.minute)
  $('pause').textContent=paused?'▶ Play':'Ⅱ Pause'
- $('venue').textContent=mode==='Hall'?'HALL '+room:'TABLE 0'+t.num
+ $('venue').textContent=mode==='Hall'?(room?'HALL '+room:'CAR PARK'):'TABLE 0'+t.num
  $('stars')?.replaceChildren(ratingAdvice(t.d))
- $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':ev?'Show in '+Math.max(0,Math.ceil(ev.at-ledger.minute))+' min':mode==='Hall'?tables.length+' tables':(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
- $('events').textContent=ev?.open?'Show open':ev?'Booked':'Events'
+ $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table'):(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
+ $('events').textContent=ev?'Show open':'Events'
 }
 // Expected tickets for an event. Better and more numerous tables, a mix of gauges,
-// the club's reputation, the notice given and the luck of the day all scale the crowd.
-function turnout(type,luck=1,lead=120){
- let [a,k,f]=eventKinds[type].mix,n=appeal()/2.75,draw=luck*publicity(lead)
+// the club's reputation and the luck of the day all scale the crowd.
+function turnout(type,luck=1){
+ let [a,k,f]=eventKinds[type].mix,n=appeal()/2.75,draw=luck
  let bonus=Math.min(10,ledger.shows)+(new Set(data.map(d=>d.gauge)).size-1)*(type===2?3:1)
  return tally({adults:Math.floor((5+4*n+bonus)*a*draw),kids:Math.floor((2+n)*k*draw),families:Math.floor((1+n)*f*draw)})
 }
@@ -214,9 +213,9 @@ function tally(ev,share=1){
 function arrivedShare(ev){let u=clamp((ledger.minute-ev.at)/((ev.end-ev.at)*.75),0,1);return u*u*(3-2*u)}
 function openShow(ev){
  let kind=eventKinds[ev.type],[note,luck]=kind.luck[Math.min(kind.luck.length-1,Math.floor(chance()*kind.luck.length))]
- let {adults,kids,families}=turnout(ev.type,luck*(.92+chance()*.16),ev.lead)
+ let {adults,kids,families}=turnout(ev.type,luck*(.92+chance()*.16))
  Object.assign(ev,{open:true,end:ev.at+kind.hours*60,paid:0,adults,kids,families,note})
- notice(shows[ev.type]+' is open · '+note);save()
+ notice(shows[ev.type]+' is open · '+note+(paused?' · Press Play to run the clock':''));save()
 }
 function closeShow(ev){
  let {visitors,gross,adults,kids,families}=tally(ev)
@@ -232,7 +231,8 @@ function tick(dt){
  if(Math.floor(ledger.minute)===displayMinute)return
  displayMinute=Math.floor(ledger.minute)
  let ev=ledger.event
- if(ev&&!ev.open&&ledger.minute>=ev.at)openShow(ev)
+ // A booking saved by an older version opens straight away.
+ if(ev&&!ev.open){ev.at=ledger.minute;openShow(ev)}
  if(ev?.open){
   let due=tally(ev,arrivedShare(ev)).gross-ev.paid
   ev.paid+=due;ledger.cash+=due;ledger.earned+=due
@@ -242,30 +242,29 @@ function tick(dt){
  updateHud()
 }
 function office(){
- let lead=+$('when').value||30,ev=ledger.event
- const range=k=>[turnout(k,eventKinds[k].luck[0][1]*.92,lead),turnout(k,eventKinds[k].luck.at(-1)[1]*1.08,lead)]
+ let ev=ledger.event
+ const range=k=>[turnout(k,eventKinds[k].luck[0][1]*.92),turnout(k,eventKinds[k].luck.at(-1)[1]*1.08)]
  const locked=k=>tables.length<minimum[k]||ledger.cash<fees[k]
  let k=eventPick,fee=fees[k],kind=eventKinds[k],[low,high]=range(k)
- $('report').textContent=ev?.open?shows[ev.type]+' is open until '+timeOf(ev.end)+' · '+ev.note+' · '+tally(ev,arrivedShare(ev)).visitors+' visitors and '+money(ev.paid)+' so far.':ev?shows[ev.type]+' booked for '+dayOf(ev.at)+' at '+timeOf(ev.at)+'. '+(paused?'Resume play to advance time.':''):ledger.receipt
+ $('report').textContent=ev?.open?shows[ev.type]+' is open until '+timeOf(ev.end)+' · '+ev.note+' · '+tally(ev,arrivedShare(ev)).visitors+' visitors and '+money(ev.paid)+' so far.':ev?shows[ev.type]+' is about to open.':ledger.receipt
  $('booking').hidden=$('book').hidden=!!ev
  $('kinds').innerHTML=shows.map((name,i)=>{
   let [a,b]=range(i)
   return '<button data-kind='+i+' class="'+(i===k?'on':'')+(locked(i)?' shut':'')+'"><b>'+name+'</b><small>'+(fees[i]?money(fees[i])+' fee':'Free')+' · '+eventKinds[i].hours+' hours</small><small>'+a.visitors+' to '+b.visitors+' visitors</small><small>'+(tables.length<minimum[i]?'Needs '+minimum[i]+' tables':ledger.cash<fees[i]?'Needs '+money(fees[i]):'Ready')+'</small></button>'
  }).join('')
  for(let b of $('kinds').children)b.onclick=()=>{eventPick=+b.dataset.kind;office()}
- $('pitch').textContent=kind.blurb+' Your '+tables.length+(tables.length>1?' tables average ★ ':' table rates ★ ')+(appeal()/tables.length).toFixed(1)+' of 5. Better tables and more notice bring more visitors.'
+ $('pitch').textContent=kind.blurb+' Your '+tables.length+(tables.length>1?' tables average ★ ':' table rates ★ ')+(appeal()/tables.length).toFixed(1)+' of 5. Better tables bring more visitors.'
  $('forecast').textContent=money(low.gross-fee)+' to '+money(high.gross-fee)+' profit, depending on the day. '+(paused?'Time is paused.':'One second advances three game minutes.')
  $('book').disabled=locked(k)
  $('goals').innerHTML=milestones().map(([s,n,m])=>'<div class="'+(n>=m?'done':'')+'">'+s+'<span>'+(n>=m?'✓ Complete':n+' / '+m)+'</span></div>').join('')
 }
-$('when').onchange=office
 $('events').onclick=()=>{keys={};office();$('eventsBox').showModal()}
 $('eventClose').onclick=()=>$('eventsBox').close()
 $('book').onclick=()=>{
- let type=eventPick,lead=+$('when').value||30
+ let type=eventPick
  if(ledger.event||tables.length<minimum[type]||ledger.cash<fees[type])return
- ledger.cash-=fees[type];ledger.event={type,at:ledger.minute+lead,lead}
- $('eventsBox').close();save();updateHud();notice(shows[type]+' booked · '+(paused?'Press Play to run the clock':dayOf(ledger.event.at)+' at '+timeOf(ledger.event.at)))
+ ledger.cash-=fees[type];ledger.event={type,at:ledger.minute}
+ $('eventsBox').close();openShow(ledger.event);updateHud()
 }
 const limit=8,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,600,800,1000,1200]
 const money=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB')
@@ -314,6 +313,8 @@ $('saves').onclick=()=>{
  $('saveBox').showModal()
 }
 $('saveClose').onclick=()=>$('saveBox').close()
+$('settings').onclick=()=>{keys={};$('settingsBox').showModal()}
+$('settingsClose').onclick=()=>$('settingsBox').close()
 $('clubDownload').onclick=()=>{
  let a=document.createElement('a');a.download='BMRC-Club-'+new Date().toISOString().slice(0,10)+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(clubState())],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2500)
 }
@@ -537,11 +538,12 @@ function createTable(d){
  const g=new T.Group;scene.add(g);g.position.copy(positionFor(d.bay))
  return {g,d,num:d.bay,cars:[],distance:6.94,speed:1.19,target:1.19,dir:1}
 }
-const pads=new T.Group,doors=new T.Group
-scene.add(pads,doors)
+const pads=new T.Group,doors=new T.Group,carpark=new T.Group
+scene.add(pads,doors,carpark)
 const hallPrice=800
-function door(z,label){
+function door(z,label,exterior=false){
  let dir=z<0?1:-1
+ if(exterior)dir=1
  for(let s of [-1,1]){
   box(1.53*s,.22,z,3,6.52,.29,0x143d3d)
   box(s*1.53,1.07,z+.17*dir,2.3,3.28,.1,0x517279)
@@ -551,6 +553,46 @@ function door(z,label){
  }
  box(0,3.64,z,6.61,.33,.54,0xe3cf9f)
  sign(label,0,4.61,z+.3*dir,7.7,1.34,'#0d3434','#ffe1a0',dir<0?pi:0)
+}
+function makeOutside(){
+ begin(carpark);seed=923
+ box(0,-3.27,0,222,.4,212,0x789453)
+ box(0,-3.13,0,72,.14,55,0x595f62)
+ box(0,4,-34,76,14,14,0x975d45)
+ for(let i=-37;i<=37;i++){
+  box(i,7.4,-26.84,.98,7,.35,0x5e7379)
+  if(i%5===0&&Math.abs(i)>4)box(i,.95,-26.77,3.78,3,.32,0x70909d)
+ }
+ box(0,11.04,-34,78,.45,16,0x263d40)
+ box(0,5.97,-25.36,14,.33,3.57,0x103f3c)
+ clubSign(0,8.31,-26.22);door(-26.21,'ENTRANCE',true)
+ for(let j=0;j<4;j++)box(0,-3.012,-24+j*1.8,4,.038,1.1,0xf1e8ca)
+ for(let s of [-1,1]){
+  for(let i=0;i<10;i++)box(s*(6+3*i),-3.041,7,.1,.03,13,0xe4e6d6)
+  box(s*19.5,-3.041,13.5,27,.03,.11,ivory)
+  box(s*36,-2.9,0,.45,.45,55,0xb8b8aa)
+  for(let z=-25;z<28;z+=2){
+   box(36.35*s,-1.51,z,.19,3,.19,0x493f34)
+   for(let h of [-2,-1])box(36.35*s,h,z,.17,.19,2.02,oak)
+   if(z%4===-1||z%4===3)tree(40*s,z,7+6*rnd())
+  }
+  for(let z of [-16,16]){
+   box(s*32,1.44,z,.22,9,.22,charcoal,0,1)
+   box(s*31,5.94,z,2.2,.2,.58,charcoal)
+   box(s*30.41,5.8,z,1.04,.12,.48,ivory)
+  }
+ }
+ for(let i=-18;i<=18;i++){
+  box(i*2,-1.56,27.2,.17,3,.17,charcoal)
+  for(let h of [-2,-1])box(i*2,h,27.2,2,.17,.17,oak)
+  box(i*2,-1.89,28.47,3,2.66,2.57,0x436038,i,3)
+  tree(i*2,35+rnd()*13,6+rnd()*8)
+ }
+ for(let i=0;i<70;i++){
+  let a=i*TAU/70,r=83+rnd()*24
+  box(Math.cos(a)*r,-5,Math.sin(a)*r,36,12+rnd()*22,33,i%2?0x6c865d:0x546d55,a,3)
+ }
+ finish()
 }
 const padColour=0x69736f,padLit=0x8d8356
 // A price painted flat on the floor of a free bay, read from the entrance side.
@@ -565,8 +607,9 @@ function floorTag(label,price){
 }
 function rebuildHall(){
  clear(pads);clear(doors);hover=null
+ if(room===0)return
  begin(doors)
- door(26.69,room===1?'ENTRANCE':'RETURN   /   HALL 1')
+ door(26.69,room===1?'EXIT   /   CAR PARK':'RETURN   /   HALL 1')
  door(-26.69,room===1?(extended?'ENTER   /   HALL 2':'HALL 2   /   '+money(hallPrice)):'END OF EXHIBITION')
  finish()
  for(let n=room*4-3;n<=room*4;n++){
@@ -578,19 +621,17 @@ function rebuildHall(){
   finish()
  }
 }
-const hallTip='WASD move · Shift run · Drag to look · Click a table or door'
 function enter(r,back=false){
  room=r;cv.style.cursor='';walk.set(0,2.32,back?-22.4:23.8);yaw=back?pi:0;pitch=.19;keys={}
- $('farDoor').textContent=r===2?'Hall 1':extended?'Hall 2':'Hall 2 · '+money(hallPrice)
+ $('farDoor').textContent=r!==1?'Hall 1':extended?'Hall 2':'Hall 2 · '+money(hallPrice)
  rebuildHall();updateHud()
- tip(hallTip)
 }
 function hallMode(){
  // Touch screens have no WASD, so they keep a compact walking pad.
  const d=$('dock'),touch=!!window.matchMedia?.('(pointer:coarse)').matches
  d.innerHTML=(touch?'<div class="panel"><button id=left aria-label="Step left">←</button><button id=up aria-label="Walk forward">↑</button><button id=down aria-label="Walk back">↓</button><button id=right aria-label="Step right">→</button></div>':'')+'<div class=panel><button id=farDoor>Hall 2</button></div>'
  if(touch)['left','up','down','right'].forEach((a,i)=>{$(a).onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys['awsd'[i]]=true};$(a).onlostpointercapture=()=>keys['awsd'[i]]=false})
- $('farDoor').onclick=()=>act(room===2?'front':'rear')
+ $('farDoor').onclick=()=>act(room===1?'rear':'front')
  enter(hallFor(t.num))
 }
 function move(dt){
@@ -598,7 +639,7 @@ function move(dt){
  let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt)
  for(let axis of ['x','z']){
   let next=walk.clone();next[axis]+=offset[axis]
-  if(Math.abs(next.x)<37&&Math.abs(next.z)<25.52&&(!tables.some(({g,num})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<12.37&&Math.abs(g.position.z-next.z)<7.39)))walk.copy(next)
+  if(Math.abs(next.x)<(room?37:35.5)&&Math.abs(next.z)<25.52&&(!room||!tables.some(({g,num})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<12.37&&Math.abs(g.position.z-next.z)<7.39)))walk.copy(next)
  }
 }
 function aimed(e){
@@ -608,12 +649,14 @@ function aimed(e){
   let b=new T.Box3(new V(x-w,-3.05,z-l),new V(x+w,h,z+l)),p=ray.ray.intersectBox(b,new V)
   if(p&&p.distanceTo(walk)<best){best=p.distanceTo(walk);result=key}
  }
- if(room===2)test(0,26.62,4,5.28,.4,'front')
- if(room===1)test(0,-26.62,4,5.28,.4,'rear')
- for(let n=room*4-3;n<=room*4;n++){
-  let p=positionFor(n),owned=data.some(d=>d.bay===n)
-  test(p.x,p.z,12,owned?.35:-2.97,7,n)
- }
+ if(room){
+  test(0,26.62,4,5.28,.4,'front')
+  if(room===1)test(0,-26.62,4,5.28,.4,'rear')
+  for(let n=room*4-3;n<=room*4;n++){
+   let p=positionFor(n),owned=data.some(d=>d.bay===n)
+   test(p.x,p.z,12,owned?.35:-2.97,7,n)
+  }
+ }else test(0,-26.21,4,5.3,.42,'front')
  return result
 }
 function highlight(key){
@@ -626,8 +669,6 @@ function highlight(key){
    else obj.material.opacity=lit?1:.42
   }
  }
- let owned=data.find(d=>d.bay===key)
- tip(typeof key==='number'?(owned?'Click to drive '+owned.name:'Table 0'+key+' · '+money(prices[key-1])+' · Click to buy'):key==='rear'?(extended?'Click to enter Hall 2':'Hall 2 · '+money(hallPrice)+' · Click to unlock'):key==='front'?'Click to return to Hall 1':hallTip)
 }
 function act(key){
  if(typeof key==='number'){
@@ -635,7 +676,7 @@ function act(key){
   return i<0?offer(key):select(i)
  }
  if(key==='rear'&&room===1)return extended?enter(2):offer(9)
- if(key==='front'&&room===2)return enter(1,true)
+ if(key==='front')return room===0?enter(1):room===1?enter(0,true):enter(1,true)
 }
 function updateExpansion(){
  $('expand').textContent=tables.length===8?'8 tables':'+ Table'
@@ -716,7 +757,7 @@ function changeView(v){
  view=v;dist=v==='Orbit'?28:v==='Detail'?4.4:5.93
  pitch=v==='Orbit'?.79:v==='Detail'?.24:.328
  yaw=v==='Orbit'?-.32:v==='Detail'?.37:.874;focus.set(0,0,0)
- if(view==='Explore'){free.copy(t.g.position).add(new V(0,1.78,8.42));pitch=.211;yaw=0;tip('WASD move · Q and E change height · Arrow keys or drag to look')}
+ if(view==='Explore'){free.copy(t.g.position).add(new V(0,1.78,8.42));pitch=.211;yaw=0}
 }
 function workshopPanel(){
  return `<small>TABLE 0${t.num} &nbsp; · &nbsp; FREE BUILD</small>
@@ -1452,8 +1493,8 @@ function drawCrowd(){
 }
 
 tables.forEach(build)
+makeOutside()
 let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='Follow',yaw=-.48,pitch=.39,dist=9.5,focus=new V,walk=new V(0,1.15,0),keys={},paused=ledger.paused,tool='Tree',drag=null,history=[],picking=-1
-function tip(msg){$('tip').replaceChildren();if(msg){let s=document.createElement('span');s.textContent=msg;$('tip').append(s)}}
 function list(){updateExpansion();$('layout').replaceChildren(...data.map((d,i)=>new Option('0'+d.bay+'   '+d.name,i)));$('layout').value=idx;$('credit').innerHTML=data.some(d=>d.osm)?'<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>':''}
 function select(i){if(mode==="Build"){build(t);mode="Drive"}idx=+i;t=tables[idx];currentBay=t.num;history=[];list();setMode('Drive');save()}
 $('layout').onchange=e=>select(e.target.value)
@@ -1465,7 +1506,6 @@ function setMode(m){room=hallFor(t.num);cv.style.cursor='';$('tools').scrollTop=
  let dock=$('dock');dock.innerHTML=''
  if(m==='Hall'){hallMode();return}
  if(m==='Build'){view='Orbit';fit();editor();return}
- tip('WASD move · Arrow keys or drag to look · H hides controls')
  dock.innerHTML='<div class=panel><select id=view><option>Follow</option><option>Detail</option><option>Orbit</option><option>Explore</option><option>Cab</option></select><button id=stock><small>ENGINES</small><span id=model></span></button></div><div class=panel><span id=speed></span><small>KM/H</small><label>Throttle <input id=power type=range min=0 max=5 step=.01 value="'+t.target+'"></label><button id=reverse>'+(t.dir>0?'Forward':'Reverse')+'</button><button id=brake>Stop</button></div>'
  $('model').textContent=spec[t.d.stock][2]
  $('view').onchange=e=>changeView(e.target.value)
@@ -1494,7 +1534,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
 snapshot();replace(d);editor()}catch{$('status').textContent='Choose an exported layout JSON file.'}}
  $('file').onchange=async e=>{let f=e.target.files[0];if(f.size>12e6)return $('status').textContent='Use a smaller area.';importMap(await f.text())}
  $('fetch').onclick=async()=>{let [a,b]=$('coords').value.split(',').map(Number),s=$('status');if(!(Math.abs(a)<85&&Math.abs(b)<=180))return s.textContent='Check the coordinates.';let r=.00315,k=r/Math.cos(a*pi/180),bounds=[a-r,b-k,a+r,b+k].join(',');s.textContent='Reading map…'
- try{let res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent('[out:xml][timeout:20];way[~"^(building|railway|highway)$"~"."]('+bounds+');(._;>;);out body;'),{signal:AbortSignal.timeout(26000)});if(!res.ok)throw Error();let xml=await res.text();if(s.isConnected)importMap(xml,[a,b])}catch{s.textContent='Map server unavailable. Import a local OpenStreetMap XML export instead.'}};tip('WASD move · Arrow keys look · Scroll to zoom')}
+ try{let res=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent('[out:xml][timeout:20];way[~"^(building|railway|highway)$"~"."]('+bounds+');(._;>;);out body;'),{signal:AbortSignal.timeout(26000)});if(!res.ok)throw Error();let xml=await res.text();if(s.isConnected)importMap(xml,[a,b])}catch{s.textContent='Map server unavailable. Import a local OpenStreetMap XML export instead.'}}}
 function importMap(xml,centre){let doc=new DOMParser().parseFromString(xml,'application/xml'),nodes=new Map,items=[],X=[],Z=[]
 for(let n of doc.querySelectorAll('node')){let x=+n.getAttribute('lon'),z=+n.getAttribute('lat');nodes.set(n.id,[x,z]);X.push(x);Z.push(z)}
 if(!X.length||X.length>80000)return $('status').textContent='Use a small .osm XML export.'
@@ -1537,10 +1577,11 @@ const shade=document.createElement('div');shade.className='lens';document.body.a
 let last=performance.now()
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
 if(!modal()){cameraMove(dt);tick(dt)}
-doors.visible=pads.visible=mode==='Hall'
-scene.fog.density=mode==='Hall'?.016:view==='Orbit'?.004:.024
+let outside=mode==='Hall'&&room===0
+carpark.visible=outside;doors.visible=pads.visible=mode==='Hall'&&!outside
+scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
-warehouse.visible=mode==='Hall'||mode==='Drive'&&view!=='Orbit'&&dist<12
+warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
 for(let q of tables){
  q.g.visible=mode==='Hall'?hallFor(q.num)===room:q===t
  if(!paused)advance(q,dt)
@@ -1569,5 +1610,5 @@ shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
 render.render(scene,cam);requestAnimationFrame(loop)}
 list();setMode('Hall')
 if(saveError)notice('Previous save unavailable. Use Saves to restore a backup.')
-else if(!ledger.shows&&!ledger.event)notice('Welcome · Open Events to schedule your first open day')
+else if(!ledger.shows&&!ledger.event)notice('Welcome · Open Events to hold your first open day')
 loop(last)
