@@ -466,7 +466,35 @@ function parseWalls(v){
  }
  return out
 }
-function blankLedger(){return {walls:parseWalls(),dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
+// The administration office is shut for the club's first two days and opens on day three.
+const officeOpens=2880,officeOpen=()=>ledger.minute>=officeOpens
+// The club can borrow from the bank at the office computer. Interest is added to what is owed at the start of every day.
+const loanDeal={sums:[250,500,1000],most:2000,rate:.02}
+function parseLoan(v){
+ let owed=Number.isFinite(v?.owed)&&v.owed>0?Math.min(1e6,Math.round(v.owed)):0
+ return {owed,day:Number.isInteger(v?.day)&&v.day>=0?v.day:0}
+}
+function borrow(sum){
+ let l=ledger.loan
+ if(!loanDeal.sums.includes(sum))return false
+ if(l.owed+sum>loanDeal.most){notice('The bank will lend the club no more than '+money(loanDeal.most)+' in all');return false}
+ if(!l.owed)l.day=Math.floor(ledger.minute/1440)
+ l.owed+=sum;ledger.cash+=sum;notice('Borrowed '+money(sum)+' · '+money(l.owed)+' owed');save();updateHud();return true
+}
+function repay(sum){
+ let l=ledger.loan,pay=Math.min(sum,l.owed,Math.floor(ledger.cash))
+ if(pay<=0){notice(l.owed?'No funds to repay with':'Nothing is owed');return false}
+ l.owed-=pay;ledger.cash-=pay;notice('Repaid '+money(pay)+' · '+(l.owed?money(l.owed)+' still owed':'The loan is cleared'));save();updateHud();return true
+}
+// Called every game minute. Each new day adds a day's interest, rounded up to a whole pound.
+function loanInterest(){
+ let l=ledger.loan,today=Math.floor(ledger.minute/1440)
+ if(!l.owed){l.day=today;return}
+ let added=0
+ for(;l.day<today;l.day++){let i=Math.ceil(l.owed*loanDeal.rate);l.owed+=i;added+=i}
+ if(added)notice('Loan interest '+money(added)+' added · '+money(l.owed)+' owed')
+}
+function blankLedger(){return {loan:parseLoan(),walls:parseWalls(),dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 const share=v=>Number.isFinite(v)&&v>0?Math.min(.5,v):0
 function parseLedger(v){
@@ -481,7 +509,7 @@ function parseLedger(v){
    Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80),word:share(e.word),down:Number.isFinite(e.down)&&e.down>0?Math.min(1e6,e.down):0})
   }
  }
- return {...blankLedger(),...v,event,walls:parseWalls(v.walls),dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ return {...blankLedger(),...v,event,loan:parseLoan(v.loan),walls:parseWalls(v.walls),dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
@@ -559,6 +587,7 @@ function closeShow(ev){
  let award=ledger.shows===1?'First open day':ledger.shows===10?'Show organiser':ledger.visitors>=100&&ledger.visitors-visitors<100?'100 visitors':''
  notice((award?'Achievement · '+award+' · ':'')+ledger.receipt);save()
 }
+let officeWas=null
 function tick(dt){
  if(noticeTime>0&&(noticeTime-=dt)<=0)$('notice').hidden=true
  if(paused)return
@@ -574,7 +603,10 @@ function tick(dt){
   ev.down=(ev.down||0)+data.filter(d=>d.fault).length
   if(ledger.minute>=ev.end)closeShow(ev)
  }
- wear();dogMinute()
+ wear();dogMinute();loanInterest()
+ // The office door opens by itself on the morning of day three.
+ if(officeWas===null)officeWas=officeOpen()
+ if(officeOpen()!==officeWas){officeWas=officeOpen();if(mode==='Hall'){rebuildHall();if(officeWas)notice('The administration office is now open')}}
  if(displayMinute%15===0)save()
  updateHud()
 }
@@ -585,6 +617,14 @@ function office(){
  let k=eventPick,fee=fees[k],kind=eventKinds[k],[low,high]=range(k)
  $('report').textContent=ev?.open?shows[ev.type]+' is open until '+timeOf(ev.end)+' · '+ev.note+' · '+tally(ev,arrivedShare(ev)).visitors+' visitors and '+money(ev.paid)+' so far.':ev?shows[ev.type]+' is about to open.':ledger.receipt
  $('booking').hidden=$('book').hidden=!!ev
+ // The loan is arranged in person, at the computer in the administration office.
+ let l=ledger.loan,atDesk=mode==='Hall'&&room===7
+ $('loanBox').hidden=!atDesk
+ if(atDesk){
+  $('loanNote').textContent=(l.owed?money(l.owed)+' owed. ':'Nothing owed. ')+'The bank lends up to '+money(loanDeal.most)+' in all and adds '+Math.round(loanDeal.rate*100)+'% interest to what is owed at the start of every day'+(l.owed?', which is '+money(Math.ceil(l.owed*loanDeal.rate))+' tomorrow.':'.')
+  $('loanBtns').innerHTML=loanDeal.sums.map(v=>'<button data-borrow='+v+(l.owed+v>loanDeal.most?' disabled':'')+'>Borrow '+money(v)+'</button>').join('')+(l.owed?'<button data-repay=100'+(ledger.cash<1?' disabled':'')+'>Repay '+money(Math.min(100,l.owed))+'</button><button data-repay='+l.owed+(ledger.cash<1?' disabled':'')+'>Repay all</button>':'')
+  for(let b of $('loanBtns').children)b.onclick=()=>{b.dataset.borrow?borrow(+b.dataset.borrow):repay(+b.dataset.repay);office()}
+ }
  $('kinds').innerHTML=shows.map((name,i)=>{
   let [a,b]=range(i)
   return '<button data-kind='+i+' class="'+(i===k?'on':'')+(locked(i)?' shut':'')+'"><b>'+name+'</b><small>'+(fees[i]?money(fees[i])+' fee':'Free')+' · '+eventKinds[i].hours+' hours</small><small>'+a.visitors+' to '+b.visitors+' visitors</small><small>'+(tables.length<minimum[i]?'Needs '+minimum[i]+' tables':ledger.cash<fees[i]?'Needs '+money(fees[i]):'Ready')+'</small></button>'
@@ -608,14 +648,14 @@ const money=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB')
 // Hall 1 leads to Hall 2 through its rear wall, and Hall 2 leads on to Halls 3, 4 and 5 through its rear, left and right walls.
 const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'A larger hall with two standard tables, one large 32 by 18 table and doors to three more halls.'},3:{from:2,wall:'rear',price:1500,name:'third',pitch:'A hall for two large 32 by 18 tables, one either side of the aisle.'},4:{from:2,wall:'left',price:2500,name:'fourth',pitch:'A hall given over to one full-size 48 by 28 table.'},5:{from:2,wall:'right',price:2500,name:'fifth',pitch:'A hall given over to one full-size 48 by 28 table.'},
  // Two small rooms open off the first hall. They cost nothing, hold no tables and are always open.
- 6:{from:1,wall:'left',name:'WORKSHOP'},7:{from:1,wall:'right',name:'EXHIBITION OFFICE'},
+ 6:{from:1,wall:'left',name:'WORKSHOP'},7:{from:1,wall:'right',name:'ADMINISTRATION OFFICE'},
  // The tea room opens off the workshop.
  8:{from:6,wall:'right',name:'TEA ROOM'}}
 const roomName=r=>hallPlan[r]?.price?'HALL '+r:hallPlan[r]?.name||'HALL '+r
 // Bay number to hall, centre and half size.
 const bayPlan=[,[1,-15,-11,12,7],[1,15,-11,12,7],[1,-15,11,12,7],[1,15,11,12,7],[2,-20,15,12,7],[2,20,15,12,7],[2,-23,-16,16,9],[2,23,-16,16,9],[3,-22,0,16,9],[3,22,0,16,9],[4,0,0,24,14],[5,0,0,24,14]]
 let preventOverwrite=false;let archived=[],opened=[],currentBay=1,saveError=false
-const has=r=>r===1||r>5||opened.includes(r)
+const has=r=>r===7?officeOpen():r===1||r>5||opened.includes(r)
 function newBoard(style,name){
  const board=structuredClone(defaults[style<0?0:style])
  if(style<0){board.blank=true;board.name='New layout'}
@@ -1045,7 +1085,7 @@ function createTable(d){
 const carpark=new T.Group,hallSets=[1,2,3,4,5,6,7,8].map(r=>({r,doors:new T.Group,pads:new T.Group}))
 scene.add(carpark,...hallSets.flatMap(h=>[h.doors,h.pads]))
 const padsOf=r=>hallSets[r-1]?.pads
-// The workshop and the exhibition office are small rooms with their own walls, floor and furniture.
+// The workshop and the administration office are small rooms with their own walls, floor and furniture.
 // clicks are the things in a room that can be clicked, as [x, z, half width, top, half depth, key].
 // solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
 const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench'],[-11.5,10.4,1.9,-1.7,1.5,'bed'],[-8.3,11.1,.6,-2,.6,'dogfood'],[-6.9,11.1,.6,-2,.6,'dogwater'],[-14.7,10.7,.9,-.6,.9,'sack'],[10.3,-11.2,1.8,1.4,1.2,'decor']],solid:[[10.3,-11.3,1.8,1.1],[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
@@ -1646,7 +1686,12 @@ function hallParts({r,doors,pads}){
  const shutDoor=(w,label)=>at(w,()=>door(1.51-wallDist(r,w),label))
  if(r===1)shutDoor('front','EXIT   /   CAR PARK')
  for(let [w,h] of exits(r))at(w,()=>doorway(r,w,roomName(h)))
- for(let h of shut(r))shutDoor(hallPlan[h].wall,'HALL '+h+'   /   '+money(hallPlan[h].price))
+ for(let h of shut(r)){
+  if(hallPlan[h].price){shutDoor(hallPlan[h].wall,'HALL '+h+'   /   '+money(hallPlan[h].price));continue}
+  // The office door is shut with a notice on it until the office opens.
+  shutDoor(hallPlan[h].wall,roomName(h))
+  at(hallPlan[h].wall,()=>{let z=1.51-wallDist(r,hallPlan[h].wall);sign('CLOSED',0,1.75,z+.33,3.6,.8,'#c22a1c','#fff');sign('COME BACK LATER',0,.8,z+.33,4.4,.8,'#fff6da','#1d2a2c')})
+ }
  // The dashed aisle runs across the hall, or from front to rear where tables stand in the way, or not at all round one big table.
  let lane=aisle(r)
  if(lane){
@@ -1788,6 +1833,7 @@ function act(key){
   return notice('Tea '+c.tea+' · Coffee '+c.coffee+' · Snacks '+c.snacks+' · Milk '+c.milk+(c.milk?'':' · No drinks can be sold without milk')+(room===8?'':' · Make more in the tea room, through the workshop'))
  }
  let h=shut(room).find(h=>hallPlan[h].wall===key)
+ if(h&&!hallPlan[h].price)return notice('The administration office is closed · Come back on Day 3')
  if(h)offer(100+h)
 }
 function updateExpansion(){

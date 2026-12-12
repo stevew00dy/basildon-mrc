@@ -202,9 +202,9 @@ for(let goal of [2,3,4,5]){
  assert(!crowd.includes(p)&&p.room===1&&p.z>25,'left from hall '+goal)
 }
 crowd.length=0;enter(1)
-// The side doors of Hall 1 stand open. The workshop is through the left one and the exhibition office through the right one.
+// The side doors of Hall 1 stand open. The workshop is through the left one and the administration office through the right one.
 assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6],['right',7]]);assert.deepEqual(exits(6),[['front',1],['right',8]]);assert.deepEqual(exits(8),[['front',6]]);assert.deepEqual(route(8,7),[8,6,1,7]);assert.equal(roomName(8),'TEA ROOM');assert.deepEqual(route(6,7),[6,1,7])
-assert.equal(roomName(6),'WORKSHOP');assert.equal(roomName(7),'EXHIBITION OFFICE');assert.equal(roomName(2),'HALL 2')
+assert.equal(roomName(6),'WORKSHOP');assert.equal(roomName(7),'ADMINISTRATION OFFICE');assert.equal(roomName(2),'HALL 2')
 walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),null)
 stride('w',6);assert.equal(room,6);assert.equal($('venue').textContent,'WORKSHOP');assert(Math.abs(walk.x)<1e-6&&walk.z>10&&Math.abs(yaw)<1e-9,'workshop at '+[walk.x,walk.z,yaw])
 loop(last+16);assert(dens[6].g.visible&&!dens[7].g.visible&&!warehouse.visible&&hallSets[5].doors.visible)
@@ -214,7 +214,7 @@ pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'bench');act(ai
 // Walking back out of the workshop and across the hall leads into the office, where the computer opens Events.
 enter(6);yaw=pi;stride('w',1);assert.equal(room,1);assert(walk.x<-36&&Math.abs(walk.z)<1e-6)
 loop(last+16);assert(warehouse.visible&&!dens[6].g.visible)
-walk.set(30,2.32,0);yaw=-pi/2;stride('w',7);assert.equal(room,7);assert.equal($('venue').textContent,'EXHIBITION OFFICE')
+walk.set(30,2.32,0);yaw=-pi/2;stride('w',7);assert.equal(room,7);assert.equal($('venue').textContent,'ADMINISTRATION OFFICE')
 keys={w:true};for(let i=0;i<60;i++)move(.05);keys={};assert(walk.z>-4.7&&walk.z<-4.2,'desk stops at '+walk.z)
 pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eventsBox').open=false;act(aimed());assert($('eventsBox').open);$('eventsBox').open=false
 // The tea room is through the right doorway of the workshop.
@@ -634,3 +634,26 @@ assert.deepEqual([1,2,3,4,5,6].map(aisle),['across','across','along',null,null,n
  assert(dens[6].clicks.some(c=>c[5]==='decor'));ledger.cash=500;wallRoom=1;wallMenu()
  assert(setWall(1,'steel'));assert(setWall(1,'wood'))
  ledger.walls=keepWalls;ledger.cash=keepCash}
+// The administration office is shut on days one and two, with a notice on its door, and opens on day three.
+{let keepMinute=ledger.minute,keepLoan={...ledger.loan},keepCash=ledger.cash,keepRoom=room,keepWalk=walk.clone()
+ setMode('Hall');ledger.minute=540;enter(1)
+ assert(!has(7));assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6]]);assert(shut(1).includes(7))
+ // Walking at the door does not get through, and clicking it says when to come back, without offering a sale.
+ walk.set(30,2.32,0);yaw=-pi/2;keys={w:true};for(let i=0;i<120;i++)move(.05);keys={};assert.equal(room,1)
+ act('right');assert(!$('addBoard').open);assert($('notice').textContent.includes('Come back on Day 3'))
+ ledger.minute=2879;assert(!has(7));ledger.minute=2880;assert(has(7));enter(1);assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6],['right',7]])
+ // Loans: borrowing adds cash and debt, the limit holds, interest is added once a day and repayment clears it.
+ ledger.loan=parseLoan();ledger.cash=50;ledger.minute=3*1440+600
+ assert(borrow(500));assert.equal(ledger.cash,550);assert.equal(ledger.loan.owed,500);assert(!borrow(123))
+ assert(borrow(1000));assert(borrow(500));assert(!borrow(250));assert.equal(ledger.loan.owed,2000);assert.equal(ledger.cash,2050)
+ loanInterest();assert.equal(ledger.loan.owed,2000)
+ ledger.minute+=1440;loanInterest();assert.equal(ledger.loan.owed,2040);loanInterest();assert.equal(ledger.loan.owed,2040)
+ ledger.minute+=2880;loanInterest();assert.equal(ledger.loan.owed,2040+41+42)
+ assert(repay(100));assert.equal(ledger.loan.owed,2023);assert.equal(ledger.cash,1950)
+ // Repaying is limited by the cash in hand, and a cleared loan gathers no interest.
+ assert(repay(1e9));assert.equal(ledger.cash,0);assert.equal(ledger.loan.owed,73);assert(!repay(50))
+ ledger.cash=100;assert(repay(1e9));assert.equal(ledger.loan.owed,0);assert.equal(ledger.cash,27);assert(!repay(10))
+ ledger.minute+=1440*5;loanInterest();assert.equal(ledger.loan.owed,0);assert(borrow(250));ledger.minute+=1440;loanInterest();assert.equal(ledger.loan.owed,255)
+ // Saves keep the debt and drop nonsense.
+ assert.deepEqual(parseLoan({owed:-5,day:'x'}),{owed:0,day:0});assert.deepEqual(parseLoan({owed:300.4,day:7}),{owed:300,day:7});assert.deepEqual(parseLedger({...blankLedger(),loan:undefined}).loan,{owed:0,day:0})
+ ledger.minute=keepMinute;ledger.loan=keepLoan;ledger.cash=keepCash;officeWas=null;enter(keepRoom);walk.copy(keepWalk)}
