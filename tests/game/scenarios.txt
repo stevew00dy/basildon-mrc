@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 assert.equal(mode,'Hall')
 assert.equal(walk.z,23.8)
-assert.equal(pads.children.length,3)
+assert.equal(padsOf(1).children.length,3)
 let start=walk.clone()
 keys={w:true,shift:true};move(.1);keys={}
 assert.equal(start.distanceTo(walk),1.5)
@@ -18,8 +18,8 @@ for(let n of [1,2,3,4]){
 }
 highlight(null)
 // Free bays carry a flat floor tag and no standing sign. The hall has one hanging club sign.
-for(let g of pads.children)assert.equal(g.children.filter(o=>!o.isInstancedMesh).length,1)
-for(let g of pads.children)assert(g.children.every(o=>o.isInstancedMesh||Math.abs(o.rotation.x+Math.PI/2)<1e-9))
+for(let g of padsOf(1).children)assert.equal(g.children.filter(o=>!o.isInstancedMesh).length,1)
+for(let g of padsOf(1).children)assert(g.children.every(o=>o.isInstancedMesh||Math.abs(o.rotation.x+Math.PI/2)<1e-9))
 assert.equal(warehouse.children.filter(o=>o.isMesh&&!o.isInstancedMesh).length,2)
 // The club's real layouts lead the list and the first of them is suggested.
 act(3);assert.deepEqual(layoutOptions().length,choices.length);assert.equal(choices[+$('theme').value][0],'Dinas Mawddwy');assert.equal($('newGauge').value,'O')
@@ -41,10 +41,11 @@ $('pause').onclick();assert.equal(ledger.shows,0);assert.equal(ledger.event.note
 // Visitors walk the aisles without crossing a table, and the hall empties after closing.
 let peak=0,walked=0
 function inHall(p){
- let k=roomScale(p.room)
- // Only the doorway between the halls lets a visitor past the end of a hall.
- assert(Math.abs(p.x)<37*k&&(Math.abs(p.z)<26*k||extended&&Math.abs(p.x)<2&&Math.abs(p.z)<28.21*k&&(p.room===1?p.z<0:p.z>0))&&Number.isFinite(p.h),'visitor outside hall '+[p.room,p.x,p.z])
- for(let q of tables)if(hallFor(q.num)===p.room)assert(Math.abs(p.x-q.g.position.x)>q.hx+.5||Math.abs(p.z-q.g.position.z)>q.hz+.5,'visitor inside table '+q.num)
+ let k=roomScale(p.room),ways=exits(p.room).map(e=>e[0])
+ // Only an open doorway lets a visitor past the walking area of a hall.
+ let door=ways.some(w=>sideWall(w)?Math.abs(p.z)<2&&Math.abs(p.x)<38.21*k&&(w==='left'?p.x<0:p.x>0):Math.abs(p.x)<2&&Math.abs(p.z)<28.21*k&&(w==='rear'?p.z<0:p.z>0))
+ assert((Math.abs(p.x)<37*k&&Math.abs(p.z)<26*k||door)&&Number.isFinite(p.h),'visitor outside hall '+[p.room,p.x,p.z])
+ for(let q of tables)if(hallFor(q.num)===p.room)assert(Math.abs(p.x-q.g.position.x)>q.hx+.5||Math.abs(p.z-q.g.position.z)>q.hz+.5,'visitor inside table '+q.num+' at '+[p.x,p.z])
 }
 for(let i=0;i<2400;i++){
  tick(.05);stepCrowd(.05);peak=Math.max(peak,crowd.length)
@@ -67,26 +68,30 @@ chance=()=>.5
 let stars=rating(t.d),was=turnout(0).visitors;t.d.items.push(['Brooke House',0,0,.65],...Array.from({length:10},(_,i)=>['Tree',i,0,.65]))
 assert(rating(t.d)===stars+1.5&&turnout(0).visitors>was);t.d.items.length=0
 assert.equal(rating(newBoard(-1)),1.25);assert.equal(rating(newBoard(0)),2.75)
-for(let n of [4,3,9,8,6,7,5]){
- while(ledger.cash<(n===9?hallPrice:prices[n-1])){book(data.length>=4&&ledger.cash>=120?2:ledger.cash>=35?1:0);tick(11)}
- setMode('Hall');if(n>4&&n!==9)enter(2)
- act(n===9?'rear':n)
+// Halls are bought at their doors: Hall 2 from Hall 1, then Halls 3, 4 and 5 from the rear, left and right doors of Hall 2.
+for(let n of [4,3,102,7,6,5,103,9,8,104,10,105,11]){
+ let hall=hallPlan[n-100]
+ while(ledger.cash<(hall?hall.price:prices[n-1])){book(data.length>=4&&ledger.cash>=120?2:ledger.cash>=35?1:0);tick(11)}
+ setMode('Hall');enter(hall?hall.from:hallFor(n))
+ if(hall){act(hall.from===1?'left':'front');assert(!$('addBoard').open);if(mode!=='Hall'){assert.equal(mode,'Build');setMode('Hall');enter(hall.from)}}
+ act(hall?hall.wall:n)
  assert($('addBoard').open);assert(!$('accept').disabled)
- if(n!==9){$('theme').value=n-1;$('theme').onchange();$('newGauge').value=Object.keys(gauges)[n-2]}
+ if(!hall){$('theme').value=(n-1)%choices.length;$('theme').onchange();$('newGauge').value=Object.keys(gauges)[(n-2)%Object.keys(gauges).length]}
  $('accept').onclick();loop(last+16)
- if(n!==9)assert.equal(t.num,n)
- else assert(extended&&room===1)
+ if(!hall)assert.equal(t.num,n)
+ else{assert(has(n-100)&&room===hall.from);act(hall.wall);assert(!$('addBoard').open)}
 }
-assert.equal(tables.length,8)
+assert.deepEqual(opened,[2,3,4,5])
+assert.equal(tables.length,11)
 assert(milestones().every(([,v,m])=>v>=m)||ledger.shows<10)
 console.log('Events, purchases, payouts, both halls, pause and car park passed',ledger.shows)
-for(let i=0;i<8;i++){
+for(let i=0;i<11;i++){
  select(i)
  for(let modeName of ['Drive','Build','Hall']){
   setMode(modeName);keys={w:true,arrowright:true};loop(last+16);keys={}
   assert(cam.position.toArray().every(Number.isFinite))
  }
- assert.equal(tables.filter(q=>q.g.visible).length,4)
+ assert.equal(tables.filter(q=>q.g.visible).length,baysIn(hallFor(t.num)).length)
 }
 select(0);$('stock').onclick();$('reverse').onclick();$('brake').onclick()
 for(let v of ['Explore','Cab','Follow','Detail','Orbit']){changeView(v);loop(last+16)}
@@ -107,7 +112,13 @@ assert.throws(()=>parseClub({...state,tables:[state.tables[0],state.tables[0]]})
 assert.throws(()=>parseClub({...state,ledger:{...ledger,cash:-10}}))
 assert.equal(parseClub({schema:1,tables:[newBoard(0),newBoard(1)]}).tables[1].bay,2)
 $('settings').onclick();reviewSave(state);ledger.cash=1;$('restoreConfirm').onclick()
-assert.equal(ledger.cash,cashNow);assert.equal(data.length,8);assert.equal(t.num,1)
+assert.equal(ledger.cash,cashNow);assert.equal(data.length,11);assert.equal(t.num,1);assert.deepEqual(opened,[2,3,4,5])
+// A save from before there were five halls keeps its four large tables: they move to the large bays of Halls 2, 3 and 4.
+let old={schema:2,extended:true,currentBay:6,ledger:state.ledger,tables:[1,5,6,7,8].map(bay=>({...state.tables[0],bay}))},now=parseClub(old)
+assert.deepEqual(now.tables.map(d=>d.bay),[1,7,8,9,10]);assert.deepEqual(now.halls,[2,3,4]);assert.equal(now.currentBay,8);assert.equal(old.tables[1].bay,5)
+assert.deepEqual(parseClub({...old,tables:[old.tables[0]]}).halls,[2]);assert.deepEqual(parseClub({...old,extended:false,tables:[old.tables[0]]}).halls,[])
+assert.throws(()=>parseClub({...old,tables:[old.tables[0],{...old.tables[0],bay:9}]}))
+assert.deepEqual(parseClub({...state,halls:[2,7,'x']}).halls,[2,3,4,5])
 assert(ledger.event.open);tick(11);assert(ledger.event.open)
 // A show in progress survives a save and restore, and a damaged one is rejected.
 save();let live=JSON.parse(localStorage[clubKey]);assert.deepEqual(parseClub(live).ledger.event,ledger.event)
@@ -117,35 +128,62 @@ tick(61);assert.equal(ledger.event,null);assert(ledger.cash>cashNow)
 ledger.event=parseLedger({...ledger,event:{type:0,at:ledger.minute+500,lead:1440}}).event
 tick(1);assert(ledger.event.open&&ledger.event.at<=ledger.minute);while(ledger.event)tick(11)
 // The second hall is larger and so are its tables, with room to walk round them.
-let big=tables.find(q=>q.num===5)
-assert.deepEqual([t.hx,t.hz,big.hx,big.hz],[12,7,16,9])
+let big=tables.find(q=>q.num===7),full=tables.find(q=>q.num===10)
+assert.deepEqual([t.hx,t.hz,big.hx,big.hz,full.hx,full.hz],[12,7,16,9,24,14])
+assert.deepEqual([1,2,3,4,5].map(r=>baysIn(r).map(n=>halfSize(n)[0]*2).join()),['24,24,24,24','24,24,32','32,32','48','48'])
 for(let a of tables){
  let k=roomScale(hallFor(a.num))
  assert(Math.abs(a.g.position.x)+a.hx+4<37*k&&Math.abs(a.g.position.z)+a.hz+4<25.52*k)
  for(let b of tables)if(a!==b&&hallFor(a.num)===hallFor(b.num))assert(Math.abs(a.g.position.x-b.g.position.x)>=a.hx+b.hx+5||Math.abs(a.g.position.z-b.g.position.z)>=a.hz+b.hz+5)
 }
-setMode('Hall');enter(2);assert.equal(walk.z,23.8*1.2);loop(last+16);assert.equal(warehouse.scale.x,1.2);assert.equal(pads.children.length,0)
-keys={w:true};for(let i=0;i<400;i++)move(.05);keys={};assert(walk.z<-25.52&&walk.z>-25.52*1.2)
+setMode('Hall');enter(2);assert.equal(walk.z,23.8*1.2);loop(last+16);assert.equal(warehouse.scale.x,1.2);assert.equal(padsOf(2).children.length,0)
+walk.x=5;keys={w:true};for(let i=0;i<400;i++)move(.05);keys={};assert(walk.z<-25.52&&walk.z>-25.52*1.2)
 enter(1);loop(last+16);assert.equal(warehouse.scale.x,1)
 select(tables.indexOf(big));setMode('Build');loop(last+16);cam.updateMatrixWorld()
 assert(dist>30&&local({clientX:innerWidth/2,clientY:innerHeight/2}))
 let wide=structuredClone(big.d);wide.points[0]=[15,8];wide.items.push(['Tree',15,0,.65],['Tree',1,1,.65]);fitBoard(wide,1)
 assert(wide.points.every(([x,z])=>Math.abs(x)<=11.4&&Math.abs(z)<=6.4));assert.equal(wide.items.filter(o=>o[0]==='Tree').length,1)
 select(0);chance=()=>.5;book(2);let far=0
-for(let i=0;i<3200;i++){tick(.05);stepCrowd(.05);for(let p of crowd){inHall(p);far+=p.room===2}}
+for(let i=0;i<3200;i++){tick(.05);stepCrowd(.05);for(let p of crowd){inHall(p);far+=p.room>1}}
 assert(far>500&&!ledger.event,'second hall crowd '+far);assert(ledger.donations>0&&ledger.donations<400)
-// With Hall 2 open the door between the halls stands open: the player walks through and the wall still stops them either side.
-setMode('Hall');enter(1);assert.equal(farPads.children.length+pads.children.length,0);assert(farDoors.children.length&&aimed()!=='rear')
-walk.set(0,2.32,-24);yaw=0;keys={w:true};for(let i=0;i<40&&room===1;i++)move(.05)
+// An open hall is joined to its neighbour by an open doorway: the player walks through and the wall still stops them either side.
+setMode('Hall');enter(1);assert.equal(hallSets.reduce((n,h)=>n+h.pads.children.length,0),0);assert(hallSets.every(h=>h.doors.children.length))
+assert.deepEqual(exits(2),[['front',1],['rear',3],['left',4],['right',5]]);assert.deepEqual(route(4,5),[4,2,5]);assert.deepEqual(route(3,1),[3,2,1])
+const stride=(key,until)=>{keys={[key]:true};for(let i=0;i<200&&room!==until;i++)move(.05);keys={}}
+walk.set(0,2.32,-24);yaw=0;stride('w',2)
 assert.equal(room,2);assert(walk.z>32&&walk.z<33.84,'arrived at '+walk.z);loop(last+16);assert.equal(warehouse.scale.x,1.2)
-assert(!plugs[0].visible&&plugs[1].visible)
-keys={s:true};for(let i=0;i<40&&room===2;i++)move(.05)
-assert.equal(room,1);assert(walk.z<-26.5&&walk.z>-28.2)
+assert(!plugs.front.visible&&!plugs.rear.visible&&!plugs.left.visible&&!plugs.right.visible)
+stride('s',1);assert.equal(room,1);assert(walk.z<-26.5&&walk.z>-28.2)
+loop(last+16);assert(plugs.front.visible&&!plugs.rear.visible&&plugs.left.visible&&plugs.right.visible)
 walk.set(10,2.32,-24);keys={w:true};for(let i=0;i<40;i++)move(.05);assert(room===1&&walk.z>-25.52);keys={}
-// Visitors for Hall 2 come in at the entrance of Hall 1 and cross through the same door.
-crowd.length=0;let every=data;data=data.filter(d=>d.bay>4);admit("adults");data=every
-assert(crowd[0].room===1&&crowd[0].z>25);for(let i=0;i<400&&crowd[0]?.room===1;i++)stepCrowd(.05)
-assert(crowd[0].room===2&&crowd[0].z>30);crowd.length=0
+// The side halls are turned a quarter: walking left out of Hall 2 arrives at the front of Hall 4 still walking forward.
+enter(2);walk.set(-40,2.32,0);yaw=pi/2;stride('w',4)
+assert.equal(room,4);assert(Math.abs(walk.x)<1e-6&&walk.z>32&&walk.z<33.84&&Math.abs(yaw)<1e-9,'hall 4 at '+[walk.x,walk.z,yaw])
+stride('w',0);assert(room===4&&walk.z>14.3&&walk.z<15,'stopped by the full-size table '+walk.z)
+walk.set(0,2.32,30);stride('s',2);assert.equal(room,2);assert(walk.x<-44&&Math.abs(walk.z)<1e-6&&Math.abs(yaw-pi/2)<1e-9)
+// Straight across Hall 2 and out of the right-hand door is Hall 5, and straight on from Hall 1 is Hall 3.
+walk.set(40,2.32,0);yaw=-pi/2;stride('w',5);assert.equal(room,5);assert(walk.z>32&&Math.abs(yaw)<1e-9)
+enter(2);walk.set(0,2.32,-28);yaw=0;stride('w',3);assert.equal(room,3);assert(walk.z>32)
+// From Hall 4 the far doorway of Hall 2 and Hall 5 beyond it are straight ahead through the door.
+enter(4);walk.set(0,2.32,20);yaw=pi;pitch=0;loop(last+16);cam.updateMatrixWorld()
+sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));assert(doorSeen(4,2)&&doorSeen(2,5))
+yaw=0;loop(last+16);cam.updateMatrixWorld();sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));assert(!doorSeen(4,2))
+// Visitors come in at the entrance of Hall 1 and walk through the doors to the hall they are visiting, and back out the same way.
+for(let goal of [2,3,4,5]){
+ crowd.length=0;let every=data;data=data.filter(d=>hallFor(d.bay)===goal);admit("adults");data=every
+ let p=crowd[0],seen=new Set;assert(p.room===1&&p.z>25)
+ for(let i=0;i<1500&&p.room!==goal;i++){stepCrowd(.05);inHall(p);seen.add(p.room)}
+ assert.equal(p.room,goal);assert.deepEqual([...seen],route(1,goal))
+ for(let i=0;i<200&&p.path.length;i++){stepCrowd(.05);inHall(p)}
+ leave(p);for(let i=0;i<3000&&crowd.includes(p);i++){stepCrowd(.05);inHall(p)}
+ assert(!crowd.includes(p)&&p.room===1&&p.z>25,'left from hall '+goal)
+}
+crowd.length=0;enter(1)
+// The side doors of Hall 1 open the workshop for the selected table and the exhibition office.
+walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),'left')
+yaw=-pi/2;walk.x=30;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),'right')
+$('eventsBox').open=false;act('right');assert($('eventsBox').open);$('eventsBox').open=false
+act('left');assert.equal(mode,'Build');setMode('Hall')
 // A ticket shows its price over the visitor who paid it, and a family of four comes in on one ticket.
 crowd.length=0;admit('families');assert.deepEqual(crowd.map(p=>p.fee),[20,undefined,undefined,undefined]);assert(new Set(crowd.map(p=>p.room)).size===1)
 admit('kids');admit('adults');assert.deepEqual(crowd.slice(4).map(p=>p.fee),[5,8])
