@@ -194,8 +194,8 @@ walk.set(40,2.32,0);yaw=-pi/2;stride('w',5);assert.equal(room,5);assert(walk.z>3
 enter(2);walk.set(0,2.32,-28);yaw=0;stride('w',3);assert.equal(room,3);assert(walk.z>32)
 // From Hall 4 the far doorway of Hall 2 and Hall 5 beyond it are straight ahead through the door.
 enter(4);walk.set(0,2.32,20);yaw=pi;pitch=0;loop(last+16);cam.updateMatrixWorld()
-sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));assert(doorSeen(4,2)&&doorSeen(2,5))
-yaw=0;loop(last+16);cam.updateMatrixWorld();sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));assert(!doorSeen(4,2))
+sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);assert(doorSeen(4,2)&&doorSeen(2,5))
+yaw=0;loop(last+16);cam.updateMatrixWorld();sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);assert(!doorSeen(4,2))
 // Visitors come in at the entrance of Hall 1 and walk through the doors to the hall they are visiting, and back out the same way.
 for(let goal of [2,3,4,5]){
  crowd.length=0;let every=data;data=data.filter(d=>hallFor(d.bay)===goal);admit("adults");data=every
@@ -825,3 +825,37 @@ for(let r of [6,7,8]){
  act(hit);assert($('notice').textContent.startsWith('Secretary · Founded in 1979'));act(hit);assert(/Wednesday evening/.test($('notice').textContent))
  opened=keepOpen;ledger.minute=keepMinute;staff.forEach(park);rebuildHall()}
 console.log('Website facts, staff rooms, staff walking and badges passed')
+
+// Drawing is kept to what can be seen.
+{let keepOpen=opened,keepCafe={...ledger.cafe};opened=[2,3,4,5];rebuildHall();setMode('Hall');ledger.cafe.hatch=false
+ let frame=()=>{loop(last+16);return {...drawn}}
+ // Facing a wall with no doorway in view only the hall the player is in is drawn, with its own tables.
+ enter(4);walk.set(0,2.32,20);yaw=0;pitch=0;assert.deepEqual(frame(),{halls:1,tables:tables.filter(q=>hallFor(q.num)===4).length})
+ // Facing the door, the halls in line beyond it are drawn too, each only in the part of the screen its doorways cover.
+ yaw=pi;assert(frame().halls>=3);assert(viewInto(2)&&viewInto(5));let through=viewInto(5),first=viewInto(2)
+ assert(through[0]>=first[0]&&through[2]<=first[2]&&through[2]-through[0]<.5,'Hall 5 shows only through the doorway of Hall 2: '+through)
+ // A hall to one side of that line is not drawn, and neither is a table in a hall beyond that the doorway does not show.
+ assert.equal(viewInto(3),null)
+ enter(2);walk.set(-30,2.32,0);yaw=pi;let own=tables.filter(q=>hallFor(q.num)===2).length,back=frame()
+ assert(back.halls>=2&&back.tables<own+tables.filter(q=>hallFor(q.num)===1).length,'tables drawn '+back.tables)
+ // Standing in a doorway the hall beyond fills the view.
+ enter(1);walk.set(0,2.32,-27.9);yaw=0;frame();assert.deepEqual(viewInto(2),[-1,-1,1,1])
+ // Shadows are left on for the player's own hall after every frame, whatever was drawn before it.
+ assert(sun.shadow.autoUpdate&&sun.shadow.intensity===1)
+ // The serving hatch adds the tea room only once it is bought and in view. Seen through it, the tea room's door is closed off.
+ enter(1);walk.set(-20,2.32,hatchAt);yaw=pi/2;let shut=frame().halls;ledger.cafe.hatch=true;assert.equal(frame().halls,shut+1)
+ yaw=-pi/2;frame();assert.equal(hatchRect(),null);assert(!teaDoorBlind.visible)
+ // The smallest parts of a table's scenery cast no shadow, and are left out when the table is more than 45 away.
+ let q=tables.find(q=>hallFor(q.num)===1),fine=[];q.g.traverse(o=>{if(o.userData.fine)fine.push(o)})
+ assert(fine.length>0&&fine.every(o=>!o.castShadow&&o.isInstancedMesh))
+ let p=q.g.position;walk.set(p.x+q.hx+3,2.32,p.z);frame();assert(fine.every(o=>o.visible))
+ enter(2);q.fineShown=undefined;let spot=tables.find(q=>hallFor(q.num)===2)
+ if(spot){let f=[];spot.g.traverse(o=>{if(o.userData.fine)f.push(o)});let sp=spot.g.position,sx=sp.x>0?-36:36,sz=sp.z>0?-26:26
+  if(Math.hypot(Math.max(0,Math.abs(sx-sp.x)-spot.hx),Math.max(0,Math.abs(sz-sp.z)-spot.hz))>46){walk.set(sx,2.32,sz);frame();assert(f.every(o=>!o.visible));walk.set(sp.x+spot.hx+3,2.32,sp.z);frame();assert(f.every(o=>o.visible))}}
+ // A machine that stays slow gives up shadows, once, after the resolution has had its chance.
+ let keep={...gov};Object.assign(gov,{grade:0,avg:1/20,since:0,wait:8,rose:99,trial:0,locked:0,lock:60,slow:0,plain:false});sun.castShadow=true
+ for(let e=0;e<10;e+=1/20)pace(1/20);assert(sun.castShadow&&!gov.plain);for(let e=0;e<8;e+=1/20)pace(1/20);assert(!sun.castShadow&&gov.plain)
+ Object.assign(gov,{avg:1/60,slow:0});for(let e=0;e<30;e+=1/60)pace(1/60);assert(!sun.castShadow)
+ sun.castShadow=true;Object.assign(gov,keep)
+ Object.assign(ledger.cafe,keepCafe);opened=keepOpen;rebuildHall();enter(1)}
+console.log('Drawing only what is seen passed')
