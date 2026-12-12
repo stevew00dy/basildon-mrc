@@ -21,7 +21,9 @@ highlight(null)
 for(let g of pads.children)assert.equal(g.children.filter(o=>!o.isInstancedMesh).length,1)
 for(let g of pads.children)assert(g.children.every(o=>o.isInstancedMesh||Math.abs(o.rotation.x+Math.PI/2)<1e-9))
 assert.equal(warehouse.children.filter(o=>o.isMesh&&!o.isInstancedMesh).length,2)
-act(3);assert($('accept').disabled);$('accept').onclick();assert.equal(data.length,1);$('cancel').onclick()
+// The club's real layouts lead the list and the first of them is suggested.
+act(3);assert.deepEqual(layoutOptions().length,choices.length);assert.equal(choices[+$('theme').value][0],'Dinas Mawddwy');assert.equal($('newGauge').value,'O')
+assert($('accept').disabled);$('accept').onclick();assert.equal(data.length,1);$('cancel').onclick()
 act(2);$('boardName').value='Steve’s line';$('accept').onclick();assert.equal(t.d.name,'Steve’s line');assert.equal(ledger.cash,25)
 assert.equal(t.num,2);assert(t.d.tunnel)
 function book(k){
