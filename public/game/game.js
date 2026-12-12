@@ -755,12 +755,12 @@ const hushed={},alerts={}
 // Puts an alert away. It comes back when its problem is fixed and happens again, or changes.
 function dismiss(id){hushed[id]=alerts[id];$(id).hidden=true}
 for(let b of document.querySelectorAll?.('#flags .x')||[])b.onclick=()=>dismiss(b.dataset.for)
-// The alert opens the first broken table, or says how to fix the one already open.
+// The alert walks the player to the first broken table, or says how to fix the one already open.
 $('alert').onclick=()=>{
  let q=tables.find(q=>q.d.fault&&q!==t)||tables.find(q=>q.d.fault)
  if(!q)return
  dismiss('alert')
- if(q!==t||mode==='Hall')select(tables.indexOf(q))
+ if(q!==t||mode==='Hall')goTable(tables.indexOf(q))
  let kind=q.d.fault[2]
  notice('Table '+tag(q.num)+' · '+(kind==='sharp'?'The train came off at a corner too sharp for it · Ease the corner in Build':kind==='derail'?'The train came off the rails · Click the red marker to put it back':'Click the red marker on the track to repair it for '+money(repairCost(q))))
 }
@@ -941,7 +941,7 @@ $('restoreConfirm').onclick=()=>{
  for(let q of tables){scene.remove(q.g);clear(q.g)}
  preventOverwrite=false;crowd.length=0;spawnKey=null;ledger=staging.ledger;paused=ledger.paused;displayMinute=-1;data=staging.tables;opened=staging.halls;archived=staging.archived;currentBay=staging.currentBay
  tables.splice(0,tables.length,...data.map(createTable));tables.forEach(build)
- mode='Drive';select(data.findIndex(d=>d.bay===currentBay));$('settingsBox').close();staging=null
+ mode='Drive';select(data.findIndex(d=>d.bay===currentBay));setMode('Hall');enter(1);$('settingsBox').close();staging=null
 }
 
 function advance(q,dt){
@@ -1975,8 +1975,8 @@ function aimed(e){
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
-   // The control box on the front of a table drives its train. It stands proud of the table, so it wins over it.
-   if(owned)test(p.x+ctlX(hx),p.z+hz+.42,.95,.25,.4,'ctl'+n,.1)
+   // From the hall the control box is part of its table. It drives the train only once the table is open in Build.
+   if(owned)test(p.x+ctlX(hx),p.z+hz+.42,.95,.25,.4,n,.1)
   }
  }else test(0,-26.21,4,5.3,.42,'front')
  return result
@@ -2001,11 +2001,6 @@ function act(key){
   // Building is done at the table itself, so the player has to be standing at it.
   if(nearTable()!==tables[i])return notice('Walk up to the table to build on it')
   return openTable(i,'Build')
- }
- if(typeof key==='string'&&key.startsWith('ctl')){
-  let i=data.findIndex(d=>d.bay===+key.slice(3))
-  if(nearTable()!==tables[i])return notice('Walk up to the table to drive its train')
-  return openTable(i,'Drive')
  }
  if(key==='pot'){
   let sum=ledger.donations
@@ -2124,7 +2119,7 @@ $('accept').onclick=()=>{
  if(mode==='Hall'){
   idx=tables.length-1;t=q;currentBay=n;history=[];list();rebuildHall();hover=null;cv.style.cursor='';updateHud();save()
   notice('Table '+tag(n)+' is ready · Click it to open it')
- }else{select(tables.length-1);if(d.blank)setMode('Build')}
+ }else{goTable(tables.length-1);if(d.blank)setMode('Build')}
  if([2,8].includes(tables.length)||data.filter(d=>d.bay<=4).length===4&&n<=4)notice('Achievement · '+(tables.length===2?'A growing club':tables.length===8?'Grand exhibition':'Full first hall'))
 }
 
@@ -2757,7 +2752,7 @@ function station(name){
 }
 function build(t){dimensions(t);HX=t.hx;HZ=t.hz;let {g,d}=t;t.haz=t.report=null;if(t.mark)g.remove(t.mark);if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,2*HX,.59,2*HZ,oak);box(0,-.068,0,2*HX-.04,.12,2*HZ-.04,d.style===2?0xb3a67a:0x6f8246)
 for(let a of [-1,1])for(let b of [-1,1])box(a*(HX-1),-1.8,b*(HZ-1),.4,2.5,.4,oak)
-// The control box on the front of the table: click it in the hall to drive the train.
+// The control box on the front of the table: click it in Build to drive the train.
 {let x=ctlX(HX),z=HZ+.42
  box(x,-.22,z,1.9,.5,.8,0x24393b);box(x,.045,z,1.9,.05,.8,0x3a5557)
  box(x-.5,.14,z,.34,.16,.34,0xd9412f,0,1);box(x+.1,.2,z,.07,.3,.07,0xe8e2d2,0,0,.5);box(x+.1,.36,z-.08,.16,.1,.16,0xffc455,0,3)
@@ -3195,7 +3190,7 @@ function standBy(q){
  let p=positionFor(q.num),[,hz]=halfSize(q.num),far=27.3*roomScale(hallFor(q.num))-.9
  walk.set(p.x,2.32,Math.min(p.z+hz+3.2,far));yaw=0;pitch=.42
 }
-// Open a table from the hall: clicking the table builds on it, clicking its control box drives its train.
+// Open a table from the hall. Clicking it always opens Build. Drive is reached only from Build.
 function openTable(i,m){
  if(tables[i]!==t){idx=i;t=tables[i];currentBay=t.num;history=[];future=[];list();save()}
  setMode(m)
@@ -3293,6 +3288,11 @@ function onTrain(e){
  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
  return !t.d.blank&&ray.intersectObjects(t.cars,true).length>0
 }
+function onControl(e){
+ ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
+ let p=t.g.position,x=p.x+ctlX(t.hx),z=p.z+t.hz+.42
+ return !!ray.ray.intersectBox(new T.Box3(new V(x-.95,-.5,z-.4),new V(x+.95,.5,z+.4)),new V)
+}
 function local(e){let p=hit(e);if(p){p.sub(t.g.position);if(Math.abs(p.x)<t.hx-.5&&Math.abs(p.z)<t.hz-.4)return p}}
 function nearest(items,p,max,offset=0){let i=-1;items.forEach((o,j)=>{let d=Math.hypot(o[offset]-p.x,o[offset+1]-p.z);if(d<max){i=j;max=d}});return i}
 cv.onpointerdown=e=>{if(mode==='Drive'&&view==='Cab'){changeView('Explore');$('view').value='Explore'}drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId);if(mode==='Build'&&(tool==='Track'||tool==='Move'||tool==='Junction'&&!draft)){let p=local(e);if(p){
@@ -3308,8 +3308,8 @@ cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1
 if(mode==='Hall'){act(aimed(e));return}
 if(t.d.fault){let p=hit(e);if(p&&Math.hypot(p.x-t.g.position.x-t.d.fault[0],p.z-t.g.position.z-t.d.fault[1])<1.1){repair(t);return}}
 if(mode!=='Build')return
-// A click on the train in Build drives it.
-if(onTrain(e)){setMode('Drive');return}
+// In Build a click on the train, or on the control box at the front of the table, drives the train. Nothing else does.
+if(onTrain(e)||onControl(e)){setMode('Drive');return}
 let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&!['Erase','Track','Junction'].includes(tool))return notice('Scenery limit reached');snapshot()
 if(tool==='Erase'){let i=nearest(a,p,1,1),j=(t.d.branches||[]).findIndex(br=>nearest(br.pts,p,.8)>=0),k=nearest(t.d.points,p,.74)
  // A gold node wins over a model only when the click is nearer to it.

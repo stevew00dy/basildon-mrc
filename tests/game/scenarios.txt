@@ -385,7 +385,7 @@ junction({x:t.d.points[3][0],z:t.d.points[3][1]});assert.equal(draft,null)
  wear();assert.equal(q.d.fault,undefined)
  chance=()=>0;wear();assert.equal(q.d.fault[2],'tight')
  // In the hall a click on the table repairs it instead of opening it.
- chance=()=>.5;let m=mode,i=idx;setMode('Hall');$('alert').onclick();assert.equal(mode,'Drive');assert.equal(t,q);setMode('Hall');act(q.num);assert.equal(mode,'Hall');assert(q.fixing);stepRepairs(10.1,0);assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-2*repairCost(q))
+ chance=()=>.5;let m=mode,i=idx;setMode('Hall');$('alert').onclick();assert.equal(mode,'Hall');assert.equal(t,q);assert(nearTable()===q);act(q.num);assert.equal(mode,'Hall');assert(q.fixing);stepRepairs(10.1,0);assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-2*repairCost(q))
  setMode(m);chance=was;ledger.cash=cash;data[idx]=q.d=keepD;q.set=keepSet;q.held=false;build(q);markers();save()}
 setMode('Drive')
 for(let want of ['0','1']){
@@ -701,10 +701,16 @@ for(let q of tables){
 // There are no mode buttons. In the hall a click on a table builds on it and a click on its control box drives it, both only from beside the table.
 // In Build a click on the train drives it. Leave table is the only button, shown away from the hall.
 {let q=tables.find(q=>!q.d.fault&&!q.d.blank),i=tables.indexOf(q);goTable(i);assert($('modes').hidden)
- walk.set(0,2.32,26);if(nearTable()!==q){act(q.num);assert.equal(mode,'Hall');act('ctl'+q.num);assert.equal(mode,'Hall')}
+ walk.set(0,2.32,26);if(nearTable()!==q){act(q.num);assert.equal(mode,'Hall')}
  goTable(i);act(q.num);assert.equal(mode,'Build');assert(t===q);assert(!$('modes').hidden);assert(/^<button[^>]*>Leave table<\/button>$/.test($('modes').innerHTML))
  setMode('Hall');assert($('modes').hidden)
- act('ctl'+q.num);assert.equal(mode,'Drive');assert(t===q);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')
+ // Nothing in the hall opens Drive: aiming at the control box picks its table, which opens Build.
+ {let p=positionFor(q.num);walk.set(p.x+ctlX(q.hx),2.32,p.z+q.hz+3.2);yaw=0;pitch=.62;walkView();cam.updateMatrixWorld();assert.equal(aimed(),q.num)}
+ // In Build the control box or the train drives.
+ setMode('Build');loop(last+16);cam.updateMatrixWorld()
+ {let v=new V(positionFor(q.num).x+ctlX(q.hx),0,positionFor(q.num).z+q.hz+.42).project(cam),e={clientX:(v.x+1)*innerWidth/2,clientY:(1-v.y)*innerHeight/2}
+  assert(onControl(e));drag=[e.clientX,e.clientY,yaw,pitch];cv.onpointerup(e);assert.equal(mode,'Drive');assert(t===q)
+  window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')}
  goTable(i)}
 
 // The picture drops in resolution when frames run slow, and comes back when there is time to spare.
