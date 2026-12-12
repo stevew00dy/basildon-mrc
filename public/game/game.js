@@ -172,7 +172,75 @@ function rating(d){
  if(!d.blank)stars+=1.5+(d.water?.25:0)+(d.tunnel?.25:0)
  if(d.items.some(o=>landmarks.includes(o[0])))stars+=.5
  if(d.branches?.length)stars+=.25
- return Math.min(5,stars)
+ // A table with broken track loses a star until it is repaired.
+ return Math.max(1,Math.min(5,stars)-(d.fault?1:0))
+}
+// Track breaks where a corner is tighter than this radius, or where a model stands on the line.
+const tightRadius=1.1,onLine=.4,repairCost=q=>q.num>9?50:q.num>4?35:20
+// The weak spots on the route the train is running, cached until the table or its points change.
+function hazards(q){
+ if(q.haz&&q.hazRail===q.rail)return q.haz
+ let len=q.railLen,K=Math.max(8,Math.round(len/.25)),pts=q.rail.getSpacedPoints(K),s=len/K,out=[],run=null
+ for(let j=0;j<K;j++){
+  let a=pts[mod(j-1,K)],b=pts[j],c=pts[(j+1)%K],ux=b.x-a.x,uz=b.z-a.z,vx=c.x-b.x,vz=c.z-b.z
+  let r=s/Math.max(1e-9,Math.abs(Math.atan2(ux*vz-uz*vx,ux*vx+uz*vz)))
+  if(r>=tightRadius)continue
+  // Neighbouring tight samples are one corner, marked at its tightest point.
+  if(run&&j-run.j<=4){if(r<run.r)Object.assign(run,{x:b.x,z:b.z,r});run.j=j}
+  else out.push(run={j,x:b.x,z:b.z,r,kind:'tight'})
+ }
+ for(let o of q.d.items){
+  if(['block','road','rail'].includes(o[0]))continue
+  if(pts.some(p=>Math.hypot(p.x-o[1],p.z-o[2])<onLine))out.push({x:o[1],z:o[2],kind:'blocked'})
+ }
+ q.haz=out;q.hazRail=q.rail;q.hazPts=pts
+ return out
+}
+function riskAdvice(q){
+ let h=hazards(q),tight=h.filter(o=>o.kind==='tight').length,blocked=h.length-tight,parts=[]
+ if(tight)parts.push(tight+(tight>1?' tight corners':' tight corner'))
+ if(blocked)parts.push(blocked+(blocked>1?' models':' model')+' on the line')
+ return parts.length?' Track at risk of breaking: '+parts.join(' and ')+'. Red squares mark them under the Track tool.':''
+}
+const faultMat=new T.MeshBasicMaterial({color:0xe2301f})
+// A broken stretch of track carries a red plate and a tall beacon that can be seen across the hall.
+function faultMark(q){
+ if(q.mark){q.g.remove(q.mark);q.mark=null}
+ let f=q.d.fault
+ if(!f)return
+ q.mark=new T.Group;q.mark.position.set(f[0],0,f[1])
+ for(let [y,w,h,shape] of [[.16,1,.1,0],[1.6,.1,2.9,0],[3.3,.7,.7,3]]){let m=new T.Mesh(shapes[shape],faultMat);m.position.y=y;m.scale.set(w,h,w);q.mark.add(m)}
+ q.g.add(q.mark)
+}
+function breakTrack(q,h){
+ q.d.fault=[h.x,h.z,h.kind];q.held=false;faultMark(q);save();updateHud()
+ notice('Track broken on table '+tag(q.num)+' · '+(h.kind==='tight'?'The corner is too tight':'A model is on the line')+' · Click the red marker to repair it for '+money(repairCost(q)))
+}
+function repair(q){
+ let cost=repairCost(q),kind=q.d.fault[2]
+ if(ledger.cash<cost)return notice('Repairing this track costs '+money(cost)+' · Club funds are '+money(ledger.cash))
+ ledger.cash-=cost;delete q.d.fault;q.held=false;faultMark(q);save();updateHud()
+ notice('Track repaired for '+money(cost)+' · '+(kind==='tight'?'Ease the corner in Build or it may break again':'Move the model off the line in Build or it may break again'))
+}
+// Once a game minute, a running train may break the track at one of the table's weak spots.
+function wear(){
+ for(let q of tables){
+  if(q.d.fault||q.speed<.05)continue
+  let h=hazards(q)
+  if(h.length&&chance()<Math.min(.008,h.length*.0015))breakTrack(q,h[Math.floor(chance()*h.length)%h.length])
+ }
+}
+// True once the train has reached the break on its route. A break on track the train is not using does not stop it.
+function blocked(q){
+ let f=q.d.fault
+ if(!f)return q.held=false
+ if(q.held)return true
+ hazards(q)
+ let pts=q.hazPts,K=pts.length-1,best=1,at=-1
+ for(let j=0;j<K;j++){let e=Math.hypot(pts[j].x-f[0],pts[j].z-f[1]);if(e<best){best=e;at=j}}
+ if(at<0)return false
+ let gap=mod((at/K*q.railLen-q.distance)*q.dir,q.railLen)
+ return q.held=gap<2.4+q.speed*q.speed/2.8
 }
 function ratingAdvice(d){
  let todo=[]
@@ -254,8 +322,8 @@ function updateHud(){
  $('clock').textContent=paused?'Paused':timeOf(ledger.minute)
  $('pause').textContent=paused?'▶ Play':'Ⅱ Pause'
  $('venue').textContent=mode==='Hall'?(room?'HALL '+room:'CAR PARK'):'TABLE '+tag(t.num)
- $('stars')?.replaceChildren(ratingAdvice(t.d))
- $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table'):(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
+ $('stars')?.replaceChildren(ratingAdvice(t.d)+riskAdvice(t))
+ $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table')+(data.some(d=>d.fault)?' · '+data.filter(d=>d.fault).length+' with broken track':''):t.d.fault?'Track broken · Click the red marker':(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
  $('events').textContent=ev?'Show open':'Events'
 }
 // Expected tickets for an event. Better and more numerous tables, a mix of gauges,
@@ -300,6 +368,7 @@ function tick(dt){
   ev.paid+=due;ledger.cash+=due;ledger.earned+=due
   if(ledger.minute>=ev.end)closeShow(ev)
  }
+ wear()
  if(displayMinute%15===0)save()
  updateHud()
 }
@@ -343,7 +412,7 @@ function newBoard(style,name){
  return board
 }
 function validBoard(d){
- return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)
+ return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.fault==null||Array.isArray(d.fault)&&d.fault.length===3&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked'].includes(d.fault[2]))
 }
 function parseClub(state){
  if(!state||![1,2,3].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
@@ -409,7 +478,7 @@ $('restoreConfirm').onclick=()=>{
 }
 
 function advance(q,dt){
- q.speed+=Math.max(-dt*1.4,Math.min(dt*.69,q.target-q.speed))
+ q.speed+=Math.max(-dt*1.4,Math.min(dt*.69,(blocked(q)?0:q.target)-q.speed))
  const travel=q.dir*q.speed*dt
  q.distance=mod(q.distance+travel,q.railLen)
  q.travel+=travel
@@ -862,6 +931,8 @@ function highlight(key){
 function act(key){
  if(typeof key==='number'){
   let i=data.findIndex(d=>d.bay===key)
+  // A table with broken track is repaired where it stands before it can be opened.
+  if(i>=0&&data[i].fault)return repair(tables[i])
   return i<0?offer(key):select(i)
  }
  if(key==='pot'){
@@ -1514,7 +1585,7 @@ function station(name){
   if(i%3===0)box(x+.063,.412,z,.042,.069,.099,oak)
  }
 }
-function build(t){dimensions(t);HX=t.hx;HZ=t.hz;let {g,d}=t;if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,2*HX,.59,2*HZ,oak);box(0,-.068,0,2*HX-.04,.12,2*HZ-.04,d.style===2?0xc0b377:0x91b855)
+function build(t){dimensions(t);HX=t.hx;HZ=t.hz;let {g,d}=t;t.haz=null;if(t.mark)g.remove(t.mark);if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,2*HX,.59,2*HZ,oak);box(0,-.068,0,2*HX-.04,.12,2*HZ-.04,d.style===2?0xc0b377:0x91b855)
 for(let a of [-1,1])for(let b of [-1,1])box(a*(HX-1),-1.8,b*(HZ-1),.4,2.5,.4,oak)
 boardRim(d,t.num)
 soil(d.style);track(t);wireRun(t)
@@ -1547,7 +1618,7 @@ finish()
   if(t.fleet)clear(t.fleet)
   t.fleet=new T.Group;t.fleetKey=fingerprint;stock(t);stack(t)
  }
- t.g.add(t.fleet)
+ t.g.add(t.fleet);faultMark(t)
 }
 // The model overhead contact wire is installed only on electrified circuits.
 function wireRun(t){
@@ -1893,7 +1964,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  $('place').onchange=e=>$('coords').value=e.target.value
  $('name').value=t.d.name;$('name').onchange=e=>{t.d.name=e.target.value.trim()||'Untitled';build(t);list();save()}
  $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=ghostModel.visible=false;$('scaleRow').hidden=!['Brooke House','Eiffel Tower','Elizabeth Tower'].includes(tool)
- $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one.':tool==='Junction'?'Click a gold node to add a junction, then click the table to lay track in sections. Scroll the mouse wheel to bend the next section. Click another gold node to rejoin, or press Esc to cancel. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
+ $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one. A red square marks a corner that is too tight or a model on the line, where the track can break.':tool==='Junction'?'Click a gold node to add a junction, then click the table to lay track in sections. Scroll the mouse wheel to bend the next section. Click another gold node to rejoin, or press Esc to cancel. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
  $('undo').onclick=()=>{if(history.length){replace(history.pop());editor()}}
  $('empty').onclick=()=>{snapshot();replace({...t.d,items:[],blank:true,osm:false});editor()}
  $('reset').onclick=()=>{snapshot();replace(structuredClone(defaults[t.d.preset??t.d.style]||defaults[0]));editor()}
@@ -1918,6 +1989,7 @@ function markers(){
  const blue=0x4aa3d8
  begin(t.g)
  for(let [x,z] of t.d.points)box(x,.23,z,.63,.32,.63,0xffb527,0,1)
+ for(let h of hazards(t))box(h.x,.13,h.z,1.1,.06,1.1,0xe2301f,0,1)
  if(tool==='Junction'){
   for(let br of t.d.branches||[])for(let [x,z] of br.pts)box(x,.23,z,.5,.32,.5,blue,0,1)
   if(draft){
@@ -1943,6 +2015,7 @@ ghost.visible=ghostModel.visible=false
 yaw=drag[2]-(e.clientX-drag[0])*.006;pitch=clamp(drag[3]+(e.clientY-drag[1])*.006,mode==='Hall'||view==='Explore'?-1.41:.09,1.54)}
 cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;ghost.visible=ghostModel.visible=false;save();return}if(!click){if(mode==='Hall')highlight(null);return}
 if(mode==='Hall'){act(aimed(e));return}
+if(t.d.fault){let p=hit(e);if(p&&Math.hypot(p.x-t.g.position.x-t.d.fault[0],p.z-t.g.position.z-t.d.fault[1])<1.1){repair(t);return}}
 if(mode!=='Build')return;let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&!['Erase','Track','Junction'].includes(tool))return notice('Scenery limit reached');snapshot()
 if(tool==='Erase'){let i=nearest(a,p,1,1),j=(t.d.branches||[]).findIndex(br=>nearest(br.pts,p,.8)>=0);if(j>=0){t.d.branches.splice(j,1);t.set=null}else if(i>=0)a.splice(i,1)}
 else if(tool==='Junction')junction(p)
@@ -1972,6 +2045,8 @@ scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
 for(let q of tables){
+ // Seen from the hall floor the beacon stands taller than any building on the table.
+ if(q.mark){q.mark.children[2].scale.setScalar(.7+.18*Math.sin(now/140));q.mark.scale.y=mode==='Hall'?2.3:1}
  if(!paused){advance(q,dt);setPoints(q)}
  if(mode==='Hall'||q===t){runTrain(q);puff(q,paused?0:dt)}
 }
