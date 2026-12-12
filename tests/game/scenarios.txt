@@ -207,7 +207,10 @@ assert(footprint('Eiffel Tower',1.1)[2]>footprint('Eiffel Tower',.2)[2]*2)
 setMode('Build');loop(last+16);tool='House';cam.updateMatrixWorld()
 let spot=t.g.position.clone().project(cam),over={clientX:(spot.x+1)*innerWidth/2,clientY:(1-spot.y)*innerHeight/2}
 preview(over);assert(ghost.visible&&ghost.position.distanceTo(t.g.position)<1&&ghostFill.scale.x>1.5)
-tool='Track';preview(over);assert(!ghost.visible)
+// A see-through copy of the model stands at the pointer too.
+{let parts=[];ghostModel.traverse(o=>{if(o.isInstancedMesh)parts.push(o)})
+ assert(ghostModel.visible&&parts.length&&parts.every(o=>o.material.transparent)&&ghostModel.position.distanceTo(t.g.position)<1)}
+tool='Track';preview(over);assert(!ghost.visible&&!ghostModel.visible)
 // A junction lays a branch between two nodes. The train takes it once it is clear, without jumping.
 tool='Junction'
 let [ax,az]=t.d.points[2],[bx,bz]=t.d.points[5],score=rating(t.d)

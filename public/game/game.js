@@ -1785,12 +1785,26 @@ let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='F
 const ghost=new T.Group,ghostFill=new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0xffca53,transparent:true,opacity:.2,depthTest:false,depthWrite:false}))
 const ghostEdge=new T.MeshBasicMaterial({color:0xffca53,transparent:true,opacity:.95,depthTest:false,depthWrite:false}),ghostBars=[0,1,2,3].map(()=>new T.Mesh(shapes[0],ghostEdge))
 ghost.add(ghostFill,...ghostBars);ghost.traverse(o=>{o.renderOrder=9;o.castShadow=false});ghost.visible=false;scene.add(ghost)
+// A see-through copy of the model itself stands inside the outline, so its shape and height show before it is placed.
+const ghostModel=new T.Group,ghostMat=new T.MeshStandardMaterial({roughness:.78,flatShading:true,transparent:true,opacity:.55,emissive:0xffca53,emissiveIntensity:.25})
+ghostModel.visible=false;scene.add(ghostModel)
+let ghostKey=''
+function ghostShape(kind,size){
+ let key=kind+size
+ if(key===ghostKey)return
+ ghostKey=key;clear(ghostModel)
+ let keep=[root,batch,seed]
+ begin(ghostModel);prop(kind,0,0,size);finish()
+ ;[root,batch,seed]=keep
+ ghostModel.traverse(o=>{o.castShadow=o.receiveShadow=false;if(o.isInstancedMesh)o.material=ghostMat})
+}
 function preview(e){
  let moving=picking>=0&&tool==='Move',kind=moving?t.d.items[picking][0]:tool
  let p=mode==='Build'&&(moving||!drag)&&!['Track','Junction','Move','Erase','block','road','rail'].includes(kind)?local(e):null
- ghost.visible=!!p
+ ghost.visible=!!p;ghostModel.visible=!!p&&!moving
  if(!p)return
- let [x0,z0,x1,z1]=footprint(kind,moving?t.d.items[picking][3]:+$('propSize').value||.65),w=x1-x0+.16,l=z1-z0+.16
+ let size=moving?t.d.items[picking][3]:+$('propSize').value||.65,[x0,z0,x1,z1]=footprint(kind,size),w=x1-x0+.16,l=z1-z0+.16
+ if(!moving){ghostShape(kind,size);ghostModel.position.set(t.g.position.x+p.x,t.g.position.y,t.g.position.z+p.z)}
  ghost.position.set(t.g.position.x+p.x+(x0+x1)/2,.06,t.g.position.z+p.z+(z0+z1)/2)
  ghostFill.scale.set(w,.01,l)
  ghostBars.forEach((bar,i)=>{
@@ -1822,7 +1836,7 @@ function select(i){if(mode==="Build"){build(t);mode="Drive"}idx=+i;t=tables[idx]
 $('layout').onchange=e=>select(e.target.value)
 $('pause').onclick=()=>{paused=ledger.paused=!paused;updateHud();save()}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-function setMode(m){room=hallFor(t.num);cv.style.cursor='';ghost.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
+function setMode(m){room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
  $('modes').innerHTML=['Drive','Build','Hall'].map(a=>'<button class="'+(a===m?'on':'')+'">'+a+'</button>').join('')
  for(let b of $('modes').children)b.onclick=()=>setMode(b.textContent)
  let dock=$('dock');dock.innerHTML=''
@@ -1850,7 +1864,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  $('applyScene').onclick=()=>{snapshot();replace(newBoard(+$('template').value));editor()}
  $('place').onchange=e=>$('coords').value=e.target.value
  $('name').value=t.d.name;$('name').onchange=e=>{t.d.name=e.target.value.trim()||'Untitled';build(t);list();save()}
- $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=false;$('scaleRow').hidden=!['Brooke House','Eiffel Tower','Elizabeth Tower'].includes(tool)
+ $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=ghostModel.visible=false;$('scaleRow').hidden=!['Brooke House','Eiffel Tower','Elizabeth Tower'].includes(tool)
  $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one.':tool==='Junction'?'Click a gold node where the branch leaves the track, click the table to lay it, then click another gold node to rejoin. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
  $('undo').onclick=()=>{if(history.length){replace(history.pop());editor()}}
  $('empty').onclick=()=>{snapshot();replace({...t.d,items:[],blank:true,osm:false});editor()}
@@ -1897,9 +1911,9 @@ cv.onpointerdown=e=>{if(mode==='Drive'&&view==='Cab'){changeView('Explore');$('v
  if(picking>=0)snapshot()
  }}}
 cv.onpointermove=e=>{if(!drag){if(mode==='Hall')highlight(aimed(e));else preview(e);return};if(picking>=0){let p=local(e);if(p){if(tool==='Move')t.d.items[picking].splice(1,2,p.x,p.z);else if(tool==='Junction')t.d.branches[Math.floor(picking/100)].pts[picking%100]=[p.x,p.z];else t.d.points[picking]=[p.x,p.z];build(t);markers()}preview(e);return}
-ghost.visible=false
+ghost.visible=ghostModel.visible=false
 yaw=drag[2]-(e.clientX-drag[0])*.006;pitch=clamp(drag[3]+(e.clientY-drag[1])*.006,mode==='Hall'||view==='Explore'?-1.41:.09,1.54)}
-cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;ghost.visible=false;save();return}if(!click){if(mode==='Hall')highlight(null);return}
+cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;ghost.visible=ghostModel.visible=false;save();return}if(!click){if(mode==='Hall')highlight(null);return}
 if(mode==='Hall'){act(aimed(e));return}
 if(mode!=='Build')return;let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&!['Erase','Track','Junction'].includes(tool))return notice('Scenery limit reached');snapshot()
 if(tool==='Erase'){let i=nearest(a,p,1,1),j=(t.d.branches||[]).findIndex(br=>nearest(br.pts,p,.8)>=0);if(j>=0){t.d.branches.splice(j,1);t.set=null}else if(i>=0)a.splice(i,1)}
@@ -1915,7 +1929,7 @@ window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='ra
  keys[e.key.toLowerCase()]=true};window.onkeyup=e=>keys[e.key.toLowerCase()]=false;window.onblur=()=>keys={}
 cv.style??={}
 cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}
-cv.onpointerleave=()=>{ghost.visible=false;if(mode==='Hall'&&!drag)highlight(null)}
+cv.onpointerleave=()=>{ghost.visible=ghostModel.visible=false;if(mode==='Hall'&&!drag)highlight(null)}
 const shade=document.createElement('div');shade.className='lens';document.body.append(shade)
 let last=performance.now()
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
