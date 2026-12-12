@@ -1681,13 +1681,24 @@ function visit(p,bay){
  }
  p.bay=bay;p.u=u;p.look=[0,-pi/2,pi,pi/2][Math.floor(u)]
 }
+// How freely visitors give as they leave. Better tables make a gift more likely and bring larger ones,
+// and every extra table makes a gift more likely still.
+function giving(){
+ let stars=data.reduce((sum,d)=>sum+rating(d),0)/data.length,gifts=[1,1,2,2,5]
+ if(stars>=2.5)gifts.push(5,5)
+ if(stars>=3.5)gifts.push(10)
+ if(stars>=4.5)gifts.push(10,20)
+ if(data.length>=6)gifts.push(5,10)
+ return {chance:.12+.33*(stars-1)/4+.25*(data.length-1)/(limit-1),gifts}
+}
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
  let x=(Math.random()-.5)*3
  p.path.push(...journey(p.room,1,x*.6),{x,z:25.4})
  p.leaving=true;p.u=null
  // Some visitors drop a few pounds in the donations box on the way out.
- if(Math.random()<.3)ledger.donations=Math.min(9999,ledger.donations+pick([1,1,2,2,5]))
+ let {chance,gifts}=giving()
+ if(Math.random()<chance)ledger.donations=Math.min(9999,ledger.donations+pick(gifts))
 }
 function nextStop(p,open){
  let bays=data.filter(d=>hallFor(d.bay)===p.room).map(d=>d.bay)
