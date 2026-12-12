@@ -177,7 +177,7 @@ walk.set(0,2.32,-24);yaw=0;stride('w',2)
 assert.equal(room,2);assert(walk.z>32&&walk.z<33.84,'arrived at '+walk.z);loop(last+16);assert.equal(warehouse.scale.x,1.2)
 assert(!plugs.front.visible&&!plugs.rear.visible&&!plugs.left.visible&&!plugs.right.visible)
 stride('s',1);assert.equal(room,1);assert(walk.z<-26.5&&walk.z>-28.2)
-loop(last+16);assert(plugs.front.visible&&!plugs.rear.visible&&plugs.left.visible&&plugs.right.visible)
+loop(last+16);assert(plugs.front.visible&&!plugs.rear.visible&&!plugs.left.visible&&!plugs.right.visible)
 walk.set(10,2.32,-24);keys={w:true};for(let i=0;i<40;i++)move(.05);assert(room===1&&walk.z>-25.52);keys={}
 // The side halls are turned a quarter: walking left out of Hall 2 arrives at the front of Hall 4 still walking forward.
 enter(2);walk.set(-40,2.32,0);yaw=pi/2;stride('w',4)
@@ -202,11 +202,24 @@ for(let goal of [2,3,4,5]){
  assert(!crowd.includes(p)&&p.room===1&&p.z>25,'left from hall '+goal)
 }
 crowd.length=0;enter(1)
-// The side doors of Hall 1 open the workshop for the selected table and the exhibition office.
-walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),'left')
-yaw=-pi/2;walk.x=30;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),'right')
-$('eventsBox').open=false;act('right');assert($('eventsBox').open);$('eventsBox').open=false
-act('left');assert.equal(mode,'Build');setMode('Hall')
+// The side doors of Hall 1 stand open. The workshop is through the left one and the exhibition office through the right one.
+assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6],['right',7]]);assert.deepEqual(exits(6),[['front',1]]);assert.deepEqual(route(6,7),[6,1,7])
+assert.equal(roomName(6),'WORKSHOP');assert.equal(roomName(7),'EXHIBITION OFFICE');assert.equal(roomName(2),'HALL 2')
+walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),null)
+stride('w',6);assert.equal(room,6);assert.equal($('venue').textContent,'WORKSHOP');assert(Math.abs(walk.x)<1e-6&&walk.z>10&&Math.abs(yaw)<1e-9,'workshop at '+[walk.x,walk.z,yaw])
+loop(last+16);assert(dens[6].g.visible&&!dens[7].g.visible&&!warehouse.visible&&hallSets[5].doors.visible)
+// The workbench stops the player and opens the selected table in Build.
+keys={w:true};for(let i=0;i<80;i++)move(.05);keys={};assert(walk.z>-9.1&&walk.z<-8.5,'bench stops at '+walk.z)
+pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'bench');act(aimed());assert.equal(mode,'Build');setMode('Hall')
+// Walking back out of the workshop and across the hall leads into the office, where the computer opens Events.
+enter(6);yaw=pi;stride('w',1);assert.equal(room,1);assert(walk.x<-36&&Math.abs(walk.z)<1e-6)
+loop(last+16);assert(warehouse.visible&&!dens[6].g.visible)
+walk.set(30,2.32,0);yaw=-pi/2;stride('w',7);assert.equal(room,7);assert.equal($('venue').textContent,'EXHIBITION OFFICE')
+keys={w:true};for(let i=0;i<60;i++)move(.05);keys={};assert(walk.z>-4.7&&walk.z<-4.2,'desk stops at '+walk.z)
+pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eventsBox').open=false;act(aimed());assert($('eventsBox').open);$('eventsBox').open=false
+// Visitors never go into either room, and neither counts as a hall bought.
+assert(!opened.includes(6)&&!opened.includes(7));assert.deepEqual(parseClub({...clubState(),halls:[2,6,7]}).halls.filter(h=>h>5),[])
+enter(1)
 // A ticket shows its price over the visitor who paid it, and a family of four comes in on one ticket.
 crowd.length=0;admit('families');assert.deepEqual(crowd.map(p=>p.fee),[20,undefined,undefined,undefined]);assert(new Set(crowd.map(p=>p.room)).size===1)
 admit('kids');admit('adults');assert.deepEqual(crowd.slice(4).map(p=>p.fee),[5,8])
