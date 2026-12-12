@@ -300,10 +300,12 @@ function setPoints(q){
 const appeal=()=>data.reduce((sum,d)=>sum+rating(d),0)
 // The tea room sells from what has been made. Each click on the urn, the coffee machine or the snack shelf makes one batch.
 const menu={tea:{batch:10,cost:2,price:1,one:'a tea',made:'Brewed an urn of tea'},coffee:{batch:10,cost:4,price:2,one:'a coffee',made:'Made a jug of coffee'},snacks:{batch:12,cost:6,price:1,one:'a snack',made:'Stocked the snack shelf'}},hatchPrice=150,cupboard=30
-const blankCafe=()=>({hatch:false,tea:0,coffee:0,snacks:0})
+// Every tea or coffee served takes one measure of milk from the fridge. Snacks need none.
+const milkDeal={batch:20,cost:3,most:40}
+const blankCafe=()=>({hatch:false,tea:0,coffee:0,snacks:0,milk:0})
 function parseCafe(v){
  let c=blankCafe()
- if(v&&typeof v==='object'){c.hatch=!!v.hatch;for(let k in menu)if(Number.isFinite(v[k])&&v[k]>0)c[k]=Math.min(cupboard,Math.floor(v[k]))}
+ if(v&&typeof v==='object'){c.hatch=!!v.hatch;for(let k in menu)if(Number.isFinite(v[k])&&v[k]>0)c[k]=Math.min(cupboard,Math.floor(v[k]));if(Number.isFinite(v.milk)&&v.milk>0)c.milk=Math.min(milkDeal.most,Math.floor(v.milk))}
  return c
 }
 function blankLedger(){return {cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
@@ -341,7 +343,7 @@ function updateHud(){
  $('gifts').hidden=!ledger.donations
  $('gifts').textContent='Donations box · '+money(ledger.donations)+' to collect'
  // While a show is open the tea room says what it has run out of.
- let dry=Object.keys(menu).filter(k=>!ledger.cafe[k])
+ let dry=[...Object.keys(menu),'milk'].filter(k=>!ledger.cafe[k])
  $('cafe').hidden=!(ledger.cafe.hatch&&ev?.open&&dry.length)
  $('cafe').textContent='Tea room · Out of '+dry.join(', ')
  // The alert stays up in every mode for as long as any table has broken track.
@@ -809,7 +811,7 @@ const padsOf=r=>hallSets[r-1]?.pads
 // solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
 const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench']],solid:[[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
  7:{g:new T.Group,clicks:[[0,-6.5,3.7,1.6,1.6,'desk']],solid:[[0,-6.5,3.7,1.5],[0,-9.6,1.1,1],[-15.5,-6,1.2,5.2],[15.5,-3,1.2,6.2],[-11,8.5,2.2,1.2]]},
- 8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[11.3,3.2,.8,3.4,2.6,'hatch']],
+ 8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[-10.58,5.8,1.2,1.5,1.3,'milk'],[.9,-7.5,1.9,.3,1.3,'mug'],[11.3,3.2,.8,3.4,2.6,'hatch']],
   solid:[[0,-7.58,8.4,1.3],[-10.78,-1.5,1.2,4.3],[-10.58,5.8,1.2,1.3],[-5,3.5,2.7,2.7],[5.5,-1.5,2.7,2.7],[10.95,3.2,1.05,2.7]]}}
 function makeDens(){
  const F=-3.05,wall={6:0xd8d2c4,7:0xcfd9d6,8:0xefe6cf},floor={6:0x8d7557,7:0x35585a,8:0xb9b3a4}
@@ -872,13 +874,15 @@ function makeDens(){
    // The coffee machine, its jug, a mug and a jar of beans.
    box(4.6,.2,-7.78,2.2,1.7,1.4,0x2a2f33);box(4.6,.75,-7.06,1.8,.4,.06,0xc6271d);box(4.6,-.6,-7.08,1.6,.1,.9,0x8c9aa0)
    box(4.2,-.3,-7.03,.5,.5,.5,0x4a2c1a,0,1);box(5.1,-.35,-7.03,.36,.4,.36,0xfff6da,0,1);box(7,-.3,-7.48,.7,.75,.7,0x6b4a2c,0,1)
-   sign('TEA URN   ·   CLICK TO BREW',-4.6,1.72,-8.66,5.6,.62,'#0d3434','#ffe1a0');sign('COFFEE   ·   CLICK TO MAKE',4.6,1.72,-8.66,5.6,.62,'#0d3434','#ffe1a0')
+   sign('TEA URN   ·   CLICK TO BREW',-5.2,1.72,-8.66,4.8,.56,'#0d3434','#ffe1a0');sign('COFFEE   ·   CLICK TO MAKE',5.2,1.72,-8.66,4.8,.56,'#0d3434','#ffe1a0')
+   // The player's own mug stands by the sink.
+   box(1.8,-.4,-7.2,.5,.54,.5,0x174f85,0,1);box(2.12,-.4,-7.2,.2,.3,.08,0x174f85);sign('YOUR BREW   ·   CLICK THE MUG',0,1.72,-8.66,4.8,.56,'#0d3434','#ffe1a0')
    // Snack shelves on the left wall and a fridge beside them.
    for(let y of [-2.2,-.9,.4,1.7]){box(-10.78,y,-1.5,1.8,.12,8,0x8a633b);for(let i=0;i<8;i++)box(-10.78,y+.42,-5+i,1.2,.7,.78,[0xc33921,0xe1aa48,0x236684,0x2f6b4f,0x8a4a6b,0xd9d2c0][(i*5+Math.round(y*3)+12)%6])}
    for(let z of [-5.5,-1.5,2.5])for(let s of [-1,1])box(-10.78+s*.8,-.3,z,.14,5.4,.14,0x4d5a60)
    for(let z of [-4,-2.5,-1])box(-10.78,2.9,z,1,.5,1,[0xc6271d,0x174f85,0xe1aa48][Math.round(z+4)%3],0,1)
    sign('SNACKS   ·   CLICK TO STOCK',-11.93,4,-1.5,6.4,.7,'#0d3434','#ffe1a0',pi/2)
-   box(-10.58,-.8,5.8,2.2,4.5,2.4,0xf1efe8);box(-9.46,-.2,6.6,.06,1.2,.12,0x8c9aa0);box(-9.47,.5,5.8,.03,.04,2.3,0xb9c1c4)
+   box(-10.58,-.8,5.8,2.2,4.5,2.4,0xf1efe8);box(-9.46,-.2,6.6,.06,1.2,.12,0x8c9aa0);box(-9.47,.5,5.8,.03,.04,2.3,0xb9c1c4);sign('MILK   ·   CLICK TO STOCK',-9.44,1,5.8,2.1,.4,'#174f85','#fff',pi/2)
    // Two tables with chairs for members and helpers.
    for(let [x,z] of [[-5,3.5],[5.5,-1.5]]){
     box(x,-.95,z,3.2,.14,3.2,0xc9a36c,0,1);box(x,-2,z,.3,2.1,.3,0x4d5a60,0,1);box(x,-3,z,1.6,.1,1.6,0x4d5a60,0,1)
@@ -923,17 +927,19 @@ function cafeArt(){
  let c=ledger.cafe,key=JSON.stringify(c)
  if(key===cafeShown)return
  cafeShown=key
- const H=3.2,X=-37.8,Z=hatchAt,stock='TEA '+c.tea+'   ·   COFFEE '+c.coffee+'   ·   SNACKS '+c.snacks,deal='SERVING HATCH   ·   '+money(hatchPrice)+'   ·   CLICK TO BUY'
+ const H=3.2,X=-37.8,Z=hatchAt,stock='TEA '+c.tea+'   ·   COFFEE '+c.coffee+'   ·   SNACKS '+c.snacks+'   ·   MILK '+c.milk,drinks=c.milk?c.tea+c.coffee:0,deal='SERVING HATCH   ·   '+money(hatchPrice)+'   ·   CLICK TO BUY'
  clear(cafeIn);clear(cafeOut)
  begin(cafeIn)
  box(11.9,1.2,H,.16,4.4,5.4,0x143d3d);box(11,-.75,H,1.9,.2,5.4,0xb98a55);box(11.15,-1.95,H,1.5,2.2,5.1,0xe6dfcd)
  if(c.hatch){
   // Open: the hall beyond is painted in, and what is ready to serve waits on the counter.
   box(11.8,1.2,H,.06,3.7,4.7,0x7d8a88);box(11.77,-.2,H,.05,.9,4.7,0x69736f);for(let z of [-1.6,0,1.6])box(11.76,1.2,H+z,.05,3.7,.25,0x39444a)
-  for(let i=0;i<Math.min(8,c.tea+c.coffee);i++)box(10.5+(i%2)*.5,-.47,H-2.1+i*.36,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
+  for(let i=0;i<Math.min(8,drinks);i++)box(10.5+(i%2)*.5,-.47,H-2.1+i*.36,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
   for(let i=0;i<Math.min(3,c.snacks);i++)box(10.7,-.5,H+1.1+i*.5,.7,.3,.4,[0xe1aa48,0x236684][i%2])
  }else{box(11.8,1.2,H,.08,3.7,4.7,0x8c9aa0);for(let y=-.5;y<3;y+=.45)box(11.74,y,H,.04,.05,4.7,0x6f7c82)}
  sign(c.hatch?stock:deal,11.75,3.95,H,5.2,.7,'#0d3434','#ffe1a0',-pi/2)
+ // Bottles on top of the fridge show how much milk is in it.
+ for(let i=0;i<Math.ceil(c.milk/10);i++){box(-10.6,1.78,5+i*.5,.3,.64,.3,0xffffff,0,1);box(-10.6,2.14,5+i*.5,.2,.1,.2,0x174f85,0,1)}
  finish();cafeIn.traverse(m=>{m.castShadow=false})
  begin(cafeOut)
  box(X+.1,1.1,Z,.3,4.5,5.2,0x143d3d)
@@ -943,11 +949,11 @@ function cafeArt(){
   for(let i=0;i<6;i++)box(X+.33,2.65,Z-1.8+i*.72,.05,.55,.42,[0xc33921,0xe1aa48,0x236684][i%3])
   box(X+.33,.45,Z+1.3,.06,1.5,.9,0xb9c1c4);box(X+.33,.35,Z-1.2,.06,1.3,1.4,0x2a2f33)
   box(X+.8,-.6,Z,1.5,.2,5.2,0xb98a55);for(let s of [-1,1])box(X+.6,-1.1,Z+s*2.2,1,.8,.14,0x143d3d)
-  for(let i=0;i<Math.min(5,c.tea+c.coffee);i++)box(X+1,-.32,Z-1.9+i*.5,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
+  for(let i=0;i<Math.min(5,drinks);i++)box(X+1,-.32,Z-1.9+i*.5,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
   if(c.snacks){box(X+.9,-.45,Z+1.5,.9,.1,.9,0xfff6da,0,1);box(X+.9,-.25,Z+1.5,.7,.3,.7,0xb46748,0,1)}
   for(let i=0;i<8;i++)box(X+1,3.75,Z-2.3+i*.657,1.9,.12,.66,i%2?0xfff6da:0xc33921,0,0,0,-.3)
   sign('TEA '+money(menu.tea.price)+'   ·   COFFEE '+money(menu.coffee.price)+'   ·   SNACKS '+money(menu.snacks.price),X+.3,4.7,Z,5.2,.74,'#0d3434','#ffe1a0',pi/2)
-  if(!c.tea&&!c.coffee&&!c.snacks)sign('SOLD OUT',X+.34,1.3,Z,3.6,.8,'#c22a1c','#fff',pi/2)
+  if(!drinks&&!c.snacks)sign('SOLD OUT',X+.34,1.3,Z,3.6,.8,'#c22a1c','#fff',pi/2)
  }else{
   box(X+.27,1.25,Z,.08,3.5,4.5,0x8c9aa0);for(let y=-.3;y<3;y+=.45)box(X+.33,y,Z,.04,.05,4.5,0x6f7c82)
   sign(deal,X+.3,4.1,Z,5.2,.74,'#0d3434','#ffe1a0',pi/2)
@@ -960,7 +966,38 @@ function make(k){
  if(c[k]+m.batch>cupboard)return notice('There is plenty of '+k+' already · '+c[k]+' ready to serve')
  if(ledger.cash<m.cost)return notice('That needs '+money(m.cost)+' of supplies')
  ledger.cash-=m.cost;c[k]+=m.batch;save();updateHud()
- notice(m.made+' for '+money(m.cost)+' · '+c[k]+' ready to serve'+(c.hatch?'':' · Add the serving hatch so visitors can buy'))
+ notice(m.made+' for '+money(m.cost)+' · '+c[k]+' ready to serve'+(k!=='snacks'&&!c.milk?' · Stock the fridge with milk before it can be sold':c.hatch?'':' · Add the serving hatch so visitors can buy'))
+}
+function stockMilk(){
+ let c=ledger.cafe,m=milkDeal
+ if(c.milk+m.batch>m.most)return notice('The fridge is full · Milk for '+c.milk+' drinks')
+ if(ledger.cash<m.cost)return notice('Milk costs '+money(m.cost))
+ ledger.cash-=m.cost;c.milk+=m.batch;save();updateHud()
+ notice('Stocked the fridge with milk for '+money(m.cost)+' · Enough for '+c.milk+' drinks')
+}
+// The player's own brew is drawn over the hall in a scene of its own, so it never passes through a wall or a table.
+const hand=new T.Scene,handCam=new T.PerspectiveCamera(40,1,.05,10),cup=new T.Group
+hand.add(new T.HemisphereLight(0xffffff,0x9aa0a8,2.6),cup)
+let brew=null,sway=0
+function showCup(){
+ clear(cup)
+ if(!brew)return
+ begin(cup);box(0,0,0,.3,.34,.3,0x174f85,0,1);box(.19,0,0,.12,.2,.06,0x174f85);box(0,.166,0,.25,.012,.25,brew.kind==='tea'?0xb5763c:0x4a2c1a,0,1);finish()
+}
+// One cup from what has been made, with milk when there is some. A second click swaps it for the other drink.
+function pour(){
+ let c=ledger.cafe,k=['tea','coffee'].filter(k=>c[k]>0).find(k=>k!==brew?.kind)
+ if(!k)return notice(brew?'You are holding a '+brew.kind:'Nothing is brewed · Click the urn or the coffee machine first')
+ let milk=c.milk>0
+ c[k]--;if(milk)c.milk--
+ brew={kind:k,left:150};showCup();save();updateHud()
+ notice('You made yourself a '+k+(milk?'':' · No milk in the fridge, so it is black')+' · It goes round the halls with you')
+}
+// The brew lasts two and a half minutes of walking about.
+function sip(dt){
+ if(!brew||paused)return
+ if(keys.w||keys.a||keys.s||keys.d)sway+=dt*9
+ if((brew.left-=dt)<=0){notice('You finished your '+brew.kind);brew=null;showCup()}
 }
 const sight=new T.Frustum,sightMatrix=new T.Matrix4,doorBox=new T.Box3
 // Whether the doorway out of hall u towards hall v can be seen from the hall the player is in.
@@ -1169,10 +1206,12 @@ function act(key){
  if(key==='bench')return setMode('Build')
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
+ if(key==='milk')return stockMilk()
+ if(key==='mug')return pour()
  if(key==='hatch'){
   let c=ledger.cafe
   if(!c.hatch)return offer(200)
-  return notice('Tea '+c.tea+' · Coffee '+c.coffee+' · Snacks '+c.snacks+' ready to serve'+(room===8?'':' · Make more in the tea room, through the workshop'))
+  return notice('Tea '+c.tea+' · Coffee '+c.coffee+' · Snacks '+c.snacks+' · Milk '+c.milk+(c.milk?'':' · No drinks can be sold without milk')+(room===8?'':' · Make more in the tea room, through the workshop'))
  }
  let h=shut(room).find(h=>hallPlan[h].wall===key)
  if(h)offer(100+h)
@@ -1189,7 +1228,7 @@ function expansion(){
 }
 $('cafe').onclick=()=>{
  if(mode!=='Hall')setMode('Hall')
- enter(8);notice('Click the urn, the coffee machine or the snack shelf to make more')
+ enter(8);notice('Click the urn, the coffee machine, the snack shelf or the fridge to stock up')
 }
 function offer(n){
  let hatch=n===200,hall=hatch?{price:hatchPrice,pitch:'A window from the tea room into Hall 1. Visitors on their way out buy the tea, coffee and snacks you have made.'}:hallPlan[n-100]
@@ -1246,7 +1285,7 @@ function cameraMove(dt){
  let freeView=mode==='Hall'||view==='Explore'
  yaw-=arrowX*dt*1.72
  pitch=clamp(pitch+arrowY*dt*1.25,freeView?-1.41:.07,1.54)
- if(mode==='Hall'){move(dt);if(dx||dz||arrowX||arrowY)highlight(null);return}
+ if(mode==='Hall'){move(dt);sip(dt);if(dx||dz||arrowX||arrowY)highlight(null);return}
  if(view==='Explore'){
   let direction=new V(dx,0,dz).applyAxisAngle(unitY,yaw)
   free.addScaledVector(direction,(keys.shift?8:3.9)*dt)
@@ -2027,14 +2066,15 @@ const thirst=.3
 const teaStop=x=>[{x,z:-22.6},{x:-33,z:-22.6},{x:-35.7,z:hatchAt+(Math.random()-.5)*2.4,buy:true},{x:-33,z:-22.6},{x,z:-22.6}]
 // A visitor at the hatch buys one thing that is in stock, and goes without when nothing is.
 function serve(p){
- let c=ledger.cafe,left=Object.keys(menu).filter(k=>c[k]>0),key=ledger.shows-(ledger.event?0:1)
+ let c=ledger.cafe,left=Object.keys(menu).filter(k=>c[k]>0&&(k==='snacks'||c.milk>0)),key=ledger.shows-(ledger.event?0:1)
  p.h=-pi/2;p.hold=1.6;p.fed=true
  if(!left.length){
-  if(cafeTold!==key+'out'&&noticeTime<=0){cafeTold=key+'out';notice('A visitor found the tea hatch sold out · Make more in the tea room')}
+  if(cafeTold!==key+'out'&&noticeTime<=0){cafeTold=key+'out';notice(!c.milk&&c.tea+c.coffee?'A visitor wanted a drink but there is no milk · Stock the fridge in the tea room':'A visitor found the tea hatch sold out · Make more in the tea room')}
   return
  }
  let k=pick(left),sum=menu[k].price
- c[k]--;ledger.cash+=sum;ledger.earned+=sum
+ c[k]--;if(k!=='snacks')c.milk--
+ ledger.cash+=sum;ledger.earned+=sum
  p.fee=sum;p.gift=false;p.cup=true;p.feeTime=3
  if(cafeTold!==key&&cafeTold!==key+'out'&&noticeTime<=0){cafeTold=key;notice('A visitor bought '+menu[k].one+' at the hatch for '+money(sum))}
  updateHud()
@@ -2365,7 +2405,13 @@ if(mode==='Hall'&&room){
   moved.forEach((o,i)=>o.position.copy(home[i]));cam.rotation.y=facing
  }
 }
-stage(room);render.render(scene,cam);requestAnimationFrame(loop)}
+stage(room);render.render(scene,cam)
+if(brew&&mode==='Hall'){
+ // Held at the right-hand edge of the view, whatever shape the window is.
+ render.clearDepth?.();cup.position.set(.473*cam.aspect-.2,-.24+Math.sin(sway)*.01,-1.3);cup.rotation.set(.3,-.5,0);cup.scale.setScalar(.6)
+ handCam.aspect=cam.aspect;handCam.updateProjectionMatrix();render.render(hand,handCam)
+}
+requestAnimationFrame(loop)}
 // Shows one hall's walls, tables, doors and visitors.
 function stage(r){
  let hall=mode==='Hall',wide=roomScale(r)
