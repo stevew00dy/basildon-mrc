@@ -358,18 +358,16 @@ function clubState(){return {schema:2,ledger,currentBay,extended,tables:data,arc
 function save(){
  try{if(preventOverwrite)throw Error();localStorage.setItem(clubKey,JSON.stringify(clubState()));saveError=false}
  catch{saveError=true}
- $('saves').textContent=saveError?'Save failed':'Saves'
- $('saves').title=saveError?'Export a backup to keep your changes':'Saved in this browser · export or restore'
+ $('settings').className=saveError?'warn':''
+ $('settings').title=saveError?'Save failed · Open Settings to download a backup':'Settings'
 }
 let staging=null
-function modal(){return $('addBoard').open||$('saveBox').open||$('eventsBox').open||$('settingsBox').open}
-$('saves').onclick=()=>{
+function modal(){return $('addBoard').open||$('eventsBox').open||$('settingsBox').open}
+$('settings').onclick=()=>{
  keys={};staging=null;$('restoreInput').value='';$('restoreConfirm').hidden=true
  $('saveReport').textContent=saveError?'Local storage unavailable. Download a backup before leaving.':'This browser saves your tables, names and scenery automatically.'
- $('saveBox').showModal()
+ $('settingsBox').showModal()
 }
-$('saveClose').onclick=()=>$('saveBox').close()
-$('settings').onclick=()=>{keys={};$('settingsBox').showModal()}
 $('settingsClose').onclick=()=>$('settingsBox').close()
 $('clubDownload').onclick=()=>{
  let a=document.createElement('a');a.download='BMRC-Club-'+new Date().toISOString().slice(0,10)+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(clubState())],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2500)
@@ -388,7 +386,7 @@ $('restoreConfirm').onclick=()=>{
  for(let q of tables){scene.remove(q.g);clear(q.g)}
  preventOverwrite=false;crowd.length=0;spawnKey=null;ledger=staging.ledger;paused=ledger.paused;displayMinute=-1;data=staging.tables;extended=staging.extended;archived=staging.archived;currentBay=staging.currentBay
  tables.splice(0,tables.length,...data.map(createTable));tables.forEach(build)
- mode='Drive';select(data.findIndex(d=>d.bay===currentBay));$('saveBox').close();staging=null
+ mode='Drive';select(data.findIndex(d=>d.bay===currentBay));$('settingsBox').close();staging=null
 }
 
 function advance(q,dt){
@@ -1882,6 +1880,6 @@ function stage(r){
  drawCrowd(r)
 }
 list();setMode('Hall')
-if(saveError)notice('Previous save unavailable. Use Saves to restore a backup.')
+if(saveError)notice('Previous save unavailable. Open Settings to restore a backup.')
 else if(!ledger.shows&&!ledger.event)notice('Welcome · Open Events to hold your first open day')
 loop(last)

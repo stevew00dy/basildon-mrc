@@ -106,7 +106,7 @@ let state=JSON.parse(localStorage[clubKey]),cashNow=ledger.cash
 assert.throws(()=>parseClub({...state,tables:[state.tables[0],state.tables[0]]}))
 assert.throws(()=>parseClub({...state,ledger:{...ledger,cash:-10}}))
 assert.equal(parseClub({schema:1,tables:[newBoard(0),newBoard(1)]}).tables[1].bay,2)
-$('saves').onclick();reviewSave(state);ledger.cash=1;$('restoreConfirm').onclick()
+$('settings').onclick();reviewSave(state);ledger.cash=1;$('restoreConfirm').onclick()
 assert.equal(ledger.cash,cashNow);assert.equal(data.length,8);assert.equal(t.num,1)
 assert(ledger.event.open);tick(11);assert(ledger.event.open)
 // A show in progress survives a save and restore, and a damaged one is rejected.
