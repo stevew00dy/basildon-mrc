@@ -705,15 +705,13 @@ function rebuildHall(){
 }
 function enter(r,back=false){
  room=r;cv.style.cursor='';walk.set(0,2.32,(back?-22.4:23.8)*roomScale(r));yaw=back?pi:0;pitch=.19;keys={}
- $('farDoor').textContent=r!==1?'Hall 1':extended?'Hall 2':'Hall 2 · '+money(hallPrice)
  rebuildHall();updateHud()
 }
 function hallMode(){
  // Touch screens have no WASD, so they keep a compact walking pad.
  const d=$('dock'),touch=!!window.matchMedia?.('(pointer:coarse)').matches
- d.innerHTML=(touch?'<div class="panel"><button id=left aria-label="Step left">←</button><button id=up aria-label="Walk forward">↑</button><button id=down aria-label="Walk back">↓</button><button id=right aria-label="Step right">→</button></div>':'')+'<div class=panel><button id=farDoor>Hall 2</button></div>'
+ d.innerHTML=(touch?'<div class="panel"><button id=left aria-label="Step left">←</button><button id=up aria-label="Walk forward">↑</button><button id=down aria-label="Walk back">↓</button><button id=right aria-label="Step right">→</button></div>':'')
  if(touch)['left','up','down','right'].forEach((a,i)=>{$(a).onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys['awsd'[i]]=true};$(a).onlostpointercapture=()=>keys['awsd'[i]]=false})
- $('farDoor').onclick=()=>act(room===1?'rear':'front')
  enter(hallFor(t.num))
 }
 function move(dt){
@@ -767,8 +765,8 @@ function updateExpansion(){
 function expansion(){
  let n=Array.from({length:extended?8:4},(_,i)=>i+1).find(n=>!data.some(d=>d.bay===n))
  if(n)return offer(n)
- if(!extended)return offer(9)
  setMode('Hall')
+ if(!extended)notice('Hall 1 is full · Walk to the far door to open Hall 2')
 }
 function offer(n){
  if(n!==9&&(n>4&&!extended||data.some(d=>d.bay===n)))return
