@@ -385,15 +385,39 @@ function repair(q){
  }
  if(q.fixing)return notice('Repair under way on table '+tag(q.num)+' · About '+Math.ceil(q.fixing.left)+' seconds to go')
  if(ledger.cash<cost)return notice('Repairing this track costs '+money(cost)+' · Club funds are '+money(ledger.cash))
- // The job takes a few seconds, never more than ten. It is paid for when it is done.
- let time=2+Math.random()*8;q.fixing={left:time,total:time};faultMark(q)
- notice('Repairing the track on table '+tag(q.num)+' for '+money(cost)+' · About '+Math.ceil(time)+' seconds')
+ // The job takes a few seconds, never more than ten. It is paid for as it starts, and the money shows leaving above the spanner.
+ // The fault is marked as paid, so a repair cut short by closing the game is not charged twice.
+ let time=2+Math.random()*8,f=q.d.fault,paid=f[3]==='paid';q.fixing={left:time,total:time}
+ if(!paid){ledger.cash-=cost;cashSeen-=cost;f[3]='paid';cashPop(-cost,new V(f[0],mode==='Hall'?3.3:2,f[1]).add(q.g.position));save();updateHud()}
+ faultMark(q)
+ notice('Repairing the track on table '+tag(q.num)+(paid?' · Already paid for':' for '+money(cost))+' · About '+Math.ceil(time)+' seconds')
+}
+// Money coming in or going out pops up for a moment and drifts away: green with a plus for income, red with a minus for spending.
+// With a place in the hall it appears there, as over a repair. Otherwise it appears under the club funds.
+const pops=[]
+let cashSeen=0,cashOf=null,popNext=0
+function cashPop(sum,at){
+ if(!sum)return
+ let text=(sum>0?'+':'−')+money(Math.abs(sum)),x=null,y=null
+ if(at&&globalThis.innerWidth){let v=at.clone().project(cam);if(v.z<1&&Math.abs(v.x)<1.2&&Math.abs(v.y)<1.5){x=clamp((v.x+1)*innerWidth/2,70,innerWidth-70);y=clamp((1-v.y)*innerHeight/2,150,innerHeight-130)}}
+ if(x==null){let r=$('cash').getBoundingClientRect?.();x=r?r.left+r.width/2:90;y=r?r.bottom+52:110}
+ pops.push({sum,text,x,y});if(pops.length>20)pops.shift()
+ let el=document.createElement('div');el.className='pop '+(sum>0?'gain':'loss');el.textContent=text
+ if(el.style){el.style.left=x+'px';el.style.top=y+'px'}
+ document.body?.append?.(el);globalThis.setTimeout?.(()=>el.remove?.(),1900)
+}
+// Called every frame. Any change in club funds not already shown is shown, at most about once a second, so ticket income
+// arriving minute by minute is added up into one figure. A different club loaded from a backup starts afresh.
+function cashWatch(now){
+ if(cashOf!==ledger){cashOf=ledger;cashSeen=ledger.cash;return}
+ let diff=Math.round(ledger.cash-cashSeen)
+ if(diff&&now>=popNext){cashPop(diff);cashSeen=ledger.cash;popNext=now+1100}
 }
 function finishRepair(q){
  let cost=repairCost(q),kind=q.d.fault?.[2]
  q.fixing=null
  if(!broken(q))return
- ledger.cash=Math.max(0,ledger.cash-cost);delete q.d.fault;q.held=false;faultMark(q);save();updateHud()
+ delete q.d.fault;q.held=false;faultMark(q);save();updateHud()
  notice('Track repaired for '+money(cost)+' · '+(kind==='tight'?'Ease the corner in Build or it may break again':'Move the model off the line in Build or it may break again'))
 }
 // Once a game minute, a running train may break the track at one of the table's weak spots.
@@ -729,7 +753,7 @@ function newBoard(style,name){
  return board
 }
 function validBoard(d){
- return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.lift==null||Number.isFinite(d.lift)&&Math.abs(d.lift)<24)&&(d.fault==null||Array.isArray(d.fault)&&d.fault.length===3&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked','sharp','derail'].includes(d.fault[2]))
+ return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.lift==null||Number.isFinite(d.lift)&&Math.abs(d.lift)<24)&&(d.fault==null||Array.isArray(d.fault)&&(d.fault.length===3||d.fault.length===4&&d.fault[3]==='paid')&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked','sharp','derail'].includes(d.fault[2]))
 }
 function parseClub(state){
  if(!state||![1,2,3,4].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
@@ -3158,7 +3182,7 @@ let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfVie
 hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
 // Seen from the hall floor the beacon stands taller than any building on the table.
 // Repairs are timed by the clock on the wall, so a slow machine does not stretch a ten second job.
-stepRepairs(real,now)
+stepRepairs(real,now);cashWatch(now)
 for(let q of tables){
  if(!paused){advance(q,dt);setPoints(q)}
  if(mode==='Hall'||q===t){runTrain(q);puff(q,paused?0:dt)}

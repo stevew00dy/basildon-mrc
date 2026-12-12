@@ -372,8 +372,10 @@ junction({x:t.d.points[3][0],z:t.d.points[3][1]});assert.equal(draft,null)
  ledger.cash=100;let f=q.d.fault,g=q.g.position.clone().add(new V(f[0],.1,f[1]));cam.updateMatrixWorld();g.project(cam)
  drag=[(g.x+1)*innerWidth/2,(1-g.y)*innerHeight/2,yaw,pitch];cv.onpointerup({clientX:(g.x+1)*innerWidth/2,clientY:(1-g.y)*innerHeight/2})
  // The click starts the repair. It takes between two and ten seconds, a spanner works at the break, and the money goes when it is done.
- assert(q.d.fault&&q.fixing&&q.fixing.total>=2&&q.fixing.total<=10);assert.equal(ledger.cash,100);assert(q.mark.userData.tool&&!q.mark.userData.icon.visible)
- let left=q.fixing.left;repair(q);assert.equal(q.fixing.left,left,'a second click does not restart it');assert($('notice').textContent.includes('Repair under way'))
+ assert(q.d.fault&&q.fixing&&q.fixing.total>=2&&q.fixing.total<=10);assert.equal(ledger.cash,100-repairCost(q));assert.equal(q.d.fault[3],'paid');assert(validBoard(q.d));assert.equal(pops.at(-1).text,'−'+money(repairCost(q)));assert(pops.at(-1).sum<0);assert(q.mark.userData.tool&&!q.mark.userData.icon.visible)
+ let left=q.fixing.left,shown=pops.length;repair(q);assert.equal(q.fixing.left,left,'a second click does not restart it');assert.equal(pops.length,shown);assert.equal(ledger.cash,100-repairCost(q));assert($('notice').textContent.includes('Repair under way'))
+ // A repair cut short, as by closing the game, starts again without a second charge.
+ q.fixing=null;repair(q);assert(q.fixing);assert.equal(ledger.cash,100-repairCost(q));assert.equal(pops.length,shown)
  stepRepairs(1.9,500);assert(q.d.fault&&q.fixing);assert(q.mark.userData.bar.scale.x>0)
  stepRepairs(8.2,900)
  assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-repairCost(q));assert(!q.mark&&!q.held&&!q.fixing);assert($('alert').hidden)
@@ -682,3 +684,11 @@ assert.deepEqual([1,2,3,4,5,6].map(aisle),['across','across','along',null,null,n
  // Names are escaped in the menu.
  let name=q.d.name;q.d.name='<b>x';tableList();assert(!$('tableMenu').innerHTML.includes('<b>x'));q.d.name=name;tableList()
  goTable(keepIdx)}
+// Money popping up: income shows green with a plus, spending red with a minus, and small sums arriving together are added up.
+{let keep=ledger.cash,n=pops.length
+ cashWatch(1e7);cashWatch(1e7+1);assert.equal(pops.length,n,'nothing changed, nothing shown')
+ ledger.cash+=8;cashWatch(1e7+2e3);assert.deepEqual([pops.at(-1).sum,pops.at(-1).text],[8,'+'+money(8)])
+ ledger.cash+=5;cashWatch(1e7+2100);ledger.cash+=20;cashWatch(1e7+2200);assert.equal(pops.length,n+1,'held back for a moment')
+ cashWatch(1e7+4e3);assert.equal(pops.at(-1).sum,25);assert.equal(pops.length,n+2)
+ ledger.cash-=40;cashWatch(1e7+6e3);assert.deepEqual([pops.at(-1).sum,pops.at(-1).text],[-40,'−'+money(40)])
+ ledger.cash=keep;cashSeen=keep}
