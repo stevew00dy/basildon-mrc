@@ -2319,12 +2319,20 @@ function cameraMove(dt){
   let direction=new V(dx,0,dz).applyAxisAngle(unitY,yaw)
   free.addScaledVector(direction,(keys.shift?8:3.9)*dt)
   free.y=clamp(free.y+(Number(!!keys.e)-Number(!!keys.q))*dt*2,.23,11)
-  free.x=clamp(free.x,t.g.position.x-t.hx-4,t.g.position.x+t.hx+4)
-  free.z=clamp(free.z,t.g.position.z-t.hz-5,t.g.position.z+t.hz+5)
+  // Walking away from the table leaves it: the player is back in the hall on foot, where they have got to.
+  if(Math.abs(free.x-t.g.position.x)>t.hx+4||Math.abs(free.z-t.g.position.z)>t.hz+5)walkAway()
  }else if(view==='Orbit'){
   focus.addScaledVector(new V(dx,0,dz).applyAxisAngle(unitY,yaw),dt*dist*.416)
   focus.x=clamp(focus.x,-t.hx,t.hx);focus.z=clamp(focus.z,-t.hz,t.hz)
  }
+}
+// Back on foot in the hall at the spot the free view had reached, unless that is inside a wall or another table.
+function walkAway(){
+ let at=free.clone(),turn=yaw,tilt=pitch
+ setMode('Hall')
+ let k=roomScale(room),x=clamp(at.x,.2-37*k,37*k-.2),z=clamp(at.z,.2-25.52*k,25.52*k-.2)
+ if(!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-x)<hx+.37&&Math.abs(g.position.z-z)<hz+.39)){walk.set(x,2.32,z);yaw=turn;pitch=tilt}
+ notice('You walked away from the table · Click it to come back')
 }
 function walkView(){
  const loc=mode==='Hall'?walk:free
@@ -3308,8 +3316,8 @@ function drawCrowd(r=room){
  let n=0,b=0,shown=0
  for(let m of badges)m.visible=false
  for(let p of [...crowd,...staff]){
-  // Driving shows only the people gathered round the table in view.
-  let seen=mode==='Hall'?p.room===r&&(r!==room||Math.hypot(p.x-walk.x,p.z-walk.z)>1.5):mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<t.hx+2.1&&Math.abs(p.z-t.g.position.z)<t.hz+2.1
+  // Nobody is drawn right where the player stands, nor round a table that is shown on its own.
+  let eye=mode==='Hall'?walk:cam.position,seen=(mode==='Hall'||hallShown)&&p.room===r&&(r!==room||Math.hypot(p.x-eye.x,p.z-eye.z)>1.5)
   if(!seen||n>=bodyCap)continue
   if(p.role&&mode==='Hall'){let m=badges[staff.indexOf(p)];m.position.set(p.x,floorY+6.75*p.s,p.z);m.visible=true}
   let s=p.s,sin=Math.sin(p.h),cos=Math.cos(p.h),swing=p.path.length?Math.sin(p.stride)*.55:0
@@ -3650,7 +3658,7 @@ hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;wareh
 stepRepairs(real,now);cashWatch(now)
 for(let q of tables){
  if(!paused){advance(q,dt);setPoints(q)}
- if(mode==='Hall'||q===t){runTrain(q);puff(q,paused?0:dt)}
+ if(mode!=='Build'||q===t){runTrain(q);puff(q,paused?0:dt)}
 }
 if(!paused){stepCrowd(dt);stepStaff(dt)}
 brewStep(dt)
@@ -3680,7 +3688,7 @@ shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
 render.clear();drawn.tables=drawn.halls=0
 // Halls seen through open doorways are drawn first, each in its own coordinates, and they all share one depth buffer.
 // A hall is drawn only in the part of the screen its doorways cover, and skipped when that is nothing.
-if(mode==='Hall'&&room){
+if((mode==='Hall'||hallShown)&&room){
  cam.updateMatrixWorld();sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
  let moved=[cam,sun,sun.target],home=moved.map(o=>o.position.clone()),facing=cam.rotation.y
  // One room beyond, drawn only where it shows. It has shadows only when the player is close to the way into it.
@@ -3694,7 +3702,7 @@ if(mode==='Hall'&&room){
   let rect=r!==room&&viewInto(r)
   if(!rect)continue
   let door=doorPoint(room,wallTo(room,r)),next=route(room,r).length===2
-  beyond(r,rect,between(room,r),between(r,room),hallAngle[room]-hallAngle[r],next&&Math.hypot(walk.x-door.x,walk.z-door.z)<14)
+  beyond(r,rect,between(room,r),between(r,room),hallAngle[room]-hallAngle[r],next&&Math.hypot(cam.position.x-door.x,cam.position.z-door.z)<14)
  }
  // The open serving hatch is a window between Hall 1 and the tea room. The room beyond is drawn last, over anything
  // else behind the wall, and only inside the part of the screen the opening covers.
@@ -3716,7 +3724,8 @@ const tableBox=new T.Box3,fineReach=45,drawn={tables:0,halls:0}
 // A hall drawn without shadows keeps the shadow picture it had and takes no notice of it.
 function shadows(on){sun.shadow.autoUpdate=on;sun.shadow.intensity=on?1:0}
 function stage(r,rect,back,sealed=false){
- let hall=mode==='Hall',wide=roomScale(r);drawn.halls++
+ // Driving at a table the hall round it is the same hall as on foot: its doorways are open and its other tables are there.
+ let hall=mode==='Hall'||hallShown,wide=roomScale(r);drawn.halls++
  // The two small rooms have their own walls in place of the exhibition hall's.
  warehouse.visible=hallShown&&r<6;for(let k in dens)dens[k].g.visible=hall&&+k===r
  warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
@@ -3731,7 +3740,7 @@ function stage(r,rect,back,sealed=false){
  let windowed=hall&&ledger.cafe.hatch&&(room===1||room===8)
  hatchPlug.visible=!windowed||r!==1;hatchLining.visible=lined;teaBlind.visible=!windowed
  pot.visible=cafeOut.visible=hall&&r===1;arcade.visible=hall&&r===3;dog.visible=hall&&ledger.dog.owned&&r===dogAt.room
- for(let h of hallSets)h.doors.visible=h.pads.visible=hall&&h.r===r
+ for(let h of hallSets){h.doors.visible=hall&&h.r===r;h.pads.visible=mode==='Hall'&&h.r===r}
  for(let q of tables){
   let here=hall?hallFor(q.num)===r:q===t,near=true
   if(here&&hall){
