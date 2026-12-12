@@ -1380,8 +1380,8 @@ function poster(x,y,z,w,h,ang,{title,rows=[],photo,share=.45,paper='#fff6da',ink
 // solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
 const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench'],[-11.5,10.4,1.9,-1.7,1.5,'bed'],[-8.3,11.1,.6,-2,.6,'dogfood'],[-6.9,11.1,.6,-2,.6,'dogwater'],[-14.7,10.7,.9,-.6,.9,'sack'],[10.3,-11.2,1.8,1.4,1.2,'decor']],solid:[[10.3,-11.3,1.8,1.1],[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
  7:{g:new T.Group,clicks:[[0,-6.5,3.7,1.6,1.6,'desk']],solid:[[0,-6.5,3.7,1.5],[0,-9.6,1.1,1],[-15.5,-6,1.2,5.2],[15.5,-3,1.2,6.2],[-11,8.5,2.2,1.2]]},
- 8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[-10.58,5.8,1.2,1.5,1.3,'milk'],[.9,-7.5,1.9,.3,1.3,'mug'],[11.3,0,.8,3.4,5.2,'hatch']],
-  solid:[[0,-7.58,8.4,1.3],[-10.78,-1.5,1.2,4.3],[-10.58,5.8,1.2,1.3],[-5,3.5,2.7,2.7],[5.5,-1.5,2.7,2.7],[10.95,0,1.05,5.3]]}}
+ 8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[-10.58,5.8,1.2,1.5,1.3,'milk'],[-7.25,-7.3,.95,1,1.1,'cuptea'],[7.25,-7.3,.95,1,1.1,'cupcoffee'],[11.3,0,.8,3.4,5.2,'hatch']],
+  solid:[[0,-7.58,8.4,1.3],[-10.78,-1.5,1.2,4.3],[-10.58,5.8,1.2,1.3],[8.6,7.5,2.2,1.5],[10.95,0,1.05,5.3]]}}
 function makeDens(){
  const F=-3.05,wall={6:0xd8d2c4,7:0xcfd9d6,8:0xefe6cf},floor={6:0x8d7557,7:0x35585a,8:0xb9b3a4}
  const skirt=(x,z,w,d)=>box(x,F+.35,z,w,.7,d,0x2f4a4c)
@@ -1442,34 +1442,23 @@ function makeDens(){
    box(0,-1.95,-7.58,16.4,2.2,2.2,0xe6dfcd);box(0,-.76,-7.53,16.8,.18,2.4,0x59636a);box(0,.9,-8.72,16.4,2.3,.08,0xcfe0dc)
    box(0,3.1,-8.03,16.4,1.9,1.1,0xe6dfcd)
    for(let i=-4;i<4;i++){box(i*2.05+1.02,-1.9,-6.46,1.9,1.9,.04,0xd3cab4);box(i*2.05+1.75,-1.3,-6.42,.1,.4,.06,0x8c9aa0);box(i*2.05+1.02,3.1,-7.46,1.9,1.7,.04,0xd3cab4)}
-   // The tea urn, a teapot and a row of mugs.
+   // The tea urn and a teapot. The cups that are ready stand on a tray beside it.
    box(-4.6,.25,-7.68,1.3,1.8,1.3,0xb9c1c4,0,1);box(-4.6,1.2,-7.68,1.4,.14,1.4,0x2a2f33,0,1);box(-4.6,1.36,-7.68,.3,.2,.3,0x2a2f33,0,1)
    box(-4.6,-.25,-6.93,.14,.14,.4,0x2a2f33);box(-4.6,-.1,-6.78,.3,.1,.1,0xc6271d)
    box(-2.9,-.32,-7.38,.8,.7,.8,0x8a4a6b,0,3);box(-2.4,-.3,-7.38,.5,.1,.1,0x8a4a6b)
-   for(let i=0;i<4;i++)box(-6.2-i*.45,-.47,-7.28+(i%2)*.45,.34,.4,.34,[0xfff6da,0xc33921,0x236684][i%3],0,1)
    // The sink.
    box(0,-.66,-7.48,2.4,.06,1.5,0xb9c1c4);box(0,-.7,-7.48,1.9,.1,1.1,0x6f7c82);box(0,-.3,-8.18,.14,.8,.14,0xb9c1c4,0,1);box(0,.06,-7.93,.12,.12,.6,0xb9c1c4)
    // The coffee machine, its jug, a mug and a jar of beans.
    box(4.6,.2,-7.78,2.2,1.7,1.4,0x2a2f33);box(4.6,.75,-7.06,1.8,.4,.06,0xc6271d);box(4.6,-.6,-7.08,1.6,.1,.9,0x8c9aa0)
-   box(4.2,-.3,-7.03,.5,.5,.5,0x4a2c1a,0,1);box(5.1,-.35,-7.03,.36,.4,.36,0xfff6da,0,1);box(7,-.3,-7.48,.7,.75,.7,0x6b4a2c,0,1)
-   sign('TEA URN   ·   CLICK TO BREW',-5.2,1.72,-8.66,4.8,.56,'#0d3434','#ffe1a0');sign('COFFEE   ·   CLICK TO MAKE',5.2,1.72,-8.66,4.8,.56,'#0d3434','#ffe1a0')
-   // The player's own mug stands by the sink.
-   box(1.8,-.4,-7.2,.5,.54,.5,0x174f85,0,1);box(2.12,-.4,-7.2,.2,.3,.08,0x174f85);sign('YOUR BREW   ·   CLICK THE MUG',0,1.72,-8.66,4.8,.56,'#0d3434','#ffe1a0')
+   box(4.2,-.3,-7.03,.5,.5,.5,0x4a2c1a,0,1);box(5.1,-.35,-7.03,.36,.4,.36,0xfff6da,0,1);box(2.5,-.3,-7.48,.7,.75,.7,0x6b4a2c,0,1)
    // Snack shelves on the left wall and a fridge beside them.
-   for(let y of [-2.2,-.9,.4,1.7]){box(-10.78,y,-1.5,1.8,.12,8,0x8a633b);for(let i=0;i<8;i++)box(-10.78,y+.42,-5+i,1.2,.7,.78,[0xc33921,0xe1aa48,0x236684,0x2f6b4f,0x8a4a6b,0xd9d2c0][(i*5+Math.round(y*3)+12)%6])}
+   for(let y of [-2.2,-.9,.4,1.7])box(-10.78,y,-1.5,1.8,.12,8,0x8a633b)
    for(let z of [-5.5,-1.5,2.5])for(let s of [-1,1])box(-10.78+s*.8,-.3,z,.14,5.4,.14,0x4d5a60)
-   for(let z of [-4,-2.5,-1])box(-10.78,2.9,z,1,.5,1,[0xc6271d,0x174f85,0xe1aa48][Math.round(z+4)%3],0,1)
-   sign('SNACKS   ·   CLICK TO STOCK',-11.93,4,-1.5,6.4,.7,'#0d3434','#ffe1a0',pi/2)
-   box(-10.58,-.8,5.8,2.2,4.5,2.4,0xf1efe8);box(-9.46,-.2,6.6,.06,1.2,.12,0x8c9aa0);box(-9.47,.5,5.8,.03,.04,2.3,0xb9c1c4);sign('MILK   ·   CLICK TO STOCK',-9.44,1,5.8,2.1,.4,'#174f85','#fff',pi/2)
-   // Two tables with chairs for members and helpers.
-   for(let [x,z] of [[-5,3.5],[5.5,-1.5]]){
-    box(x,-.95,z,3.2,.14,3.2,0xc9a36c,0,1);box(x,-2,z,.3,2.1,.3,0x4d5a60,0,1);box(x,-3,z,1.6,.1,1.6,0x4d5a60,0,1)
-    box(x+.5,-.7,z-.3,.3,.36,.3,0xfff6da,0,1);box(x-.5,-.84,z+.4,.8,.06,.8,0xfff6da,0,1);box(x-.5,-.74,z+.4,.5,.16,.5,0xe1aa48,0,1)
-    for(let a of [.4,2.5,4.6]){
-     let cx=x+Math.cos(a)*2.1,cz=z+Math.sin(a)*2.1
-     box(cx,-1.75,cz,1,.14,1,0x236684,pi/2-a);box(cx,-2.4,cz,.16,1.2,.16,0x2f3a3e,0,1);box(cx+Math.cos(a)*.45,-.95,cz+Math.sin(a)*.45,1,1.5,.14,0x236684,pi/2-a)
-    }
-   }
+   box(-10.58,-.8,5.8,2.2,4.5,2.4,0xf1efe8);box(-9.46,-.2,6.6,.06,1.2,.12,0x8c9aa0);box(-9.47,.2,5.8,.03,.04,2.3,0xb9c1c4)
+   // One table against the front wall, in the corner beside the door, so the middle of the room is clear to walk through.
+   box(8.6,-.95,7.9,3.8,.14,1.8,0xc9a36c);for(let x of [7,10.2])box(x,-2,7.9,.16,2.1,1.4,0x4d5a60)
+   box(7.8,-.7,8,.3,.36,.3,0xfff6da,0,1);box(9.4,-.84,7.8,.8,.06,.8,0xfff6da,0,1);box(9.4,-.74,7.8,.5,.16,.5,0xe1aa48,0,1)
+   for(let x of [7.6,9.6]){box(x,-1.75,6.5,1,.14,1,0x236684);box(x,-2.4,6.5,.16,1.2,.16,0x2f3a3e,0,1);box(x,-.95,6.05,1,1.5,.14,0x236684)}
   }else{
    // A rug, then the desk with the club computer, facing the door.
    box(0,F+.02,-5.5,13,.03,9,0x7a3b2a);box(0,F+.03,-5.5,12.2,.03,8.2,0xa8553a)
@@ -1519,6 +1508,24 @@ const kennel=new T.Group;dens[6].g.add(kennel)
 // Fills the hatch hole in the tea room's wall whenever the hatch is not being looked through.
 const teaBlind=new T.Mesh(shapes[0],new T.MeshStandardMaterial({color:0xefe6cf,roughness:.9}))
 teaBlind.position.set(38.2*roomScale(8)-.15,(hole[1]+hole[2])/2,0);teaBlind.scale.set(.2,hole[2]-hole[1],2*hole[0]);dens[8].g.add(teaBlind)
+// Tea and coffee take a moment to make. While they do, steam rises and a bar fills on the board above.
+const brewing={tea:0,coffee:0},brewTime=3,steam={tea:[],coffee:[]},brewBar={}
+for(let [k,x,z] of [['tea',-4.6,-7.68],['coffee',4.6,-7.4]]){
+ for(let i=0;i<5;i++){let m=new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5}));m.userData={x,z,i};m.visible=false;dens[8].g.add(m);steam[k].push(m)}
+ brewBar[k]=new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0xe1aa48}));brewBar[k].visible=false;dens[8].g.add(brewBar[k])
+}
+function brewStep(dt){
+ let c=ledger.cafe,time=performance.now()
+ for(let k of ['tea','coffee']){
+  if(brewing[k]>0&&(brewing[k]-=dt)<=0){brewing[k]=0;stocked(k)}
+  let on=brewing[k]>0,hot=on||c[k]>0,top=k==='tea'?1.5:1.1
+  for(let m of steam[k]){
+   let {x,z,i}=m.userData,f=(time/(on?800:2600)+i/5)%1
+   m.visible=hot;m.position.set(x+Math.sin(i*2.4+f*5)*.25,top+f*(on?1.5:.7),z+Math.cos(i*1.7)*.2+f*(on?.9:.3));m.scale.setScalar((on?.34:.16)*(.5+f));m.material.opacity=(on?.8:.4)*(1-f)
+  }
+  let bar=brewBar[k],f=on?1-brewing[k]/brewTime:0;bar.visible=on;bar.scale.set(5.2*f||.001,.2,.06);bar.position.set((k==='tea'?-4.6:4.6)-2.6+2.6*f,3,-7.4)
+ }
+}
 let kennelShown=''
 function dogArt(){
  let d=ledger.dog,key=[d.owned,d.food,d.water,d.sack].join()
@@ -1600,7 +1607,7 @@ function stepDog(dt,now){
  dogTail.position.set(lying?0:Math.sin(now/90)*.22,1.25,-.95);dogTail.rotation.set(lying?.5:-.7,lying?0:Math.sin(now/90)*.5,0)
 }
 function cafeArt(){
- let c=ledger.cafe,key=JSON.stringify(c)
+ let c=ledger.cafe,key=JSON.stringify(c)+(brewing.tea>0)+(brewing.coffee>0)
  if(key===cafeShown)return
  cafeShown=key
  let H=0;const X=-37.5,Z=hatchAt,stock='TEA '+c.tea+'   ·   COFFEE '+c.coffee+'   ·   SNACKS '+c.snacks+'   ·   MILK '+c.milk,drinks=c.milk?c.tea+c.coffee:0,deal='SERVING HATCH   ·   '+money(hatchPrice)+'   ·   CLICK TO BUY'
@@ -1619,6 +1626,28 @@ function cafeArt(){
   for(let i=0;i<Math.min(3,c.snacks);i++)box(10.7,-.5,H+2.6+i*.6,.7,.3,.4,[0xe1aa48,0x236684][i%2])
  }else{box(11.8,1.2,H,.08,3.7,9.9,0x8c9aa0);for(let y=-.5;y<3;y+=.45)box(11.74,y,H,.04,.05,9.9,0x6f7c82)}
  sign(c.hatch?stock:deal,11.75,3.95,H,5.2,.7,'#0d3434','#ffe1a0',-pi/2)
+ // Each thing that is made has a board: red when there is none, amber while it is being made, green when it is ready.
+ const board=(k,name,x,y,z,w,ang,how,full)=>{
+  let n=c[k],on=brewing[k]>0,[bg,fg]=on?['#e1aa48','#2a1a00']:n?['#2f6b4f','#fff']:['#c22a1c','#fff']
+  sign(name+'  ·  '+(on?'BREWING…':n?n+' READY':'EMPTY'),x,y,z,w,w*.15,bg,fg,ang)
+  sign(on?'READY IN A MOMENT':n+menu[k].batch>cupboard?full:how+' · '+money(menu[k].cost),x,y-w*.2,z,w,w*.12,'#0d3434','#ffe1a0',ang)
+ }
+ board('tea','TEA',-4.6,3.55,-7.43,5.4,0,'CLICK THE URN','FULL · TAKE A CUP')
+ board('coffee','COFFEE',4.6,3.55,-7.43,5.4,0,'CLICK THE MACHINE','FULL · TAKE A CUP')
+ board('snacks','SNACKS',-11.93,4.3,-1.5,7,pi/2,'CLICK THE SHELVES','SHELVES ARE FULL')
+ // A bar under the tea and coffee boards shows how much is left. The urn's light is green when there is tea in it.
+ for(let [k,x] of [['tea',-4.6],['coffee',4.6]]){
+  let f=c[k]/cupboard;box(x,3,-7.43,5.3,.24,.04,0x20282b);if(f)box(x-2.6+2.6*f,3,-7.415,5.2*f,.16,.04,0x4fae7c)
+  // The tray of cups ready to pick up.
+  let tx=k==='tea'?-7.25:7.25,ready=Math.min(6,c[k]);box(tx,-.64,-7.25,1.7,.06,1.5,0x8c9aa0)
+  for(let i=0;i<ready;i++){let cx=tx-.5+(i%3)*.5,cz=-7.55+(i/3|0)*.6;box(cx,-.42,cz,.32,.38,.32,0xfff6da,0,1);box(cx,-.225,cz,.26,.012,.26,k==='tea'?0xb5763c:0x4a2c1a,0,1)}
+  sign(ready?'TAKE A CUP':'NO CUPS YET',tx,.55,-8.66,1.9,.4,ready?'#2f6b4f':'#59636a','#fff')
+ }
+ box(-4.6,-.1,-6.78,.32,.12,.12,c.tea||brewing.tea>0?0x39d07a:0xc6271d);box(4.6,.75,-7.04,1.8,.4,.06,c.coffee||brewing.coffee>0?0x39d07a:0xc6271d)
+ // The shelves hold as many boxes as there are snacks to sell, filled from eye level.
+ {let n=Math.ceil(c.snacks/cupboard*32),i=0;for(let y of [.4,1.7,-.9,-2.2])for(let j=0;j<8&&i<n;j++,i++)box(-10.78,y+.42,-5+j,1.2,.7,.78,[0xc33921,0xe1aa48,0x236684,0x2f6b4f,0x8a4a6b,0xd9d2c0][(j*5+Math.round(y*3)+12)%6])}
+ sign(c.milk?'MILK  ·  '+c.milk+' READY':'MILK  ·  EMPTY',-11.93,3.6,5.8,4.4,.66,c.milk?'#2f6b4f':'#c22a1c','#fff',pi/2)
+ sign(c.milk+milkDeal.batch>milkDeal.most?'FRIDGE IS FULL':'CLICK THE FRIDGE · '+money(milkDeal.cost),-11.93,2.92,5.8,4.4,.5,'#0d3434','#ffe1a0',pi/2)
  // Bottles on top of the fridge show how much milk is in it.
  for(let i=0;i<Math.ceil(c.milk/10);i++){box(-10.6,1.78,5+i*.5,.3,.64,.3,0xffffff,0,1);box(-10.6,2.14,5+i*.5,.2,.1,.2,0x174f85,0,1)}
  finish();cafeIn.traverse(m=>{m.castShadow=false})
@@ -1644,6 +1673,13 @@ function make(k){
  let c=ledger.cafe,m=menu[k]
  if(c[k]+m.batch>cupboard)return notice('There is plenty of '+k+' already · '+c[k]+' ready to serve')
  if(ledger.cash<m.cost)return notice('That needs '+money(m.cost)+' of supplies')
+ if(brewing[k]>0)return notice(k==='tea'?'The tea is still brewing':'The coffee is still being made')
+ if(k==='snacks')return stocked(k)
+ brewing[k]=brewTime;notice(k==='tea'?'Brewing an urn of tea…':'Making a jug of coffee…')
+}
+function stocked(k){
+ let c=ledger.cafe,m=menu[k]
+ if(ledger.cash<m.cost)return notice('That needs '+money(m.cost)+' of supplies')
  ledger.cash-=m.cost;c[k]+=m.batch;save();updateHud()
  notice(m.made+' for '+money(m.cost)+' · '+c[k]+' ready to serve'+(k!=='snacks'&&!c.milk?' · Stock the fridge with milk before it can be sold':c.hatch?'':' · Add the serving hatch so visitors can buy'))
 }
@@ -1661,16 +1697,17 @@ let brew=null,sway=0
 function showCup(){
  clear(cup)
  if(!brew)return
- begin(cup);box(0,0,0,.3,.34,.3,0x174f85,0,1);box(.19,0,0,.12,.2,.06,0x174f85);box(0,.166,0,.25,.012,.25,brew.kind==='tea'?0xb5763c:0x4a2c1a,0,1);finish()
+ begin(cup);box(0,0,0,.3,.34,.3,0xfff6da,0,1);box(.19,0,0,.12,.2,.06,0xfff6da);box(0,.166,0,.25,.012,.25,brew.kind==='tea'?0xb5763c:0x4a2c1a,0,1);finish()
 }
-// One cup from what has been made, with milk when there is some. A second click swaps it for the other drink.
-function pour(){
- let c=ledger.cafe,k=['tea','coffee'].filter(k=>c[k]>0).find(k=>k!==brew?.kind)
- if(!k)return notice(brew?'You are holding a '+brew.kind:'Nothing is brewed · Click the urn or the coffee machine first')
+// One cup picked up from a tray, with milk when there is some. It replaces the cup already in hand.
+function pour(k){
+ let c=ledger.cafe
+ if(!c[k])return notice('No '+k+' is made · Click the '+(k==='tea'?'urn':'coffee machine')+' first')
+ if(brew?.kind===k)return notice('You are holding a '+k)
  let milk=c.milk>0
  c[k]--;if(milk)c.milk--
  brew={kind:k,left:150};showCup();save();updateHud()
- notice('You made yourself a '+k+(milk?'':' · No milk in the fridge, so it is black')+' · It goes round the halls with you')
+ notice('You picked up a '+k+(milk?'':' · No milk in the fridge, so it is black')+' · It goes round the halls with you')
 }
 // The brew lasts two and a half minutes of walking about.
 function sip(dt){
@@ -2175,7 +2212,8 @@ function act(key){
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
  if(key==='milk')return stockMilk()
- if(key==='mug')return pour()
+ if(key==='cuptea')return pour('tea')
+ if(key==='cupcoffee')return pour('coffee')
  if(key==='hatch'){
   let c=ledger.cafe
   if(!c.hatch)return offer(200)
@@ -3189,7 +3227,7 @@ function stepCrowd(dt){
 // Where staff stand in the small rooms: a clear point in the middle, and spots as [x, z, the way they face].
 const denSpots={6:{hub:{x:0,z:2},spots:[[0,-8.6,pi],[-13.1,-1,-pi/2],[9.5,4.5,0],[10.3,-9.4,pi]]},
  7:{hub:{x:0,z:3},spots:[[0,-3.7,pi],[-12.4,-8.3,-pi/2],[-12.4,-2.9,-pi/2],[-12.4,3.4,-pi/2],[12.6,7.9,pi/2],[-6.8,-10,pi]]},
- 8:{hub:{x:0,z:3},spots:[[-4.6,-5.4,pi],[0,-5.4,pi],[8.4,3.2,pi/2]]}}
+ 8:{hub:{x:0,z:3},spots:[[-4.6,-5.4,pi],[0,-5.4,pi],[8.4,2.5,pi/2],[-8.6,-1.5,-pi/2],[4.6,-5.4,pi]]}}
 // They start where the two aisles of Hall 1 cross, from where every door and table can be walked to in a straight line.
 const staffStart=(p,i)=>Object.assign(p,{room:1,x:(i-1.5)*1.2,z:i%2?1.5:-1.5,h:0,look:0,path:[],u:null,hub:null,wait:1+i*2.5})
 const staff=club.staff.map((who,i)=>staffStart(Object.assign(newVisitor(false,1),who,{speed:3+i*.2,s:.96+i%2*.06,lane:1.2+i*.3,
@@ -3606,6 +3644,7 @@ for(let q of tables){
  if(mode==='Hall'||q===t){runTrain(q);puff(q,paused?0:dt)}
 }
 if(!paused){stepCrowd(dt);stepStaff(dt)}
+brewStep(dt)
 sun.target.position.copy(mode==="Hall"?walk:t.g.position)
 sun.position.copy(sun.target.position).add(new V(7,16,8))
 let pos=t.g.position.clone(),car=t.cars[0]

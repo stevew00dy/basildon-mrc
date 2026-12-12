@@ -229,12 +229,14 @@ pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eve
  // The urn, the coffee machine and the snack shelf each make a batch for the cost of the supplies, up to what the room can hold.
  ledger.cash=500;ledger.cafe=blankCafe()
  walk.set(-4.6,2.32,-3.5);yaw=0;pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'tea');act(aimed())
- walk.x=4.6;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'coffee');act(aimed())
+ // Tea and coffee take three seconds to make, and are paid for when they are ready. A second click meanwhile does nothing.
+ assert.equal(ledger.cafe.tea,0);assert(/Brewing/.test($('notice').textContent));act('tea');brewStep(1);assert.equal(ledger.cafe.tea,0);assert(brewBar.tea.visible);brewStep(2.1);assert.equal(ledger.cafe.tea,10);assert(!brewBar.tea.visible)
+ walk.x=4.6;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'coffee');act(aimed());brewStep(9)
  walk.set(-6,2.32,-1.5);yaw=pi/2;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'snacks');act(aimed())
  assert.deepEqual(ledger.cafe,{hatch:false,tea:10,coffee:10,snacks:12,milk:0});assert.equal(ledger.cash,488);assert(/serving hatch/.test($('notice').textContent))
- act('tea');assert(/Stock the fridge with milk/.test($('notice').textContent));ledger.cafe.tea=10;ledger.cash=488
- act('tea');act('tea');act('tea');assert.equal(ledger.cafe.tea,30);assert.equal(ledger.cash,484)
- ledger.cash=1;act('coffee');assert.equal(ledger.cafe.coffee,10);assert.equal(ledger.cash,1)
+ act('tea');brewStep(9);assert(/Stock the fridge with milk/.test($('notice').textContent));ledger.cafe.tea=10;ledger.cash=488
+ act('tea');brewStep(9);act('tea');brewStep(9);act('tea');brewStep(9);assert.equal(ledger.cafe.tea,30);assert.equal(ledger.cash,484)
+ ledger.cash=1;act('coffee');brewStep(9);assert.equal(ledger.cafe.coffee,10);assert.equal(ledger.cash,1)
  // Kitchen units and tables block the way.
  walk.set(0,2.32,-3);yaw=0;keys={w:true};for(let i=0;i<60;i++)move(.05);keys={};assert(walk.z>-5.95&&walk.z<-5.4,'units stop at '+walk.z)
  // Without the hatch nobody is sent to buy. The hatch is bought at its shutter, from the tea room or from Hall 1.
@@ -261,14 +263,17 @@ pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eve
   c.snacks=0;serve(v);assert.equal(c.milk,39);assert.equal(c.tea+c.coffee,39);c.snacks=snacks;c.tea=0;c.coffee=0;serve(v);assert.equal(c.milk,39)
   c.tea=30;c.coffee=10;c.milk=40
   // The player's own brew comes from the same stock, is carried from room to room and is finished after a while.
-  walk.set(1,2.32,-4);yaw=0;pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'mug');act(aimed())
+  walk.set(-7.25,2.32,-4);yaw=0;pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'cuptea');act(aimed())
   assert.equal(brew.kind,'tea');assert.deepEqual([c.tea,c.coffee,c.milk],[29,10,39]);assert.equal(cup.children.length,1)
-  act('mug');assert.equal(brew.kind,'coffee');assert.deepEqual([c.tea,c.coffee,c.milk],[29,9,38])
-  c.tea=0;act('mug');assert.equal(brew.kind,'coffee');assert.equal(c.coffee,9);assert(/holding a coffee/.test($('notice').textContent))
+  act('cuptea');assert.deepEqual([c.tea,c.milk],[29,39]);assert(/holding a tea/.test($('notice').textContent))
+  walk.x=7.25;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'cupcoffee');act(aimed());assert.equal(brew.kind,'coffee');assert.deepEqual([c.tea,c.coffee,c.milk],[29,9,38])
+  c.tea=0;act('cuptea');assert.equal(brew.kind,'coffee');assert(/Click the urn/.test($('notice').textContent))
   enter(1);loop(last+16);assert.equal(brew.kind,'coffee');sip(100);assert(brew);sip(60);assert.equal(brew,null);assert.equal(cup.children.length,0);assert(/finished your coffee/.test($('notice').textContent))
-  c.coffee=0;act('mug');assert.equal(brew,null);c.milk=0;c.coffee=3;act('mug');assert.equal(brew.kind,'coffee');assert(/black/.test($('notice').textContent));brew=null;showCup()
+  c.coffee=0;act('cupcoffee');assert.equal(brew,null);c.milk=0;c.coffee=3;act('cupcoffee');assert.equal(brew.kind,'coffee');assert(/black/.test($('notice').textContent));brew=null;showCup()
+  // The middle of the tea room is clear: a straight walk from the door reaches the worktop, and one across the room reaches the counter.
+  enter(8);for(let x=-8;x<=8;x+=.5)for(let z=-5.5;z<=5;z+=.5)assert(!dens[8].solid.some(([sx,sz,hx,hz])=>Math.abs(x-sx)<hx+.4&&Math.abs(z-sz)<hz+.4),'tea room blocked at '+[x,z])
   c.tea=30;c.coffee=10;c.milk=40;ledger.cash=250;noticeTime=0;enter(1)}
- loop(last+16);assert(cafeOut.visible&&cafeShown===JSON.stringify(ledger.cafe))
+ loop(last+16);assert(cafeOut.visible&&cafeShown.startsWith(JSON.stringify(ledger.cafe)))
  // A visitor on the way out walks round by the rear aisle, never through a table, buys one thing and leaves.
  crowd.length=0;let p=newVisitor(false,1);p.x=0;p.z=0;leave(p);assert(p.path.some(g=>g.buy));crowd.push(p)
  let stock=()=>ledger.cafe.tea+ledger.cafe.coffee+ledger.cafe.snacks,before=stock(),cups=0
@@ -284,7 +289,7 @@ pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eve
  ledger.event={type:0,at:ledger.minute,open:true,end:ledger.minute+60,paid:0,adults:0,kids:0,families:0,note:''};updateHud();assert(!$('cafe').hidden);assert.equal($('cafe').textContent,'Tea room · Out of tea, coffee, snacks')
  ledger.cafe.milk=0;updateHud();assert.equal($('cafe').textContent,'Tea room · Out of tea, coffee, snacks, milk')
  select(0);$('cafe').onclick();assert.equal(mode,'Hall');assert.equal(room,8)
- ledger.cash=50;act('tea');act('coffee');act('snacks');assert.equal($('cafe').textContent,'Tea room · Out of milk');act('milk');assert($('cafe').hidden)
+ ledger.cash=50;act('tea');act('coffee');act('snacks');brewStep(9);assert.equal($('cafe').textContent,'Tea room · Out of milk');act('milk');assert($('cafe').hidden)
  ledger.event=was;updateHud();assert($('cafe').hidden)
  // The tea room is kept in the save, and a damaged one is put right.
  assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).cafe,ledger.cafe)
