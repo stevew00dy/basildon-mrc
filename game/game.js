@@ -3427,6 +3427,8 @@ function stage(r){
  drawCrowd(r)
 }
 list();setMode('Hall')
+// The game always opens at the main door of Hall 1, whichever table was last used.
+enter(1)
 if(saveError)notice('Previous save unavailable. Open Settings to restore a backup.')
 else if(!ledger.shows&&!ledger.event)notice('Welcome · Open Events to hold your first open day')
 loop(last)
