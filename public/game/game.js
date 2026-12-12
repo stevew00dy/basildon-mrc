@@ -1814,10 +1814,14 @@ function potSign(){
 }
 // An open doorway through a wall, with a deep frame that hides the cut wall. Like every door it is built
 // for the rear wall and then turned to the wall it belongs to.
-function doorway(r,w,label){
- let face=-wallDist(r,w),inner=face+1.6,mid=(face+inner)/2
- for(let s of [-1,1])box(s*3.82,.23,mid,1.58,7.44,1.6,0x143d3d)
- box(0,3.71,mid,9.22,.48,1.6,0x143d3d)
+// Between two halls the frame is deep, because each hall has a thick steel wall. The small rooms have thin walls, so their
+// doorways get a shallower frame with a pale lining; a deep dark one looked like a slab standing in the opening.
+// On the hall side it still has to stand proud of the steel columns, which are .85 inside the wall.
+function doorway(r,w,label,thin=false){
+ let deep=!thin?1.6:r>5?.36:1,face=-wallDist(r,w),inner=face+deep,mid=(face+inner)/2
+ for(let s of [-1,1])box(s*3.82,.23,mid,1.58,7.44,deep,0x143d3d)
+ box(0,3.71,mid,9.22,.48,deep,0x143d3d)
+ if(thin){for(let s of [-1,1])box(s*3.05,.21,mid,.06,6.52,deep+.02,0xe3cf9f);box(0,3.49,mid,6.16,.06,deep+.02,0xe3cf9f)}
  for(let s of [-1,1])box(s*3.17,.25,inner,.28,6.7,.1,0xe3cf9f)
  box(0,3.64,inner,6.61,.33,.1,0xe3cf9f)
  sign(label,0,4.61,inner+.08,7.7,1.34,'#0d3434','#ffe1a0')
@@ -1911,7 +1915,7 @@ function hallParts({r,doors,pads}){
  const at=(w,make)=>{begin(doors).rotation.y=wallTurn[w];make();finish()}
  const shutDoor=(w,label)=>at(w,()=>door(1.51-wallDist(r,w),label))
  if(r===1)shutDoor('front','EXIT   /   CAR PARK')
- for(let [w,h] of exits(r))at(w,()=>doorway(r,w,roomName(h)))
+ for(let [w,h] of exits(r))at(w,()=>doorway(r,w,roomName(h),r>5||h>5))
  for(let h of shut(r)){
   if(hallPlan[h].price){shutDoor(hallPlan[h].wall,'HALL '+h+'   /   '+money(hallPlan[h].price));continue}
   // The office door is shut with a notice on it until the office opens.
