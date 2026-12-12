@@ -33,7 +33,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;backgrou
 #bar button:disabled,dialog button:disabled{opacity:.5;cursor:default}
 #clubInfo{position:fixed;top:18px;left:2vw;z-index:2;display:flex;gap:14px;align-items:center;border-radius:14px;padding:10px 15px;color:#f6f2db;background:#092827f2;border:1px solid #ffe7a531;pointer-events:none}
 #clubInfo .club{border-right:1px solid #acbdab45;padding-right:14px}
-#clubInfo small{letter-spacing:1.35px;margin-bottom:3px;font-size:10px;color:#b3cdc2}
+#clubInfo>div{display:flex;flex-direction:column;gap:3px;padding:0 5px}#clubInfo>div>*{margin:0;white-space:nowrap}#clubInfo>div>:last-child{line-height:22px;height:22px}
+#clubInfo small{letter-spacing:1.35px;line-height:12px;font-size:10px;color:#b3cdc2}
 #clubInfo strong{font:700 19px ui-monospace,monospace}
 #notice{border-radius:10px;padding:11px 16px;background:#092827ed}
 .pop{position:fixed;z-index:7;pointer-events:none;font-weight:800;font-size:24px;letter-spacing:-.3px;padding:3px 10px;border-radius:9px;background:#071c1bd9;transform:translate(-50%,-50%);animation:pop 1.8s ease-out forwards;white-space:nowrap}

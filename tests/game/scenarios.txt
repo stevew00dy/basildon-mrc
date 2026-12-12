@@ -957,3 +957,9 @@ console.log('Home button passed')
  $('pause').onclick();assert(paused);assert(/<path/.test($('pause').innerHTML)&&!/<rect/.test($('pause').innerHTML));assert.equal($('pause').title,'Play')
  $('pause').onclick();assert(!paused&&/<rect/.test($('pause').innerHTML));if(was!==paused)$('pause').onclick()}
 console.log('Pause icon passed')
+
+// With every table bought the bottom bar no longer repeats the number of tables: the button to add one goes away.
+{updateExpansion();assert.equal($('expand').hidden,tables.length===limit);assert.equal($('expand').textContent,'+ Table')
+ let keep=tables.slice();while(tables.length<limit)tables.push(tables[0]);updateExpansion();assert($('expand').hidden);assert(!/tables/.test($('expand').textContent))
+ tables.length=1;updateExpansion();assert(!$('expand').hidden);tables.length=0;tables.push(...keep);updateExpansion()}
+console.log('Bottom bar table count passed')
