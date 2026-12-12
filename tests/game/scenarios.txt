@@ -1010,3 +1010,24 @@ console.log('Dog rename passed')
 // The dashed aisles run both ways wherever no table bay is in the way, so the line from Hall 1 carries on through Hall 2 to Hall 3.
 assert.deepEqual(aisle(1),['across','along']);assert.deepEqual(aisle(2),['across','along']);assert.deepEqual(aisle(3),['along']);assert.deepEqual(aisle(4),[]);assert.deepEqual(aisle(5),[])
 console.log('Aisles passed')
+
+// Walking from the workshop into Hall 1 turns the player a quarter. A look being dragged with the mouse turns with them,
+// so the next mouse movement does not swing the view back and send the player the wrong way.
+{setMode('Hall');enter(6);walk.set(0,2.32,10);yaw=pi+.2;drag=[100,100,yaw,pitch]
+ keys={w:true};for(let i=0;i<200&&room===6;i++)move(.05);keys={}
+ assert.equal(room,1);let turned=yaw
+ cv.onpointermove({clientX:100,clientY:100});assert(Math.abs(yaw-turned)<1e-9,'the view stays put: '+yaw+' against '+turned)
+ cv.onpointermove({clientX:110,clientY:100});assert(Math.abs(yaw-(turned-.06))<1e-9)
+ drag=null;highlight(null)}
+// Time to spare in a small room does not raise the resolution: only frames drawn in a hall count towards that.
+{let keep={...gov},dpr=globalThis.devicePixelRatio;globalThis.devicePixelRatio=2
+ Object.assign(gov,{grade:2,avg:1/60,since:0,calm:0,wait:8,rose:99,trial:0,locked:0,slow:0})
+ for(let i=0;i<1200;i++)assert(!pace(1/60,true));assert.equal(gov.grade,2)
+ let rose=false;for(let i=0;i<300&&!rose;i++)rose=pace(1/60,false);assert(!rose,'not at once on coming out of the small room')
+ for(let i=0;i<400&&!rose;i++)rose=pace(1/60,false);assert(rose);assert.equal(gov.grade,1)
+ Object.assign(gov,keep);globalThis.devicePixelRatio=dpr}
+// Every room is drawn once ahead of time, one a frame, and again after the halls change.
+{enter(1);assert.equal(warming,null);loop(last+16);assert.equal(warming.length,new Set([1,...opened,6,7,8,0]).size-1)
+ for(let i=0;i<12;i++)loop(last+16);assert.equal(warming.length,0);assert(!carpark.visible&&warehouse.visible)
+ rebuildHall();assert.equal(warming,null)}
+console.log('Smooth walking passed')
