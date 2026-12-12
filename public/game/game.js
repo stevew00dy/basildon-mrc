@@ -1311,6 +1311,52 @@ function createTable(d){
 const carpark=new T.Group,hallSets=[1,2,3,4,5,6,7,8].map(r=>({r,doors:new T.Group,pads:new T.Group}))
 scene.add(carpark,...hallSets.flatMap(h=>[h.doors,h.pads]))
 const padsOf=r=>hallSets[r-1]?.pads
+// What the real club says about itself, copied from the club website (src/App.tsx and src/layouts-data.ts) so that the
+// posters and the staff in the game say the same things. The game tests check every line here is still on the website.
+const club={
+ about:['Founded in 1979','proud members of the Chiltern Model Railway Association','In 1999 we were fortunate to obtain our own clubhouse','every Wednesday evening','twinning association with the Rail Club de Meaux in France','from the young to the old, beginner to expert'],
+ stats:[['Every Wednesday','Weekly club night'],['6+ Gauges','Z to O gauge'],['30+ Layouts','Member exhibitions'],['Since 1979','45+ years strong']],
+ show:{name:'The BMRC Show',hours:'10:00am – 5:00pm',prices:['Adults £8','Children aged 5-18 £5','Family (2 adults + up to 2 children aged 5-18) £20'],what:'15+ layouts across two halls, trade stands, and refreshments',parking:'Large car park available'},
+ join:{head:'New Members Welcome',call:'Come along and say hello',how:'just turn up on a Wednesday and introduce yourself',email:'basildonmrc@gmail.com'},
+ gauges:[['Z','1:220','The smallest commercial gauge'],['N','1:148','Popular for compact layouts'],['OO9','1:76','Narrow gauge on N track'],['HO','1:87','International standard'],['OO','1:76','The British favourite'],['O','1:43','The larger scale classic'],['O-16.5','1:43','Narrow gauge on OO track']],
+ layouts:[['Dinas Mawddwy','O','Welsh branch line, 1930s GWR','Barry Tresadern'],['Kadeleigh','OO','Country station','Club layout'],['Felsham Road','OO','Branch line halt','Club layout']],
+ // The website names no committee members. Its contact form lists these desks, so each member of staff carries one as
+ // a role. Put a person's name in `name` and it is shown on their badge above the role.
+ staff:[{role:'Secretary',desk:'Secretary',name:''},{role:'Treasurer',desk:'Treasury',name:''},{role:'Membership Secretary',desk:'Membership',name:''},{role:'Exhibition Manager',desk:'Exhibition Booking',name:''}],
+ // Pictures served by the website, one folder up from the game.
+ photos:{hero:'../hero-bg.jpg',layout:'../layout-1.jpg',logo:'../bmrc-logo-green.png'}
+}
+const upper=s=>s[0].toUpperCase()+s.slice(1)
+// A printed poster in a frame on a wall, at a point on the wall's face. rows are [text, size, colour, bold].
+// photo is a picture from the website, drawn under the title once it has loaded; share is how much of the poster it fills.
+function poster(x,y,z,w,h,ang,{title,rows=[],photo,share=.45,paper='#fff6da',ink='#1d2a2c',band='#0d3434'}){
+ let c=document.createElement('canvas');c.width=800;c.height=Math.round(800*h/w)
+ let ctx=c.getContext('2d'),map=new T.CanvasTexture(c),H=c.height;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+ const paint=img=>{
+  let top=0;ctx.fillStyle=paper;ctx.fillRect(0,0,800,H);ctx.textAlign='center'
+  if(title){ctx.fillStyle=band;ctx.fillRect(0,0,800,96);ctx.fillStyle='#ffe1a0';ctx.font='bold 56px Arial';ctx.fillText(title,400,67,750);top=96}
+  if(photo){
+   let ph=Math.round((H-top)*share);ctx.fillStyle='#c9c2ae';ctx.fillRect(0,top,800,ph)
+   // The picture is cropped to fill its space, not squashed.
+   if(img){let k=Math.max(800/img.width,ph/img.height),sw=800/k,sh=ph/k;ctx.drawImage(img,(img.width-sw)/2,(img.height-sh)/2,sw,sh,0,top,800,ph)}
+   top+=ph
+  }
+  top+=14
+  for(let [text,size=34,colour=ink,bold] of rows){
+   ctx.font=(bold?'bold ':'')+size+'px Arial';ctx.fillStyle=colour
+   let line=''
+   const put=()=>{top+=size*1.2;ctx.fillText(line,400,top,750)}
+   for(let word of text.split(' ')){let next=line?line+' '+word:word;if(line&&(ctx.measureText?.(next).width||0)>740){put();line=word}else line=next}
+   put();top+=size*.32
+  }
+  map.needsUpdate=true
+ }
+ paint()
+ if(photo&&globalThis.Image){let img=new Image;img.onload=()=>paint(img);img.src=photo}
+ let nx=Math.sin(ang),nz=Math.cos(ang),m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
+ box(x+nx*.03,y,z+nz*.03,w+.22,h+.22,.06,0x2a2f33,ang)
+ m.position.set(x+nx*.07,y,z+nz*.07);m.rotation.y=ang;root.add(m)
+}
 // The workshop and the administration office are small rooms with their own walls, floor and furniture.
 // clicks are the things in a room that can be clicked, as [x, z, half width, top, half depth, key].
 // solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
@@ -1421,7 +1467,18 @@ function makeDens(){
    box(11,-2.4,9.5,1.3,1.3,1.3,0xb46748,0,1);box(11,-.9,9.5,2.2,2.4,2.2,0x427549,0,3)
    // The events calendar and the club's notices on the far wall.
    box(-6.5,2.2,-12.42,6,3.6,.12,0xfff6da);for(let i=0;i<7;i++)for(let j=0;j<4;j++)box(-9.05+i*.85,3.1-j*.75,-12.34,.7,.6,.04,(i+j*3)%5?0xe3cf9f:0xc6271d)
-   box(6.5,2.2,-12.42,6,3.6,.12,0xa8774a);for(let i=0;i<5;i++)box(4.5+i*1,2.7-(i%2)*1.1,-12.34,.8,1,.04,[0xfff6da,0xffe1a0,0xd1e7ed][i%3])
+   box(6.5,2.2,-12.42,6,3.6,.12,0xa8774a)
+   // The notices pinned to the board, and the posters round the walls, carry what the club's website says.
+   let {about,stats,show,join,gauges,layouts,photos}=club,green='#0d5c3a',red='#a8322a'
+   poster(4.6,2.2,-12.36,1.7,3,0,{title:'CLUB NIGHT',paper:'#ffe1a0',rows:[[upper(about[3]),92,red,true],[stats[0][1],70],[about[5],60]]})
+   poster(6.5,2.2,-12.36,1.7,3,0,{title:'JOIN US',rows:[[join.head,92,green,true],[upper(join.how),64]]})
+   poster(8.4,2.2,-12.36,1.7,3,0,{title:'CONTACT',paper:'#d1e7ed',rows:[['Write to the club at',64],[join.email,58,green,true],[join.call,70,red,true]]})
+   poster(-W+.25,3.4,-8.3,4.7,3.8,pi/2,{title:show.name.toUpperCase(),rows:[[show.hours,70,red,true],[upper(show.what),38],...show.prices.map(t=>[t,t.length>30?30:44,green,true]),[show.parking,36]]})
+   poster(-W+.25,3.4,-2.9,4.7,3.8,pi/2,{title:'ABOUT THE CLUB',photo:photos.hero,share:.34,rows:[[about[0],44,green,true],[upper(about[1]),28],[about[2],28],['We meet '+about[3],28],[upper(about[4]),28]]})
+   poster(-W+.25,3.4,3.4,4.7,3.8,pi/2,{title:'CLUB & MEMBER LAYOUTS',photo:photos.layout,share:.38,rows:layouts.flatMap(([name,gauge,theme,owner])=>[[name+' · '+gauge+' gauge',38,green,true],[theme+' · '+owner,29]])})
+   poster(W-.25,3.4,7.9,4.2,4.4,-pi/2,{title:'GAUGES WE MODEL',rows:gauges.flatMap(([name,scale,what])=>[[name+' · '+scale,40,green,true],[what,27]])})
+   poster(8.6,2.9,D-.25,3,3,pi,{photo:photos.logo,share:1,paper:'#03571b'})
+   poster(-10.6,3.2,D-.25,4.4,3.2,pi,{title:'THE CLUB IN NUMBERS',rows:stats.flatMap(([big,small])=>[[big,46,green,true],[small,28]])})
    sign('EVENTS CALENDAR',-6.5,4.5,-12.4,5.6,.8,'#0d3434','#ffe1a0');sign('CLUB NOTICES',6.5,4.5,-12.4,5.6,.8,'#0d3434','#ffe1a0')
    sign('EVENTS   ·   CLICK TO BOOK',0,.62,-6.88,2.8,.52,'#103a5c','#d6f0ff');box(0,.62,-6.905,2.8,1.7,.02,0x1d4f7a)
   }
@@ -1992,6 +2049,7 @@ function aimed(e){
   if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot',2),test(-37.2,hatchAt,.9,3.4,2.6,'hatch')
   for(let [x,z,w,h,l,key] of dens[room]?.clicks||[])test(x,z,w,h,l,key)
   if(room===3)for(let [key,,,x] of cabinets)test(x,arcadeZ,1.1,3.05,1,key)
+  staff.forEach((p,i)=>{if(p.room===room)test(p.x,p.z,.65,floorY+6*p.s,.65,'staff'+i,.3)})
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
@@ -2022,6 +2080,7 @@ function act(key){
   if(nearTable()!==tables[i])return notice('Walk up to the table to build on it')
   return openTable(i,'Build')
  }
+ if(String(key).startsWith('staff'))return talk(+key.slice(5))
  if(key==='pot'){
   let sum=ledger.donations
   if(!sum)return notice('The donations box is empty')
@@ -2891,7 +2950,9 @@ function puff(q,dt){
 // Visitors walk in during a show, circle the tables and stop to watch the trains.
 // Everyone is drawn from two instanced meshes, so a busy hall costs two draw calls.
 const crowd=[],crowdCap=60,floorY=-3.05
-const bodies=new T.InstancedMesh(shapes[0],mat,crowdCap*6),heads=new T.InstancedMesh(shapes[3],mat,crowdCap)
+// Room is kept for the club's staff as well as a full crowd of visitors.
+const bodyCap=crowdCap+4
+const bodies=new T.InstancedMesh(shapes[0],mat,bodyCap*6),heads=new T.InstancedMesh(shapes[3],mat,bodyCap)
 for(let m of [bodies,heads]){
  for(let i=0;i<m.count;i++)m.setColorAt(i,new T.Color(0xffffff))
  m.count=0;m.frustumCulled=false;m.castShadow=true;scene.add(m)
@@ -3068,12 +3129,87 @@ function stepCrowd(dt){
   p.h+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*9)
  }
 }
+// Club staff are about all the time, show or no show. They walk between the halls and the small rooms, stop at a table
+// or at something in a room, and move on. Each carries a role from the club's website on a badge above their head.
+// Where staff stand in the small rooms: a clear point in the middle, and spots as [x, z, the way they face].
+const denSpots={6:{hub:{x:0,z:2},spots:[[0,-8.6,pi],[-13.1,-1,-pi/2],[9.5,4.5,0],[10.3,-9.4,pi]]},
+ 7:{hub:{x:0,z:3},spots:[[0,-3.7,pi],[-12.4,-8.3,-pi/2],[-12.4,-2.9,-pi/2],[-12.4,3.4,-pi/2],[12.6,7.9,pi/2],[-6.8,-10,pi]]},
+ 8:{hub:{x:0,z:3},spots:[[-4.6,-5.4,pi],[0,-5.4,pi],[8.4,3.2,pi/2]]}}
+// They start where the two aisles of Hall 1 cross, from where every door and table can be walked to in a straight line.
+const staffStart=(p,i)=>Object.assign(p,{room:1,x:(i-1.5)*1.2,z:i%2?1.5:-1.5,h:0,look:0,path:[],u:null,hub:null,wait:1+i*2.5})
+const staff=club.staff.map((who,i)=>staffStart(Object.assign(newVisitor(false,1),who,{speed:3+i*.2,s:.96+i%2*.06,lane:1.2+i*.3,
+ top:new T.Color(0x14594a),legs:new T.Color(0x2b3440),j:(i-1.5)*.5,line:0}),i))
+// What each of them says when clicked: lines from the website that go with their desk.
+const staffLines={
+ Secretary:[upper(club.about[0])+' · '+club.about[1],'We meet '+club.about[3]+' · '+club.about[5],upper(club.about[4])],
+ Treasurer:[club.show.name+' · '+club.show.prices.join(' · '),club.stats[3].join(' · ')],
+ Membership:[club.join.head+' · '+club.join.how,club.join.call+' · '+club.join.email],
+ 'Exhibition Booking':[club.show.name+' · '+club.show.hours+' · '+club.show.what,...club.layouts.map(l=>l[0]+' · '+l[1]+' gauge · '+l[2]),club.stats[2].join(' · ')]}
+staffLines.Treasury=staffLines.Treasurer
+function talk(i){
+ let p=staff[i],lines=staffLines[p.desk]
+ notice((p.name||p.role)+' · '+lines[p.line++%lines.length])
+}
+function staffNext(p){
+ let rooms=[1,6,8,...opened.filter(r=>r<6)];if(officeOpen())rooms.push(7)
+ let to=Math.random()<.4?p.room:pick(rooms)
+ // Back to the clear part of the room before setting off.
+ p.path=p.u!=null?laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay)):p.hub?[p.hub]:[]
+ p.u=p.hub=null
+ if(to!==p.room)p.path.push(...journey(p.room,to,p.j))
+ if(denSpots[to]){
+  let [x,z,look]=pick(denSpots[to].spots)
+  p.hub=denSpots[to].hub;p.path.push(p.hub,{x,z});p.look=look;p.bay=0
+ }else{
+  // In a hall they go to a table if there is one, or else to an empty bay.
+  let all=baysIn(to),built=all.filter(n=>data.some(d=>d.bay===n)),bay=pick(built.length?built:all)
+  let [c,A,B]=laneOf(p,bay),inner=innerCorner(bay),u=Math.floor(Math.random()*4)+.1+Math.random()*.8
+  p.path.push(lanePoint(c,A,B,inner),...laneRoute(c,A,B,inner,u))
+  p.bay=bay;p.u=u;p.look=[0,-pi/2,pi,pi/2][Math.floor(u)]
+ }
+}
+function stepStaff(dt){
+ for(let p of staff){
+  let goal=p.path[0]
+  if(!goal){
+   p.wait-=dt
+   if(p.wait<=0){staffNext(p);continue}
+   let gaze=p.look+Math.sin(p.stride+p.wait*.5)*.3-p.h
+   p.h+=Math.atan2(Math.sin(gaze),Math.cos(gaze))*Math.min(1,dt*5)
+   continue
+  }
+  let dx=goal.x-p.x,dz=goal.z-p.z,far=Math.hypot(dx,dz),step=p.speed*dt
+  if(far<=step){
+   p.x=goal.x;p.z=goal.z;p.path.shift()
+   if(goal.hop){
+    let at=new V(p.x,0,p.z).applyMatrix4(between(p.room,goal.hop)),turn=hallAngle[p.room]-hallAngle[goal.hop]
+    p.x=at.x;p.z=at.z;p.h+=turn;p.room=goal.hop
+   }
+   if(!p.path.length)p.wait=6+Math.random()*12
+   continue
+  }
+  p.x+=dx/far*step;p.z+=dz/far*step;p.stride+=step*1.25
+  let turn=Math.atan2(dx,dz)-p.h
+  p.h+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*9)
+ }
+}
+function badgeMap(p){
+ let c=document.createElement('canvas');c.width=512;c.height=128
+ let ctx=c.getContext('2d');ctx.fillStyle='#0d3434';ctx.fillRect(0,0,512,128);ctx.strokeStyle='#ffe1a0';ctx.lineWidth=6;ctx.strokeRect(5,5,502,118)
+ ctx.textAlign='center';ctx.fillStyle='#ffe1a0'
+ if(p.name){ctx.font='bold 56px Arial';ctx.fillText(p.name,256,62,480);ctx.font='bold 34px Arial';ctx.fillText(p.role.toUpperCase(),256,106,480)}
+ else{ctx.font='bold 58px Arial';ctx.fillText(p.role.toUpperCase(),256,84,480)}
+ let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;return map
+}
+const badges=staff.map(p=>{let m=new T.Sprite(new T.SpriteMaterial({map:badgeMap(p)}));m.visible=false;m.scale.set(2.6,.65,1);scene.add(m);return m})
 function drawCrowd(r=room){
  let n=0,b=0,shown=0
- for(let p of crowd){
+ for(let m of badges)m.visible=false
+ for(let p of [...crowd,...staff]){
   // Driving shows only the people gathered round the table in view.
   let seen=mode==='Hall'?p.room===r&&(r!==room||Math.hypot(p.x-walk.x,p.z-walk.z)>1.5):mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<t.hx+2.1&&Math.abs(p.z-t.g.position.z)<t.hz+2.1
-  if(!seen||n>=crowdCap)continue
+  if(!seen||n>=bodyCap)continue
+  if(p.role&&mode==='Hall'){let m=badges[staff.indexOf(p)];m.position.set(p.x,floorY+6.75*p.s,p.z);m.visible=true}
   let s=p.s,sin=Math.sin(p.h),cos=Math.cos(p.h),swing=p.path.length?Math.sin(p.stride)*.55:0
   // A part hangs from a pivot at (x, y) by half its length and swings about the shoulder or hip.
   const part=(mesh,i,x,y,w,h,d,colour,angle=0)=>{
@@ -3414,7 +3550,7 @@ for(let q of tables){
  if(!paused){advance(q,dt);setPoints(q)}
  if(mode==='Hall'||q===t){runTrain(q);puff(q,paused?0:dt)}
 }
-if(!paused)stepCrowd(dt)
+if(!paused){stepCrowd(dt);stepStaff(dt)}
 sun.target.position.copy(mode==="Hall"?walk:t.g.position)
 sun.position.copy(sun.target.position).add(new V(7,16,8))
 let pos=t.g.position.clone(),car=t.cars[0]

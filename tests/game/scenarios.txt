@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+// The club's staff wander at random, so they are kept out of the halls until the tests written for them at the end.
+const park=p=>Object.assign(p,{room:-1,path:[],wait:Infinity})
+staff.forEach(park)
 assert.equal(mode,'Hall')
 assert.equal(walk.z,23.8)
 assert.equal(padsOf(1).children.length,3)
@@ -766,3 +769,51 @@ for(let n of [9,10])for(let k=0;k<choices.length;k++){
  let d=fitBoard(growBoard(newBoard(k),n),n);Object.assign(d,{bay:n,name:'x',gauge:'OO'});assert(validBoard(d),'valid '+k)
  let q=createTable(d);build(q);q.speed=q.target=1.2;assert.deepEqual(hazards(q).map(h=>h.kind),[],'layout '+k+' on table '+n);assert(trackTest(q).say.startsWith('Runs clean'),trackTest(q).say)
  scene.remove(q.g);clear(q.g)}
+
+// Everything the game says about the real club is still on the club's website, and its pictures are still served.
+{let {readFileSync,existsSync}=await import('node:fs'),site=['src/App.tsx','src/layouts-data.ts'].map(f=>readFileSync(f,'utf8')).join(' ').replace(/\s+/g,' ')
+ let {staff:roles,photos,...facts}=club,all=[]
+ const walk2=v=>typeof v==='string'?all.push(v):Object.values(v).forEach(walk2)
+ walk2(facts);assert(all.length>40)
+ for(let text of all)assert(site.includes(text),'not on the website: '+text)
+ for(let who of roles){assert(site.includes('"'+who.desk+'"'),who.desk);assert(staffLines[who.desk].length)}
+ for(let k in photos)assert(existsSync('public/'+photos[k].slice(3)),photos[k])}
+
+// Where staff stand in the small rooms can be reached in straight lines from the door, clear of the furniture.
+for(let r of [6,7,8]){
+ let {hub,spots}=denSpots[r],W=38.2*roomScale(r),D=28.2*roomScale(r),door={x:0,z:D-3.2}
+ const clearLine=(a,b)=>{for(let i=0;i<=40;i++){let x=a.x+(b.x-a.x)*i/40,z=a.z+(b.z-a.z)*i/40
+  assert(Math.abs(x)<W-.9&&Math.abs(z)<D-.9,'in room '+r)
+  assert(!dens[r].solid.some(([sx,sz,hx,hz])=>Math.abs(sx-x)<hx+.3&&Math.abs(sz-z)<hz+.3),'room '+r+' blocked at '+x.toFixed(1)+','+z.toFixed(1))}}
+ for(let j of [-.75,.75])clearLine({x:j,z:door.z},hub)
+ for(let [x,z] of spots)clearLine(hub,{x,z})
+ if(r===6)clearLine(hub,{x:W-3.2,z:.75})}
+
+// Staff are about with no show on. Over a long day they visit every open room, and never walk through a table or the furniture.
+{let keepOpen=opened,keepMinute=ledger.minute,seen=new Set,moved=0
+ opened=[2,3,4,5];ledger.minute=officeOpens+10
+ staff.forEach(staffStart)
+ assert(!ledger.event&&staff.length===4)
+ for(let i=0;i<60000;i++){
+  let was=staff.map(p=>p.x+p.z);stepStaff(.1)
+  staff.forEach((p,k)=>{
+   seen.add(p.room);if(p.x+p.z!==was[k])moved++
+   assert(has(p.room),'room '+p.room)
+   for(let q of tables)if(hallFor(q.num)===p.room)assert(!(Math.abs(p.x-q.g.position.x)<q.hx+.3&&Math.abs(p.z-q.g.position.z)<q.hz+.3),p.role+' walked through table '+q.num+' at '+p.x.toFixed(1)+','+p.z.toFixed(1))
+   for(let [sx,sz,hx,hz] of dens[p.room]?.solid||[])assert(!(Math.abs(sx-p.x)<hx+.25&&Math.abs(sz-p.z)<hz+.25),p.role+' walked through furniture in room '+p.room+' at '+p.x.toFixed(1)+','+p.z.toFixed(1))
+   assert(Math.abs(p.x)<38.2*roomScale(p.room)+.01&&Math.abs(p.z)<28.2*roomScale(p.room)+.01,p.role+' left room '+p.room)
+  })
+ }
+ assert.deepEqual([...seen].sort(),[1,2,3,4,5,6,7,8]);assert(moved>20000)
+ // The office is not somewhere to go while it is shut, and the halls not yet bought are not either.
+ opened=[];ledger.minute=0;staff.forEach(staffStart);seen.clear()
+ for(let i=0;i<20000;i++){stepStaff(.1);for(let p of staff)seen.add(p.room)}
+ assert.deepEqual([...seen].sort(),[1,6,8])
+ // They are drawn with a badge, and clicking one gives a line from the website under their role.
+ setMode('Hall');enter(1);Object.assign(staff[0],{room:1,x:0,z:10,path:[],wait:99});staff.slice(1).forEach(park)
+ walk.set(0,2.32,20);yaw=0;pitch=.19;walkView();cam.updateMatrixWorld();drawCrowd(1)
+ assert(badges[0].visible&&!badges[1].visible);assert(heads.count>=1)
+ let g=new V(0,0,10).project(cam),hit=aimed({clientX:(g.x+1)*innerWidth/2,clientY:(1-g.y)*innerHeight/2});assert.equal(hit,'staff0')
+ act(hit);assert($('notice').textContent.startsWith('Secretary · Founded in 1979'));act(hit);assert(/Wednesday evening/.test($('notice').textContent))
+ opened=keepOpen;ledger.minute=keepMinute;staff.forEach(park);rebuildHall()}
+console.log('Website facts, staff rooms, staff walking and badges passed')
