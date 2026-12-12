@@ -763,12 +763,17 @@ function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime
 function milestones(){
  return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+has(2),1],['Show organiser',ledger.shows,10],['First trophy',ledger.trophies,1],['The BMRC Show',+(ledger.ran[4]!=null),1],['Grand exhibition',tables.length,8],['All five halls',opened.length,4]]
 }
+let pauseShown=null
 function updateHud(){
  let ev=ledger.event
  $('cash').textContent=money(ledger.cash)
  $('day').textContent=dayOf(ledger.minute).toUpperCase()
  $('clock').textContent=paused?'Paused':timeOf(ledger.minute)
- $('pause').textContent=paused?'▶ Play':'Ⅱ Pause'
+ // The button shows what a click will do: two bars while the clock runs, a triangle while it is paused.
+ if(pauseShown!==paused){
+  pauseShown=paused;$('pause').title=paused?'Play':'Pause';$('pause').setAttribute?.('aria-label',paused?'Play':'Pause')
+  $('pause').innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true" style="display:block">'+(paused?'<path d="M7 4.5v15l12.5-7.5z"/>':'<rect x="6" y="4.5" width="4.2" height="15" rx="1"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1"/>')+'</svg>'
+ }
  $('venue').textContent=mode==='Hall'?(room?roomName(room):'CAR PARK'):'TABLE '+tag(t.num)
  $('stars')?.replaceChildren(ratingAdvice(t.d)+riskAdvice(t))
  if(mode==='Build'&&$('score'))$('score').innerHTML=scoreCard(t)
