@@ -171,7 +171,7 @@ for(let j of [-1,1]){for(let s of [-1,1])box(s*21.05,5,j*28,34.9,17,.4,0x52606a)
  if(j<0&&s<0){let [hw,y0,y1]=hole,a=hatchAt-hw,b=hatchAt+hw;box(-38,5,(a-28)/2,.4,17,a+28,0x58636a);box(-38,5,(b-3.6)/2,.4,17,-3.6-b,0x58636a);box(-38,(y1+13.5)/2,hatchAt,.4,13.5-y1,2*hw,0x58636a);box(-38,(y0-3.5)/2,hatchAt,.4,y0+3.5,2*hw,0x58636a)}
  else box(j*38,5,s*15.8,.4,17,24.4,0x58636a)}
 box(j*38,8.65,0,.4,9.7,7.2,0x58636a)
-for(let x=-36;x<=36;x+=6){if(x)box(x,5,27.6*j,.32,17,.55,charcoal);else box(0,8.85,27.6*j,.32,9.3,.55,charcoal);box(x,10,0,.25,.36,56,charcoal);for(let k=0;k<4;k++)box(x+.69+k*1.36,6,j*27.7,1.23,4.6,.36,0xd1e7ed)}
+for(let x=-36;x<=36;x+=6){if(x)box(x,5,27.6*j,.32,17,.55,charcoal);else box(0,8.85,27.6*j,.32,9.3,.55,charcoal);box(x,10,0,.25,.36,56,charcoal);if(x<36)for(let k=0;k<4;k++)box(x+.69+k*1.36,6,j*27.7,1.23,4.6,.36,0xd1e7ed)}
 for(let z=-26;z<28;z+=6){
  // A column that crosses the hatch stops below it and starts again above it.
  if(j<0&&Math.abs(z-hatchAt)<hole[0]){box(-37.6,(hole[2]+13.5)/2,z,.5,13.5-hole[2],.36,charcoal);box(-37.6,(hole[1]-3.5)/2,z,.5,hole[1]+3.5,.36,charcoal)}
@@ -1116,7 +1116,9 @@ function clubSign(x,y,z){
 function hallArt(){
  clubSign(0,6.71,.132)
  for(let s of [-1,1]){
-  for(let e of [-1,1]){box(e*20.55,-1.91,s*27.28,33.9,2.26,.21,0x183c40);box(e*20.55,-.69,s*27.18,33.9,.135,.13,0xeec465);box(e*4.71,2.6,s*27.1,2.22,.21,.214,0x2d4042)}
+  for(let e of [-1,1]){box(e*20.55,-1.91,s*27.28,33.9,2.26,.21,0x183c40);box(e*20.55,-.69,s*27.18,33.9,.135,.13,0xeec465);box(e*4.71,2.6,s*27.1,2.22,.21,.214,0x2d4042)
+   // The rail runs through the corner bays as well, so every bay of the wall looks the same.
+   box(e*33.71,2.6,s*27.1,7.78,.21,.214,0x2d4042)}
   for(let i=-2;i<=2;i++)if(i)box(i*12,2.6,s*27.1,11.64,.21,.214,0x2d4042)
  }
 }
