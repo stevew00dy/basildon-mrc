@@ -203,7 +203,7 @@ for(let goal of [2,3,4,5]){
 }
 crowd.length=0;enter(1)
 // The side doors of Hall 1 stand open. The workshop is through the left one and the exhibition office through the right one.
-assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6],['right',7]]);assert.deepEqual(exits(6),[['front',1]]);assert.deepEqual(route(6,7),[6,1,7])
+assert.deepEqual(exits(1).filter(e=>e[1]>5),[['left',6],['right',7]]);assert.deepEqual(exits(6),[['front',1],['right',8]]);assert.deepEqual(exits(8),[['front',6]]);assert.deepEqual(route(8,7),[8,6,1,7]);assert.equal(roomName(8),'TEA ROOM');assert.deepEqual(route(6,7),[6,1,7])
 assert.equal(roomName(6),'WORKSHOP');assert.equal(roomName(7),'EXHIBITION OFFICE');assert.equal(roomName(2),'HALL 2')
 walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),null)
 stride('w',6);assert.equal(room,6);assert.equal($('venue').textContent,'WORKSHOP');assert(Math.abs(walk.x)<1e-6&&walk.z>10&&Math.abs(yaw)<1e-9,'workshop at '+[walk.x,walk.z,yaw])
@@ -217,6 +217,52 @@ loop(last+16);assert(warehouse.visible&&!dens[6].g.visible)
 walk.set(30,2.32,0);yaw=-pi/2;stride('w',7);assert.equal(room,7);assert.equal($('venue').textContent,'EXHIBITION OFFICE')
 keys={w:true};for(let i=0;i<60;i++)move(.05);keys={};assert(walk.z>-4.7&&walk.z<-4.2,'desk stops at '+walk.z)
 pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eventsBox').open=false;act(aimed());assert($('eventsBox').open);$('eventsBox').open=false
+// The tea room is through the right doorway of the workshop.
+{let bank=[ledger.cash,ledger.earned],was=ledger.event,rand=Math.random
+ enter(6);walk.set(10,2.32,0);yaw=-pi/2;pitch=0;stride('w',8);assert.equal(room,8);assert.equal($('venue').textContent,'TEA ROOM')
+ loop(last+16);assert(dens[8].g.visible&&!dens[6].g.visible&&!cafeOut.visible&&cafeIn.children.length)
+ // The urn, the coffee machine and the snack shelf each make a batch for the cost of the supplies, up to what the room can hold.
+ ledger.cash=500;ledger.cafe=blankCafe()
+ walk.set(-4.6,2.32,-3.5);yaw=0;pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'tea');act(aimed())
+ walk.x=4.6;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'coffee');act(aimed())
+ walk.set(-6,2.32,-1.5);yaw=pi/2;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'snacks');act(aimed())
+ assert.deepEqual(ledger.cafe,{hatch:false,tea:10,coffee:10,snacks:12});assert.equal(ledger.cash,488);assert(/serving hatch/.test($('notice').textContent))
+ act('tea');act('tea');act('tea');assert.equal(ledger.cafe.tea,30);assert.equal(ledger.cash,484)
+ ledger.cash=1;act('coffee');assert.equal(ledger.cafe.coffee,10);assert.equal(ledger.cash,1)
+ // Kitchen units and tables block the way.
+ walk.set(0,2.32,-3);yaw=0;keys={w:true};for(let i=0;i<60;i++)move(.05);keys={};assert(walk.z>-5.95&&walk.z<-5.4,'units stop at '+walk.z)
+ // Without the hatch nobody is sent to buy. The hatch is bought at its shutter, from the tea room or from Hall 1.
+ Math.random=()=>.1
+ for(let i=0;i<20;i++){let p=newVisitor(false,1);leave(p);assert(!p.path.some(g=>g.buy))}
+ walk.set(6,2.32,3.2);yaw=-pi/2;pitch=.2;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'hatch')
+ // The hatch in the tea room and the hatch in Hall 1 are the same place.
+ {let at=new V(dens[8].clicks[3][0]+.7,0,dens[8].clicks[3][1]).applyMatrix4(between(8,1));assert(at.distanceTo(new V(-38.2,0,hatchAt))<1,'tea room hatch is at '+[at.x,at.z]+' in Hall 1')}
+ ledger.cash=100;act('hatch');assert($('addBoard').open&&$('accept').disabled);assert.equal($('buyTitle').textContent,'Add a serving hatch');$('accept').onclick();assert(!ledger.cafe.hatch);$('addBoard').close()
+ ledger.cash=400;enter(1);walk.set(-30,2.32,-23);yaw=pi/2;pitch=.15;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'hatch');act(aimed())
+ assert.equal($('accept').textContent,'Add · £150');$('accept').onclick();assert(ledger.cafe.hatch);assert.equal(ledger.cash,250);assert.equal(mode,'Hall');assert.equal(room,1)
+ act('hatch');assert(!$('addBoard').open);assert(/Tea 30 · Coffee 10 · Snacks 12/.test($('notice').textContent))
+ loop(last+16);assert(cafeOut.visible&&cafeShown===JSON.stringify(ledger.cafe))
+ // A visitor on the way out walks round by the rear aisle, never through a table, buys one thing and leaves.
+ crowd.length=0;let p=newVisitor(false,1);p.x=0;p.z=0;leave(p);assert(p.path.some(g=>g.buy));crowd.push(p)
+ let stock=()=>ledger.cafe.tea+ledger.cafe.coffee+ledger.cafe.snacks,before=stock(),cups=0
+ for(let i=0;i<3000&&crowd.length;i++){stepCrowd(.1);cups+=!!p.cup;assert(!tables.some(q=>hallFor(q.num)===1&&Math.abs(q.g.position.x-p.x)<q.hx&&Math.abs(q.g.position.z-p.z)<q.hz),'visitor crossed a table at '+[p.x,p.z])}
+ assert(!crowd.length&&cups);assert.equal(stock(),before-1);assert(ledger.cash>250&&ledger.cash<=252)
+ // A family that arrives thirsty goes to the hatch together before the tables, and does not stop again on the way out.
+ before=stock();admit('families');assert.equal(crowd.length,4);assert(crowd.every(p=>p.path.some(g=>g.buy)))
+ for(let i=0;i<600&&crowd.some(p=>p.path.length);i++){stepCrowd(.1);for(let p of crowd)assert(!tables.some(q=>hallFor(q.num)===p.room&&Math.abs(q.g.position.x-p.x)<q.hx&&Math.abs(q.g.position.z-p.z)<q.hz),'family crossed a table at '+[p.x,p.z])}
+ assert.equal(stock(),before-4);assert(crowd.every(p=>p.fed));for(let p of crowd){leave(p);assert(!p.path.some(g=>g.buy))}
+ crowd.length=0
+ // With nothing left the visitor goes without and the tea room says so while a show is open.
+ Object.assign(ledger.cafe,{tea:0,coffee:0,snacks:0});let funds=ledger.cash,q=newVisitor(false,1);serve(q);assert.equal(ledger.cash,funds);assert(!q.cup)
+ ledger.event={type:0,at:ledger.minute,open:true,end:ledger.minute+60,paid:0,adults:0,kids:0,families:0,note:''};updateHud();assert(!$('cafe').hidden);assert.equal($('cafe').textContent,'Tea room · Out of tea, coffee, snacks')
+ select(0);$('cafe').onclick();assert.equal(mode,'Hall');assert.equal(room,8)
+ ledger.cash=50;act('tea');act('coffee');act('snacks');assert($('cafe').hidden)
+ ledger.event=was;updateHud();assert($('cafe').hidden)
+ // The tea room is kept in the save, and a damaged one is put right.
+ assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).cafe,ledger.cafe)
+ assert.deepEqual(parseLedger({...ledger,cafe:{hatch:1,tea:99,coffee:-3,snacks:'x'}}).cafe,{hatch:true,tea:30,coffee:0,snacks:0})
+ let old={...ledger};delete old.cafe;assert.deepEqual(parseLedger(old).cafe,blankCafe())
+ Math.random=rand;ledger.cafe=blankCafe();[ledger.cash,ledger.earned]=bank;crowd.length=0;enter(1);updateHud()}
 // Visitors never go into either room, and neither counts as a hall bought.
 assert(!opened.includes(6)&&!opened.includes(7));assert.deepEqual(parseClub({...clubState(),halls:[2,6,7]}).halls.filter(h=>h>5),[])
 enter(1)
