@@ -326,10 +326,18 @@ function updateHud(){
  $('stars')?.replaceChildren(ratingAdvice(t.d)+riskAdvice(t))
  $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table')+(data.some(d=>d.fault)?' · '+data.filter(d=>d.fault).length+' with broken track':''):t.d.fault?'Track broken · Click the red marker':(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
  $('events').textContent=ev?'Show open':'Events'
+ $('gifts').hidden=!ledger.donations
+ $('gifts').textContent='Donations box · '+money(ledger.donations)+' to collect'
  // The alert stays up in every mode for as long as any table has broken track.
  let bad=tables.filter(q=>q.d.fault)
  $('alert').hidden=!bad.length
  if(bad.length)$('alert').textContent='⚠ Track broken · Table '+bad.map(q=>tag(q.num)).join(', ')+(ev?.open?' · Visitors are watching':'')
+}
+// The donations button walks the player to the box. The money is collected by clicking the box itself.
+$('gifts').onclick=()=>{
+ if(mode!=='Hall')setMode('Hall')
+ enter(1);walk.set(4.75,2.32,20.5);yaw=pi;pitch=.3
+ notice('Click the donations box to collect '+money(ledger.donations))
 }
 // The alert opens the first broken table, or says how to fix the one already open.
 $('alert').onclick=()=>{
@@ -923,16 +931,17 @@ function move(dt){
 function aimed(e){
  ray.setFromCamera(e?{x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2}:{x:0,y:0},cam)
  let best=Infinity,result=null
- function test(x,z,w,h,l,key){
+ function test(x,z,w,h,l,key,lead=0){
   let b=new T.Box3(new V(x-w,-3.05,z-l),new V(x+w,h,z+l)),p=ray.ray.intersectBox(b,new V)
-  if(p&&p.distanceTo(walk)<best){best=p.distanceTo(walk);result=key}
+  if(p&&p.distanceTo(walk)-lead<best){best=p.distanceTo(walk)-lead;result=key}
  }
  if(room){
   for(let w of [...(room===1?['front','left','right']:[]),...shut(room).map(h=>hallPlan[h].wall)]){
    let p=doorPoint(room,w,1.58),side=sideWall(w)
    test(p.x,p.z,side?.4:4,5.28,side?4:.4,w)
   }
-  if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot')
+  // The box stands against the entrance wall, so it wins over the door behind it.
+  if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot',2)
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
@@ -1714,7 +1723,7 @@ const labelMaps=new Map
 function labelMap(text){
  if(!labelMaps.has(text)){
   let c=document.createElement('canvas');c.width=256;c.height=128
-  let ctx=c.getContext('2d');ctx.font='900 92px Arial';ctx.textAlign='center';ctx.lineJoin='round';ctx.lineWidth=16;ctx.strokeStyle='#0d2a2b';ctx.strokeText?.(text,128,98);ctx.fillStyle='#ffd56b';ctx.fillText(text,128,98)
+  let ctx=c.getContext('2d');ctx.font='900 92px Arial';ctx.textAlign='center';ctx.lineJoin='round';ctx.lineWidth=16;ctx.strokeStyle='#0d2a2b';ctx.strokeText?.(text,128,98,236);ctx.fillStyle='#ffd56b';ctx.fillText(text,128,98,236)
   let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;labelMaps.set(text,map)
  }
  return labelMaps.get(text)
@@ -1751,7 +1760,7 @@ function journey(a,b,j=(Math.random()-.5)*1.8){
 }
 function newVisitor(child,room){
  return {room,bay:0,u:null,x:(Math.random()-.5)*3,z:25.3*roomScale(room),h:pi,look:pi,path:[],wait:0,leaving:false,stride:Math.random()*TAU,
-  lane:.9+Math.random(),s:child?.6+Math.random()*.16:.9+Math.random()*.16,speed:(child?4.6:3.6)+Math.random(),stay:26+Math.random()*34,
+  lane:.9+Math.random(),s:child?.6+Math.random()*.16:.9+Math.random()*.16,speed:(child?4.6:3.6)+Math.random(),stay:14+Math.random()*42,
   top:tint([0xc33921,0xe1aa48,0x236684,0x3e4657,0x5c5945,0x2f6b4f,0x8a4a6b,0xd9d2c0]),legs:tint([0x2b3440,0x3d3a36,0x4a5568,0x6b5a45]),skin:tint([0xd6a572,0x9a633e,0xd59162,0xf0c8a0]),hair:tint([0x392c25,0x4f3321,0x1f1b18,0xb9b2a6,0xa9743a])}
 }
 // One ticket lets in one visitor, or a family of four who walk in together.
@@ -1788,11 +1797,23 @@ function giving(){
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
  let x=(Math.random()-.5)*3
- p.path.push(...journey(p.room,1,x*.6),{x,z:25.4})
- p.leaving=true;p.u=null
- // Some visitors drop a few pounds in the donations box on the way out.
+ p.path.push(...journey(p.room,1,x*.6))
+ // Some visitors walk over to the donations box on the way out and drop a few pounds in.
+ // They cross the front aisle first so they do not cut the corner of a table.
  let {chance,gifts}=giving()
- if(Math.random()<chance)ledger.donations=Math.min(9999,ledger.donations+pick(gifts))
+ if(Math.random()<chance)p.path.push({x,z:21.5},{x:4.1+Math.random()*1.3,z:25.3,give:pick(gifts)})
+ p.path.push({x,z:25.4})
+ p.leaving=true;p.u=null
+}
+let potTold=null
+function donate(p,sum){
+ ledger.donations=Math.min(9999,ledger.donations+sum)
+ // The gift floats above the donor while they stand at the box.
+ p.fee=sum;p.gift=true;p.feeTime=3;p.hold=1.8;p.h=0
+ // Said once for each event, and never over another message such as the receipt.
+ let key=ledger.shows-(ledger.event?0:1)
+ if(potTold!==key&&noticeTime<=0){potTold=key;notice('A visitor left '+money(sum)+' in the donations box · Click the box beside the entrance to collect')}
+ updateHud()
 }
 function nextStop(p,open){
  let bays=data.filter(d=>hallFor(d.bay)===p.room).map(d=>d.bay)
@@ -1813,6 +1834,7 @@ function stepCrowd(dt){
   let p=crowd[i],goal=p.path[0]
   p.stay-=dt
   if(p.feeTime>0)p.feeTime-=dt
+  if(p.hold>0){p.hold-=dt;continue}
   if(!goal){
    p.wait-=dt
    if(p.leaving){crowd.splice(i,1);continue}
@@ -1832,6 +1854,7 @@ function stepCrowd(dt){
     p.x=at.x;p.z=at.z;p.h+=turn;p.look+=turn;p.room=goal.hop
    }
    else if(goal.pass)p.wait=0
+   else if(goal.give)donate(p,goal.give)
    else if(!p.path.length)p.wait=3+Math.random()*7
    continue
   }
@@ -1862,7 +1885,7 @@ function drawCrowd(r=room){
   part(bodies,b++,0,5.62,.84,.3,.86,p.hair)
   part(heads,n++,0,5.5,.92,.92,.92,p.skin)
   if(p.feeTime>0&&shown<labels.length){
-   let tag=labels[shown++],map=labelMap('+'+money(p.fee))
+   let tag=labels[shown++],map=labelMap((p.gift?'♥ ':'+')+money(p.fee))
    if(tag.material.map!==map){tag.material.map=map;tag.material.needsUpdate=true}
    tag.position.set(p.x,floorY+6.3*s+1+(3-p.feeTime)*.7,p.z);tag.material.opacity=Math.min(1,p.feeTime);tag.visible=true
   }
