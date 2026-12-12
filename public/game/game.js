@@ -1669,7 +1669,8 @@ function dogArt(){
  // The sack of dog food in the corner, slumped when it is empty.
  box(-14.7,F+(d.sack?1.1:.35),10.7,1.4,d.sack?2.2:.7,1.2,0xc9a36c);box(-14.7,F+(d.sack?1.2:.4),10.08,1,d.sack?.9:.3,.04,0xb5322a)
  if(d.sack)box(-14.7,F+2.3,10.7,1.2,.25,.9,0xb98a55)
- sign(d.owned?dogName().toUpperCase()+'   ·   FOOD '+d.food+'   ·   WATER '+d.water+'   ·   SACK '+d.sack:'DOG BED   ·   '+money(dogDeal.price)+'   ·   CLICK TO GET A DOG',-10.4,.6,12.4,8.6,.8,'#0d3434','#ffe1a0',pi)
+ if(d.owned)sign(dogName().toUpperCase(),-11.5,1.75,12.4,4.2,.9,'#ffe1a0','#0d3434',pi)
+ sign(d.owned?'FOOD '+d.food+'   ·   WATER '+d.water+'   ·   SACK '+d.sack:'DOG BED   ·   '+money(dogDeal.price)+'   ·   CLICK TO GET A DOG',-10.4,.6,12.4,8.6,.8,'#0d3434','#ffe1a0',pi)
  finish()
 }
 // The dog itself: a group built once, nose towards +z, with a tail that wags on its own.
