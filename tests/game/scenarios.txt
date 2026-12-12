@@ -140,7 +140,7 @@ stepCrowd(3.1);drawCrowd();assert(labels.every(m=>!m.visible));crowd.length=0
 // Donations wait in the box in Hall 1 until it is clicked.
 enter(1);ledger.donations=0;let funds=ledger.cash;act('pot');assert.equal(ledger.cash,funds)
 ledger.donations=7;loop(last+16);assert(pot.visible&&potShown===7);act('pot');assert.deepEqual([ledger.cash,ledger.donations],[funds+7,0])
-walk.set(9,2.32,-20);yaw=0;pitch=.25;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'pot')
+walk.set(4.75,2.32,20);yaw=Math.PI;pitch=.25;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'pot')
 assert.equal(parseLedger({...ledger,donations:undefined}).donations,0);assert.equal(parseLedger({...ledger,donations:12.5}).donations,12)
 // A model shows the ground it will cover before it is placed.
 let f=footprint('House',.65);assert(f[2]-f[0]>1.5&&f[2]-f[0]<2.3&&f[3]-f[1]>1&&f[3]-f[1]<2)

@@ -624,20 +624,20 @@ function createTable(d){
 const pads=new T.Group,doors=new T.Group,carpark=new T.Group
 scene.add(pads,doors,carpark)
 const hallPrice=800
-// The donations box stands by the far wall of Hall 1 and shows what is waiting to be collected.
+// The donations box stands beside the entrance of Hall 1 and shows what is waiting to be collected.
 const pot=new T.Group,potFace=document.createElement('canvas'),potMap=new T.CanvasTexture(potFace)
 potFace.width=512;potFace.height=256;potMap.colorSpace=T.SRGBColorSpace;scene.add(pot)
 let potShown=-1
 function makePot(){
  begin(pot)
- box(9,-.78,-27.1,2.3,4.56,.16,0x143d3d)
- box(9,-.6,-26.65,1.5,1.7,.7,0xa8322a)
- box(9,.3,-26.65,1.62,.14,.82,0xe3cf9f)
- box(9,.39,-26.65,.8,.05,.12,0x1a1a1a)
- box(9,-.6,-26.29,.55,.55,.03,0xeec465,0,1,pi/2)
- box(9,-2.25,-26.65,.3,1.62,.3,charcoal)
+ box(4.75,-.78,27.1,2.3,4.56,.16,0x143d3d)
+ box(4.75,-.6,26.65,1.5,1.7,.7,0xa8322a)
+ box(4.75,.3,26.65,1.62,.14,.82,0xe3cf9f)
+ box(4.75,.39,26.65,.8,.05,.12,0x1a1a1a)
+ box(4.75,-.6,26.29,.55,.55,.03,0xeec465,0,1,pi/2)
+ box(4.75,-2.25,26.65,.3,1.62,.3,charcoal)
  finish()
- let m=new T.Mesh(new T.PlaneGeometry(2.1,1.05),new T.MeshBasicMaterial({map:potMap}));m.position.set(9,.98,-27.01);pot.add(m)
+ let m=new T.Mesh(new T.PlaneGeometry(2.1,1.05),new T.MeshBasicMaterial({map:potMap}));m.position.set(4.75,.98,27.01);m.rotation.y=pi;pot.add(m)
 }
 function potSign(){
  if(potShown===ledger.donations)return
@@ -753,7 +753,7 @@ function aimed(e){
  }
  if(room){
   test(0,doorZ(room)-.07,4,5.28,.4,'front')
-  if(room===1){test(0,.07-doorZ(1),4,5.28,.4,'rear');test(9,-26.7,1.2,1.5,.5,'pot')}
+  if(room===1){test(0,.07-doorZ(1),4,5.28,.4,'rear');test(4.75,26.7,1.2,1.5,.5,'pot')}
   for(let n=room*4-3;n<=room*4;n++){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
