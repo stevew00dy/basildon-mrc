@@ -475,6 +475,11 @@ $('settings').onclick=()=>{
  $('settingsBox').showModal()
 }
 $('settingsClose').onclick=()=>$('settingsBox').close()
+// A click on the dimmed page around the Settings or Events window closes it.
+for(let id of ['settingsBox','eventsBox'])$(id).onclick=e=>{
+ let box=$(id),r=box.getBoundingClientRect()
+ if(e.target===box&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))box.close()
+}
 $('clubDownload').onclick=()=>{
  let a=document.createElement('a');a.download='BMRC-Club-'+new Date().toISOString().slice(0,10)+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(clubState())],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2500)
 }

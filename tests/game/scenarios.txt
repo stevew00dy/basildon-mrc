@@ -331,3 +331,9 @@ for(let q of tables){
  }
  console.log(q.d.name,{minGap,small,dmax,minGapFromPlatform})
 }
+
+// A click outside the Settings window closes it. A click inside does not.
+{let box=$('settingsBox');box.getBoundingClientRect=()=>({left:100,right:500,top:100,bottom:400})
+ $('settings').onclick();assert(box.open)
+ box.onclick({target:{},clientX:10,clientY:10});box.onclick({target:box,clientX:200,clientY:200});assert(box.open)
+ box.onclick({target:box,clientX:10,clientY:10});assert(!box.open)}
