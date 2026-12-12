@@ -573,3 +573,26 @@ setMode('Drive')
  assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).dog,ledger.dog)
  assert.deepEqual(parseDog({owned:1,food:99,water:-3,sack:'x',fed:7,wet:NaN}),{owned:true,food:dogDeal.bowl,water:0,sack:0,fed:1,wet:1});assert.deepEqual(parseLedger({...blankLedger(),dog:undefined}).dog,blankDog())
  ledger=keepL;dogAt.room=-1;setMode('Drive');updateHud();save()}
+// Outside: traffic keeps to the road, visitors' cars park in a free bay before the group walks in, and leave afterwards.
+{let keepEv=ledger.event,keepCrowd=crowd.splice(0),through=cars.filter(c=>c.mode==='road')
+ assert.equal(through.length,5);assert.equal(bays.length,16);ledger.event=null
+ for(let i=0;i<2000;i++){stepCars(.05);for(let c of through){assert(Math.abs(c.x)<=roadEnd+1&&[nearLane,farLane].includes(c.z));assert(c.g.visible)}}
+ // Same-lane traffic never overlaps.
+ for(let a of through)for(let b of through)if(a!==b&&a.z===b.z)assert(Math.abs(a.x-b.x)>11)
+ // A family arrives: nobody is in the hall until the car is parked in its bay.
+ ledger.event={type:1,at:ledger.minute,open:true,end:ledger.minute+600,paid:0,adults:0,kids:0,families:0,note:''}
+ arrive('families');let car=cars.find(c=>c.mode==='in');assert(car&&car.bay.car===car);assert.equal(crowd.length,0)
+ let steps=0;while(car.mode==='in'&&steps++<4000){stepCars(.05);assert(car.mode!=='in'||crowd.length===0)}
+ assert.equal(car.mode,'parked');assert.deepEqual([car.x,car.z],[car.bay.x,car.bay.z]);assert.equal(crowd.length,4)
+ // It stands square in the bay, nose the way the bay faces.
+ assert(Math.abs(Math.sin(car.h)+car.bay.nose)<.05,'heading '+car.h)
+ // Sixteen bays: the seventeenth group walks in at once.
+ for(let i=0;i<15;i++)arrive('adults');assert(bays.every(b=>b.car));let n=crowd.length;arrive('adults');assert.equal(crowd.length,n+1)
+ for(let i=0;i<4000&&cars.some(c=>c.mode==='in');i++)stepCars(.05)
+ assert.equal(cars.filter(c=>c.mode==='parked').length,16);assert.equal(new Set(cars.filter(c=>c.mode==='parked').map(c=>c.bay)).size,16)
+ // When the show closes the cars leave and every bay is free again.
+ ledger.event=null;for(let i=0;i<6000&&cars.some(c=>c.mode==='parked'||c.mode==='out');i++)stepCars(.05)
+ assert(bays.every(b=>!b.car));assert.equal(cars.filter(c=>c.mode==='road').length,5);assert(cars.filter(c=>c.mode==='spare').every(c=>!c.g.visible))
+ // The banner on the building shows only while an event is booked or open.
+ eventSign();assert(!banner.visible);ledger.event={type:0,at:ledger.minute+600};eventSign();assert(banner.visible)
+ ledger.event=keepEv;eventSign();crowd.length=0;crowd.push(...keepCrowd)}

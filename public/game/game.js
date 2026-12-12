@@ -1326,6 +1326,94 @@ function makeArcade(){
   let m=new T.Mesh(new T.PlaneGeometry(1.7,1.9),new T.MeshBasicMaterial({map}));m.position.set(x,1.1,arcadeZ+.06);arcade.add(m)
  }
 }
+// Cars. One model, nose towards +x, about as long as a parking bay and as tall as a visitor's shoulder.
+const carPaint=[0xc33921,0x236684,0xd9d2c0,0x3e4657,0x2f6b4f,0x9aa3a8,0x1f2a33,0xe1aa48,0x8a4a6b,0xf2f2ee]
+function makeCar(colour){
+ let g=new T.Group;begin(g)
+ box(0,1.45,0,11.4,1.8,5,colour);box(-.5,3.1,0,6.2,1.5,4.6,colour);box(-.5,3.95,0,6,.2,4.5,colour)
+ box(-.5,3.1,0,5.4,1.1,4.66,0x26323a);box(-.5,3.1,0,6.26,1.1,4,0x26323a)
+ for(let x of [-3.6,3.6])for(let z of [-2.3,2.3])box(x,.85,z,1.7,.7,1.7,0x1a1a1a,0,1,pi/2)
+ for(let z of [-1.7,1.7]){box(5.72,1.7,z,.08,.5,.9,0xfff3c4);box(-5.72,1.7,z,.08,.5,.9,0xc6271d)}
+ finish();g.visible=false;carpark.add(g)
+ return g
+}
+// Bays are [x, z, nose]: nose 1 points at the road, nose -1 at the building. The aisle between the two rows runs along z = aisleZ.
+const bays=[-1,1].flatMap(s=>[0,1,2,3].flatMap(i=>[{x:s*(10.5+7*i),z:8.5,nose:1},{x:s*(10.5+7*i),z:-18.5,nose:-1}])),aisleZ=-5,nearLane=34.6,farLane=39.4,roadEnd=125,groundY=-3.06
+const cars=[]
+function newCar(set){
+ let c=cars.find(c=>c.mode==='spare')
+ if(!c){c={g:makeCar(carPaint[cars.length%carPaint.length])};cars.push(c)}
+ return Object.assign(c,{x:0,z:0,h:0,speed:0,path:[],bay:null,kind:null,wait:0},set)
+}
+// Through traffic: a handful of cars that pass along the road for ever, each lane in its own direction.
+for(let i=0;i<5;i++)newCar({mode:'road',dir:i%2?-1:1,z:i%2?farLane:nearLane,x:-roadEnd+i*53%250,h:i%2?pi:0,speed:15+i*2.3,cruise:15+i*2.3})
+// A group of visitors arrives by car when a bay is free: the car comes along the road, turns in, parks, and only then do they walk in.
+function arrive(kind){
+ let free=bays.filter(b=>!b.car)
+ if(!free.length)return admit(kind)
+ let b=free[Math.floor(Math.random()*free.length)],s=Math.sign(b.x),queue=cars.filter(c=>c.mode==='in'&&c.z>30).length
+ b.car=newCar({mode:'in',kind,bay:b,x:-roadEnd-queue*17,z:nearLane,h:0,speed:16,
+  path:[{x:-10,z:nearLane},{x:-2.5,z:31.5},{x:0,z:26},{x:0,z:aisleZ+5},{x:s*4.5,z:aisleZ},{x:b.x-s*5,z:aisleZ},{x:b.x,z:aisleZ+b.nose*5},{x:b.x,z:b.z}]})
+}
+// A parked car backs out into the aisle, drives to the road and leaves along the near lane.
+function depart(c){
+ let b=c.bay,s=Math.sign(b.x)
+ c.mode='out';c.path=[{x:b.x,z:aisleZ+b.nose*5,back:true},{x:b.x-s*6,z:aisleZ},{x:s*4.5,z:aisleZ},{x:0,z:aisleZ+5},{x:0,z:26},{x:3,z:31.5},{x:11,z:nearLane},{x:roadEnd,z:nearLane}]
+}
+function stepCars(dt){
+ let open=!!ledger.event?.open
+ for(let c of cars){
+  if(c.mode==='spare')continue
+  if(c.mode==='road'){
+   // Slow for anything close ahead in the same lane, so nothing drives through the car in front.
+   let ahead=cars.some(o=>o!==c&&o.mode!=='spare'&&Math.abs(o.z-c.z)<2.5&&(o.x-c.x)*c.dir>0&&(o.x-c.x)*c.dir<24)
+   c.speed=clamp(c.speed+(ahead?-30:12)*dt,ahead?4:0,c.cruise)
+   c.x+=c.dir*c.speed*dt
+   if(c.x*c.dir>roadEnd){c.x=-c.dir*roadEnd;c.speed=c.cruise}
+  }else if(c.mode==='parked'){
+   // Once the show is over nobody stays long.
+   if(!open)c.wait=Math.min(c.wait,6+c.bay.x%5)
+   if((c.wait-=dt)<=0)depart(c)
+  }else{
+   let goal=c.path[0],dx=goal.x-c.x,dz=goal.z-c.z,far=Math.hypot(dx,dz)
+   let want=c.z>30&&goal.z>30?18:goal.back?4:7.5
+   c.speed=clamp(c.speed+(want>c.speed?10:-22)*dt,2,18)
+   let step=c.speed*dt
+   if(far<=step){
+    c.x=goal.x;c.z=goal.z;c.path.shift()
+    // Clear of the bay, it is free for the next arrival.
+    if(goal.back){c.bay.car=null;c.bay=null}
+    if(!c.path.length){
+     if(c.mode==='in'){c.mode='parked';c.speed=0;c.wait=40+Math.random()*60;admit(c.kind)}
+     else{c.mode='spare';c.g.visible=false}
+    }
+   }else{
+    c.x+=dx/far*step;c.z+=dz/far*step
+    let aim=Math.atan2(-dz,dx)+(goal.back?pi:0),turn=aim-c.h
+    c.h+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*(goal.back?9:4))
+   }
+  }
+  if(c.mode!=='spare'){c.g.visible=true;c.g.position.set(c.x,groundY,c.z);c.g.rotation.y=c.h}
+ }
+}
+// A banner on the front of the building says what is on, or what is coming.
+const banner=new T.Mesh(new T.PlaneGeometry(26,7.4),new T.MeshBasicMaterial()),bannerFace=document.createElement('canvas')
+bannerFace.width=1024;bannerFace.height=292;banner.material.map=new T.CanvasTexture(bannerFace);banner.material.map.colorSpace=T.SRGBColorSpace
+banner.position.set(-21,6.1,-26.55);banner.visible=false;carpark.add(banner)
+let bannerShown=''
+function eventSign(){
+ let ev=ledger.event,key=ev?[ev.type,ev.at,!!ev.open,ev.end].join():''
+ if(key===bannerShown)return
+ bannerShown=key;banner.visible=!!ev
+ if(!ev)return
+ let c=bannerFace.getContext('2d'),open=ev.open
+ c.fillStyle=open?'#b5281f':'#123262';c.fillRect(0,0,1024,292);c.strokeStyle='#ffe1a0';c.lineWidth=10;c.strokeRect(12,12,1000,268)
+ c.textAlign='center';c.fillStyle='#ffe1a0';c.font='bold 44px Arial';c.fillText(open?'OPEN TODAY':'COMING SOON',512,66,960)
+ c.fillStyle='#fff';c.font='900 96px Arial';c.fillText(shows[ev.type].toUpperCase(),512,160,960)
+ c.fillStyle='#ffe1a0';c.font='bold 40px Arial'
+ c.fillText(open?'Until '+timeOf(ev.end)+'   ·   Adults '+money(ticket.adults)+'   ·   Children '+money(ticket.kids)+'   ·   Families '+money(ticket.families):'Doors open '+dayOf(ev.at)+' at '+timeOf(ev.at)+'   ·   Model railways for all ages',512,236,960)
+ banner.material.map.needsUpdate=true
+}
 function makePot(){
  begin(pot)
  box(4.75,-.78,27.1,2.3,4.56,.16,0x143d3d)
@@ -1380,8 +1468,9 @@ function makeOutside(){
  clubSign(0,8.31,-26.22);door(-26.21,'ENTRANCE',true)
  for(let j=0;j<4;j++)box(0,-3.012,-24+j*1.8,4,.038,1.1,0xf1e8ca)
  for(let s of [-1,1]){
-  for(let i=0;i<10;i++)box(s*(6+3*i),-3.041,7,.1,.03,13,0xe4e6d6)
-  box(s*19.5,-3.041,13.5,27,.03,.11,ivory)
+  // Two rows of four bays each side of the middle, one row nose to the building and one nose to the road.
+  for(let i=0;i<5;i++)for(let z of [8.5,-18.5])box(s*(7+7*i),-3.041,z,.14,.03,13,0xe4e6d6)
+  for(let z of [15,-25])box(s*21,-3.041,z,28.14,.03,.14,0xe4e6d6)
   box(s*36,-2.9,0,.45,.45,55,0xb8b8aa)
   for(let z=-25;z<28;z+=2){
    box(36.35*s,-1.51,z,.19,3,.19,0x493f34)
@@ -1389,17 +1478,27 @@ function makeOutside(){
    if(z%4===-1||z%4===3)tree(40*s,z,7+6*rnd())
   }
   for(let z of [-16,16]){
-   box(s*32,1.44,z,.22,9,.22,charcoal,0,1)
-   box(s*31,5.94,z,2.2,.2,.58,charcoal)
-   box(s*30.41,5.8,z,1.04,.12,.48,ivory)
+   box(s*35.3,1.44,z,.22,9,.22,charcoal,0,1)
+   box(s*34.3,5.94,z,2.2,.2,.58,charcoal)
+   box(s*33.71,5.8,z,1.04,.12,.48,ivory)
   }
  }
  for(let i=-18;i<=18;i++){
-  box(i*2,-1.56,27.2,.17,3,.17,charcoal)
-  for(let h of [-2,-1])box(i*2,h,27.2,2,.17,.17,oak)
-  box(i*2,-1.89,28.47,3,2.66,2.57,0x436038,i,3)
-  tree(i*2,35+rnd()*13,6+rnd()*8)
+  // The fence and hedge stop either side of the way in from the road.
+  if(Math.abs(i)>3){
+   box(i*2,-1.56,27.2,.17,3,.17,charcoal)
+   for(let h of [-2,-1])box(i*2,h,27.2,2,.17,.17,oak)
+   box(i*2,-1.89,28.47,3,2.66,2.57,0x436038,i,3)
+  }
+  tree(i*2,49+rnd()*13,6+rnd()*8)
  }
+ // The main road runs past the far side of the car park, with a pavement, a way in and a centre line.
+ box(0,-3.13,37,222,.14,10,0x4a4f52);box(0,-3.13,29.8,12,.14,5,0x595f62)
+ for(let e of [-1,1]){box(e*58.5,-3.08,31.1,105,.24,1.8,0xa3a398);box(e*6.3,-2.9,29.5,.6,.45,5,0xb8b8aa)}
+ box(0,-3.08,42.9,222,.24,1.8,0xa3a398)
+ for(let i=-27;i<=27;i++)box(i*4,-3.041,37,2,.03,.16,0xe4e6d6)
+ for(let e of [-1,1])box(e*58.5,-3.041,32.3,105,.03,.14,0xd9b23a)
+ for(let i=0;i<5;i++)box(-4.4+i*2.2,-3.041,31.9,1.3,.03,.3,0xe4e6d6)
  for(let i=0;i<70;i++){
   let a=i*TAU/70,r=83+rnd()*24
   box(Math.cos(a)*r,-5,Math.sin(a)*r,36,12+rnd()*22,33,i%2?0x6c865d:0x546d55,a,3)
@@ -2463,8 +2562,9 @@ function stepCrowd(dt){
   if(spawnKey!==ev.at){spawnKey=ev.at;arrivals=[];sold=ledger.minute-ev.at<2?{adults:0,kids:0,families:0}:{...now}}
   for(let k in ticket)for(;sold[k]<now[k];sold[k]++)if(arrivals.length<30)arrivals.splice(Math.floor(Math.random()*(arrivals.length+1)),0,k)
   spawnWait-=dt
-  if(spawnWait<=0&&arrivals.length){spawnWait=.3+Math.random()*.6;admit(arrivals.shift())}
+  if(spawnWait<=0&&arrivals.length){spawnWait=.3+Math.random()*.6;arrive(arrivals.shift())}
  }
+ stepCars(dt)
  for(let i=crowd.length-1;i>=0;i--){
   let p=crowd[i],goal=p.path[0]
   p.stay-=dt
@@ -2776,7 +2876,7 @@ if($('arcadeBox').open){requestAnimationFrame(loop);return}
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
-carpark.visible=outside;potSign();cafeArt();dogArt();stepDog(dt,now)
+carpark.visible=outside;potSign();eventSign();cafeArt();dogArt();stepDog(dt,now)
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
