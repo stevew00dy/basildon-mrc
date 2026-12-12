@@ -570,7 +570,7 @@ setMode('Drive')
  assert($('dog').hidden);act('sack');assert.equal(ledger.cash,100);act('dogwater');assert.equal(ledger.dog.water,0)
  for(let k of ['bed','dogfood','dogwater','sack'])assert(dens[6].clicks.some(c=>c[5]===k))
  act('bed');assert($('addBoard').open);assert.equal($('buyTitle').textContent,'Get a club dog');$('accept').onclick()
- assert(ledger.dog.owned);assert.equal(ledger.cash,100-dogDeal.price);assert(!$('addBoard').open);act('bed');assert(!$('addBoard').open)
+ assert(ledger.dog.owned);assert.equal(ledger.cash,100-dogDeal.price);assert(!$('addBoard').open);act('bed');assert(!$('addBoard').open&&$('bedBox').open);$('bedClose').onclick();assert(!$('bedBox').open)
  // Food comes from the sack a scoop at a time. Water is free. A dog that wants a meal takes one at once.
  act('dogfood');assert.equal(ledger.dog.food,0);act('sack');assert.equal(ledger.dog.sack,dogDeal.bag);assert.equal(ledger.cash,100-dogDeal.price-dogDeal.cost)
  act('dogfood');assert.equal(ledger.dog.sack,dogDeal.bag-1);assert.equal(ledger.dog.food,0);assert(ledger.dog.fed>.9)
@@ -595,7 +595,7 @@ setMode('Drive')
  $('dog').onclick();assert.equal(room,6);act('dogwater');assert.equal(dogNeed(),'hungry');act('dogfood');assert.equal(dogNeed(),'');updateHud();assert($('dog').hidden)
  // A save keeps the dog, and a damaged one is put right.
  assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).dog,ledger.dog)
- assert.deepEqual(parseDog({owned:1,follow:"yes",food:99,water:-3,sack:'x',fed:7,wet:NaN}),{owned:true,follow:false,food:dogDeal.bowl,water:0,sack:0,fed:1,wet:1});assert.deepEqual(parseLedger({...blankLedger(),dog:undefined}).dog,blankDog())
+ assert.deepEqual(parseDog({owned:1,follow:"yes",food:99,water:-3,sack:'x',fed:7,wet:NaN}),{owned:true,name:"",follow:false,food:dogDeal.bowl,water:0,sack:0,fed:1,wet:1});assert.deepEqual(parseLedger({...blankLedger(),dog:undefined}).dog,blankDog())
  ledger=keepL;dogAt.room=-1;setMode('Drive');updateHud();save()}
 // Outside: traffic keeps to the road, visitors' cars park in a free bay before the group walks in, and leave afterwards.
 {let keepEv=ledger.event,keepCrowd=crowd.splice(0),through=cars.filter(c=>c.mode==='road')
@@ -992,3 +992,17 @@ console.log('Club records passed')
  warehouse.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);m.decompose(p,q,k);if(Math.abs(p.y-2.6)<.01&&Math.abs(Math.abs(p.z)-27.1)<.01&&k.x>2&&k.x<12)(spans[Math.sign(p.z)]??=[]).push([p.x-k.x/2,p.x+k.x/2])}})
  for(let s of [-1,1]){let list=spans[s].sort((a,b)=>a[0]-b[0]);assert(list[0][0]<-37.5&&list.at(-1)[1]>37.5,'rail reaches both corners');for(let i=1;i<list.length;i++)assert(list[i][0]-list[i-1][1]<.4||list[i-1][1]<0&&list[i][0]>0,'no gap in the rail but the doorway')}}
 console.log('Wall rail passed')
+
+// Clicking the bed of a dog the club owns lets it be renamed. The new name is used everywhere and is kept in a save.
+{let keep=JSON.stringify(ledger.dog);setMode('Hall');Object.assign(ledger.dog,{owned:true,name:'',fed:1,wet:1,follow:false});assert.equal(dogName(),'Buffer')
+ act('bed');assert($('bedBox').open&&modal());assert.equal($('petName').value,'Buffer');assert(/Buffer is happy · Food bowl/.test($('bedNote').textContent))
+ $('petName').value='  Rex <b>  the   2nd ';$('petSave').onclick();assert(!$('bedBox').open);assert.equal(dogName(),'Rex b the 2nd');assert(/Buffer is now called Rex b the 2nd/.test($('notice').textContent))
+ $('petName').value='Shunter';renameDog();assert.equal(ledger.dog.name,'Shunter')
+ dogMenu();assert.equal($('dogName').textContent,'Shunter');assert(/Shunter is roaming/.test($('dogNote').textContent));$('dogBox').close()
+ ledger.dog.fed=0;updateHud();assert(/Shunter is hungry/.test($('dog').textContent));ledger.dog.fed=1
+ assert.equal(parseDog(JSON.parse(JSON.stringify(ledger.dog))).name,'Shunter');assert.equal(parseDog({owned:true,name:'x'.repeat(99)}).name.length,16);assert.equal(parseDog({owned:true,name:7}).name,'')
+ // An empty name goes back to the one it came with. A club without a dog is still offered one.
+ act('bed');$('petName').value='   ';$('petSave').onclick();assert.equal(dogName(),'Buffer');assert.equal(ledger.dog.name,'')
+ ledger.dog.owned=false;act('bed');assert(!$('bedBox').open);assert($('addBoard').open);$('addBoard').close()
+ ledger.dog=parseDog(JSON.parse(keep));updateHud()}
+console.log('Dog rename passed')
