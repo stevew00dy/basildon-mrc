@@ -633,8 +633,6 @@ function updateHud(){
  // An alert shows while its problem lasts. Clicking it puts it away until the problem is fixed or changes. raise(id, key) takes
  // the problem as a string, empty for none, and shows the alert unless that same problem has been put away.
  const raise=(id,key)=>{if(!key)delete hushed[id];alerts[id]=key;$(id).hidden=!key||hushed[id]===key}
- raise('gifts',ledger.donations?'waiting':'')
- $('gifts').textContent='Donations box · '+money(ledger.donations)+' to collect'
  // While a show is open the tea room says what it has run out of.
  let dry=[...Object.keys(menu),'milk'].filter(k=>!ledger.cafe[k])
  raise('cafe',ledger.cafe.hatch&&ev?.open&&dry.length?dry.join():'')
@@ -651,13 +649,6 @@ const hushed={},alerts={}
 // Puts an alert away. It comes back when its problem is fixed and happens again, or changes.
 function dismiss(id){hushed[id]=alerts[id];$(id).hidden=true}
 for(let b of document.querySelectorAll?.('#flags .x')||[])b.onclick=()=>dismiss(b.dataset.for)
-// The donations button walks the player to the box. The money is collected by clicking the box itself.
-$('gifts').onclick=()=>{
- dismiss('gifts')
- if(mode!=='Hall')setMode('Hall')
- enter(1);walk.set(4.75,2.32,20.5);yaw=pi;pitch=.3
- notice('Click the donations box to collect '+money(ledger.donations))
-}
 // The alert opens the first broken table, or says how to fix the one already open.
 $('alert').onclick=()=>{
  let q=tables.find(q=>q.d.fault&&q!==t)||tables.find(q=>q.d.fault)

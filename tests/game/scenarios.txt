@@ -307,9 +307,8 @@ walk.set(1,2.32,24.5);cam.position.copy(walk);cam.lookAt(3.9,-.6,26.5);cam.updat
  let held=0,seenGift=false
  for(let i=0;i<4000&&crowd.length;i++){stepCrowd(.05);inHall(p);if(p.hold>0){held++;assert(Math.abs(p.x-4.75)<1&&p.z>25)}seenGift||=p.gift&&p.feeTime>0}
  assert(!crowd.length&&held>20&&seenGift);assert.equal(ledger.donations,sum+1)
- assert($('gifts').textContent.includes(money(sum+1)))
- select(0);$('gifts').onclick();assert.equal(mode,'Hall');assert.equal(room,1);walkView();cam.updateMatrixWorld();assert.equal(aimed(),'pot')
- act('pot');assert.equal(ledger.donations,0);assert($('gifts').hidden)}
+ // Nothing in the interface announces or collects donations. The box itself is clicked.
+ act('pot');assert.equal(ledger.donations,0)}
 assert.equal(parseLedger({...ledger,donations:undefined}).donations,0);assert.equal(parseLedger({...ledger,donations:12.5}).donations,12)
 // A model shows the ground it will cover before it is placed.
 let f=footprint('House',.65);assert(f[2]-f[0]>1.5&&f[2]-f[0]<2.3&&f[3]-f[1]>1&&f[3]-f[1]<2)
@@ -668,9 +667,6 @@ assert.deepEqual([1,2,3,4,5,6].map(aisle),['across','across','along',null,null,n
  ledger.minute=keepMinute;ledger.loan=keepLoan;ledger.cash=keepCash;officeWas=null;enter(keepRoom);walk.copy(keepWalk)}
 // Alerts can be put away, come back when the problem changes, and clear when it is fixed.
 {let keep=ledger.donations
- ledger.donations=5;updateHud();assert(!$('gifts').hidden);dismiss('gifts');assert($('gifts').hidden)
- ledger.donations=9;updateHud();assert($('gifts').hidden,'stays away while the same problem lasts')
- ledger.donations=0;updateHud();assert($('gifts').hidden);ledger.donations=3;updateHud();assert(!$('gifts').hidden,'back after being fixed and happening again')
  let q=tables[0],was=q.d.fault;q.d.fault=[0,0,'blocked'];updateHud();assert(!$('alert').hidden);dismiss('alert');updateHud();assert($('alert').hidden)
  // A different fault is a different problem, so the alert returns.
  q.d.fault=[0,0,'derail'];updateHud();assert(!$('alert').hidden)
