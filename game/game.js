@@ -1012,6 +1012,8 @@ function save(){
 }
 let staging=null
 function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open||$('dogBox').open}
+// The house button puts the player just inside the front door of Hall 1, from any room or any table.
+$('home').onclick=()=>{if(mode!=='Hall')setMode('Hall');enter(1);notice('You are at the front door')}
 $('settings').onclick=()=>{
  keys={};staging=null;$('restoreInput').value='';$('restoreConfirm').hidden=true
  $('saveReport').textContent=saveError?'Local storage unavailable. Download a backup before leaving.':'This browser saves your tables, names and scenery automatically.'
