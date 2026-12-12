@@ -5,9 +5,8 @@ assert.equal(pads.children.length,3)
 let start=walk.clone()
 keys={w:true,shift:true};move(.1);keys={}
 assert.equal(start.distanceTo(walk),1.5)
-act('front');loop(last+16)
-assert(carpark.visible&&!warehouse.visible&&!t.g.visible)
-act('front');loop(last+16);assert.equal(room,1)
+// The front door of the first hall is only an entrance.
+act('front');loop(last+16);assert.equal(room,1);assert(warehouse.visible)
 cam.updateMatrixWorld()
 for(let n of [1,2,3,4]){
  let p=positionFor(n);if(n!==1)p.y=-3.03;p.project(cam)
@@ -25,7 +24,7 @@ act(3);assert($('accept').disabled);$('accept').onclick();assert.equal(data.leng
 act(2);$('boardName').value='Steve’s line';$('accept').onclick();assert.equal(t.d.name,'Steve’s line');assert.equal(ledger.cash,25)
 assert.equal(t.num,2);assert(t.d.tunnel)
 function book(k){
- $('events').onclick();$('showType').value=k;$('when').value=30;office()
+ $('events').onclick();eventPick=k;$('when').value=30;office()
  assert(!$('book').disabled);$('book').onclick()
 }
 book(0)
@@ -73,7 +72,7 @@ for(let n of [4,3,9,8,6,7,5]){
 }
 assert.equal(tables.length,8)
 assert(milestones().every(([,v,m])=>v>=m)||ledger.shows<10)
-console.log('Events, purchases, payouts, both halls, pause and car park passed',ledger.shows)
+console.log('Events, purchases, payouts, both halls and pause passed',ledger.shows)
 for(let i=0;i<8;i++){
  select(i)
  for(let modeName of ['Drive','Build','Hall']){
