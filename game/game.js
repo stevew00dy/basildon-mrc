@@ -1362,8 +1362,8 @@ function poster(x,y,z,w,h,ang,{title,rows=[],photo,share=.45,paper='#fff6da',ink
 // solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
 const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench'],[-11.5,10.4,1.9,-1.7,1.5,'bed'],[-8.3,11.1,.6,-2,.6,'dogfood'],[-6.9,11.1,.6,-2,.6,'dogwater'],[-14.7,10.7,.9,-.6,.9,'sack'],[10.3,-11.2,1.8,1.4,1.2,'decor']],solid:[[10.3,-11.3,1.8,1.1],[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
  7:{g:new T.Group,clicks:[[0,-6.5,3.7,1.6,1.6,'desk']],solid:[[0,-6.5,3.7,1.5],[0,-9.6,1.1,1],[-15.5,-6,1.2,5.2],[15.5,-3,1.2,6.2],[-11,8.5,2.2,1.2]]},
- 8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[-10.58,5.8,1.2,1.5,1.3,'milk'],[.9,-7.5,1.9,.3,1.3,'mug'],[11.3,3.2,.8,3.4,2.6,'hatch']],
-  solid:[[0,-7.58,8.4,1.3],[-10.78,-1.5,1.2,4.3],[-10.58,5.8,1.2,1.3],[-5,3.5,2.7,2.7],[5.5,-1.5,2.7,2.7],[10.95,3.2,1.05,2.7]]}}
+ 8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[-10.58,5.8,1.2,1.5,1.3,'milk'],[.9,-7.5,1.9,.3,1.3,'mug'],[11.3,0,.8,3.4,5.2,'hatch']],
+  solid:[[0,-7.58,8.4,1.3],[-10.78,-1.5,1.2,4.3],[-10.58,5.8,1.2,1.3],[-5,3.5,2.7,2.7],[5.5,-1.5,2.7,2.7],[10.95,0,1.05,5.3]]}}
 function makeDens(){
  const F=-3.05,wall={6:0xd8d2c4,7:0xcfd9d6,8:0xefe6cf},floor={6:0x8d7557,7:0x35585a,8:0xb9b3a4}
  const skirt=(x,z,w,d)=>box(x,F+.35,z,w,.7,d,0x2f4a4c)
@@ -1487,9 +1487,11 @@ function makeDens(){
 }
 makeDens()
 // The serving hatch is drawn twice: from inside the tea room, and on the left wall of Hall 1 where visitors queue.
-// The tea room lies behind that wall, so the two are the same place seen from either side.
+// The tea room lies behind that wall. The hatch is 10.4 wide. In the hall it is centred one column bay along from the
+// corner, with wall either side of it between the workshop door and the end of the hall; in the tea room it is centred on
+// the wall. The two views are painted, not seen through, so the two halves need not line up exactly.
 // It is rebuilt whenever it is bought or the stock behind it changes.
-const cafeIn=new T.Group,cafeOut=new T.Group,hatchAt=-23
+const cafeIn=new T.Group,cafeOut=new T.Group,hatchAt=-17,hatchHalf=5.2
 dens[8].g.add(cafeIn);scene.add(cafeOut)
 let cafeShown=''
 // The dog's corner of the workshop is redrawn whenever the bowls, the sack or the dog change.
@@ -1578,35 +1580,36 @@ function cafeArt(){
  let c=ledger.cafe,key=JSON.stringify(c)
  if(key===cafeShown)return
  cafeShown=key
- const H=3.2,X=-37.8,Z=hatchAt,stock='TEA '+c.tea+'   ·   COFFEE '+c.coffee+'   ·   SNACKS '+c.snacks+'   ·   MILK '+c.milk,drinks=c.milk?c.tea+c.coffee:0,deal='SERVING HATCH   ·   '+money(hatchPrice)+'   ·   CLICK TO BUY'
+ const H=0,X=-37.5,Z=hatchAt,stock='TEA '+c.tea+'   ·   COFFEE '+c.coffee+'   ·   SNACKS '+c.snacks+'   ·   MILK '+c.milk,drinks=c.milk?c.tea+c.coffee:0,deal='SERVING HATCH   ·   '+money(hatchPrice)+'   ·   CLICK TO BUY'
  clear(cafeIn);clear(cafeOut)
  begin(cafeIn)
- box(11.9,1.2,H,.16,4.4,5.4,0x143d3d);box(11,-.75,H,1.9,.2,5.4,0xb98a55);box(11.15,-1.95,H,1.5,2.2,5.1,0xe6dfcd)
+ box(11.9,1.2,H,.16,4.4,10.6,0x143d3d);box(11,-.75,H,1.9,.2,10.6,0xb98a55);box(11.15,-1.95,H,1.5,2.2,10.3,0xe6dfcd)
  if(c.hatch){
   // Open: the hall beyond is painted in, and what is ready to serve waits on the counter.
-  box(11.8,1.2,H,.06,3.7,4.7,0x7d8a88);box(11.77,-.2,H,.05,.9,4.7,0x69736f);for(let z of [-1.6,0,1.6])box(11.76,1.2,H+z,.05,3.7,.25,0x39444a)
-  for(let i=0;i<Math.min(8,drinks);i++)box(10.5+(i%2)*.5,-.47,H-2.1+i*.36,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
-  for(let i=0;i<Math.min(3,c.snacks);i++)box(10.7,-.5,H+1.1+i*.5,.7,.3,.4,[0xe1aa48,0x236684][i%2])
- }else{box(11.8,1.2,H,.08,3.7,4.7,0x8c9aa0);for(let y=-.5;y<3;y+=.45)box(11.74,y,H,.04,.05,4.7,0x6f7c82)}
+  box(11.8,1.2,H,.06,3.7,9.9,0x7d8a88);box(11.77,-.2,H,.05,.9,9.9,0x69736f);for(let z of [-3.3,-1.65,0,1.65,3.3])box(11.76,1.2,H+z,.05,3.7,.25,0x39444a)
+  for(let i=0;i<Math.min(8,drinks);i++)box(10.5+(i%2)*.5,-.47,H-4.4+i*.4,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
+  for(let i=0;i<Math.min(3,c.snacks);i++)box(10.7,-.5,H+2.6+i*.6,.7,.3,.4,[0xe1aa48,0x236684][i%2])
+ }else{box(11.8,1.2,H,.08,3.7,9.9,0x8c9aa0);for(let y=-.5;y<3;y+=.45)box(11.74,y,H,.04,.05,9.9,0x6f7c82)}
  sign(c.hatch?stock:deal,11.75,3.95,H,5.2,.7,'#0d3434','#ffe1a0',-pi/2)
  // Bottles on top of the fridge show how much milk is in it.
  for(let i=0;i<Math.ceil(c.milk/10);i++){box(-10.6,1.78,5+i*.5,.3,.64,.3,0xffffff,0,1);box(-10.6,2.14,5+i*.5,.2,.1,.2,0x174f85,0,1)}
  finish();cafeIn.traverse(m=>{m.castShadow=false})
  begin(cafeOut)
- box(X+.1,1.1,Z,.3,4.5,5.2,0x143d3d)
+ // The surround is thick enough to bury the two wall columns that stand within the hatch's width.
+ box(X-.05,1.1,Z,.6,4.5,10.4,0x143d3d)
  if(c.hatch){
   // Open: the tea room is painted in behind a counter with an awning over it.
-  box(X+.27,1.25,Z,.06,3.5,4.5,0xefe6cf);box(X+.31,2.3,Z,.05,.1,4.5,0x8a633b)
-  for(let i=0;i<6;i++)box(X+.33,2.65,Z-1.8+i*.72,.05,.55,.42,[0xc33921,0xe1aa48,0x236684][i%3])
-  box(X+.33,.45,Z+1.3,.06,1.5,.9,0xb9c1c4);box(X+.33,.35,Z-1.2,.06,1.3,1.4,0x2a2f33)
-  box(X+.8,-.6,Z,1.5,.2,5.2,0xb98a55);for(let s of [-1,1])box(X+.6,-1.1,Z+s*2.2,1,.8,.14,0x143d3d)
-  for(let i=0;i<Math.min(5,drinks);i++)box(X+1,-.32,Z-1.9+i*.5,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
-  if(c.snacks){box(X+.9,-.45,Z+1.5,.9,.1,.9,0xfff6da,0,1);box(X+.9,-.25,Z+1.5,.7,.3,.7,0xb46748,0,1)}
-  for(let i=0;i<8;i++)box(X+1,3.75,Z-2.3+i*.657,1.9,.12,.66,i%2?0xfff6da:0xc33921,0,0,0,-.3)
+  box(X+.27,1.25,Z,.06,3.5,9.7,0xefe6cf);box(X+.31,2.3,Z,.05,.1,9.7,0x8a633b)
+  for(let i=0;i<13;i++)box(X+.33,2.65,Z-4.32+i*.72,.05,.55,.42,[0xc33921,0xe1aa48,0x236684][i%3])
+  box(X+.33,.45,Z+1.5,.06,1.5,.9,0xb9c1c4);box(X+.33,.35,Z-1.4,.06,1.3,1.4,0x2a2f33)
+  box(X+.8,-.6,Z,1.5,.2,10.4,0xb98a55);for(let s of [-1,0,1])box(X+.6,-1.1,Z+s*4.8,1,.8,.14,0x143d3d)
+  for(let i=0;i<Math.min(8,drinks);i++)box(X+1,-.32,Z-2.3+i*.5,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
+  if(c.snacks){box(X+.9,-.45,Z+2.2,.9,.1,.9,0xfff6da,0,1);box(X+.9,-.25,Z+2.2,.7,.3,.7,0xb46748,0,1)}
+  for(let i=0;i<16;i++)box(X+1,3.75,Z-4.93+i*.657,1.9,.12,.66,i%2?0xfff6da:0xc33921,0,0,0,-.3)
   sign('TEA '+money(menu.tea.price)+'   ·   COFFEE '+money(menu.coffee.price)+'   ·   SNACKS '+money(menu.snacks.price),X+.3,4.7,Z,5.2,.74,'#0d3434','#ffe1a0',pi/2)
   if(!drinks&&!c.snacks)sign('SOLD OUT',X+.34,1.3,Z,3.6,.8,'#c22a1c','#fff',pi/2)
  }else{
-  box(X+.27,1.25,Z,.08,3.5,4.5,0x8c9aa0);for(let y=-.3;y<3;y+=.45)box(X+.33,y,Z,.04,.05,4.5,0x6f7c82)
+  box(X+.27,1.25,Z,.08,3.5,9.7,0x8c9aa0);for(let y=-.3;y<3;y+=.45)box(X+.33,y,Z,.04,.05,9.7,0x6f7c82)
   sign(deal,X+.3,4.1,Z,5.2,.74,'#0d3434','#ffe1a0',pi/2)
  }
  finish()
@@ -2046,7 +2049,7 @@ function aimed(e){
    test(p.x,p.z,side?.4:4,5.28,side?4:.4,w)
   }
   // The box stands against the entrance wall, so it wins over the door behind it.
-  if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot',2),test(-37.2,hatchAt,.9,3.4,2.6,'hatch')
+  if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot',2),test(-37.2,hatchAt,.9,3.4,hatchHalf,'hatch')
   for(let [x,z,w,h,l,key] of dens[room]?.clicks||[])test(x,z,w,h,l,key)
   if(room===3)for(let [key,,,x] of cabinets)test(x,arcadeZ,1.1,3.05,1,key)
   staff.forEach((p,i)=>{if(p.room===room)test(p.x,p.z,.65,floorY+6*p.s,.65,'staff'+i,.3)})
@@ -3054,7 +3057,7 @@ let potTold=null,cafeTold=null
 // The share of arriving groups who go to the hatch first, and of the rest who stop there as they leave.
 const thirst=.3
 // From the middle aisle of Hall 1 to the hatch and back. The rear aisle is clear of every table.
-const teaStop=x=>[{x,z:-22.6},{x:-33,z:-22.6},{x:-35.7,z:hatchAt+(Math.random()-.5)*2.4,buy:true},{x:-33,z:-22.6},{x,z:-22.6}]
+const teaStop=x=>[{x,z:-22.6},{x:-33,z:-22.6},{x:-35.4,z:hatchAt+(Math.random()-.5)*7,buy:true},{x:-33,z:-22.6},{x,z:-22.6}]
 // A visitor at the hatch buys one thing that is in stock, and goes without when nothing is.
 function serve(p){
  let c=ledger.cafe,left=Object.keys(menu).filter(k=>c[k]>0&&(k==='snacks'||c.milk>0)),key=ledger.shows-(ledger.event?0:1)
