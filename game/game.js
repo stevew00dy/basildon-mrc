@@ -527,21 +527,30 @@ function updateHud(){
  if(mode==='Build'&&$('score'))$('score').innerHTML=scoreCard(t)
  $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table')+(data.some(d=>d.fault)?' · '+data.filter(d=>d.fault).length+' with broken track':''):t.d.fault?(t.d.fault[2]==='sharp'?'Derailed · Ease the corner in Build':t.d.fault[2]==='derail'?'Derailed · Click the red marker':'Track broken · Click the red marker'):(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
  $('events').textContent=ev?'Show open':'Events'
- $('gifts').hidden=!ledger.donations
+ // An alert shows while its problem lasts. Clicking it puts it away until the problem is fixed or changes. raise(id, key) takes
+ // the problem as a string, empty for none, and shows the alert unless that same problem has been put away.
+ const raise=(id,key)=>{if(!key)delete hushed[id];alerts[id]=key;$(id).hidden=!key||hushed[id]===key}
+ raise('gifts',ledger.donations?'waiting':'')
  $('gifts').textContent='Donations box · '+money(ledger.donations)+' to collect'
  // While a show is open the tea room says what it has run out of.
  let dry=[...Object.keys(menu),'milk'].filter(k=>!ledger.cafe[k])
- $('cafe').hidden=!(ledger.cafe.hatch&&ev?.open&&dry.length)
+ raise('cafe',ledger.cafe.hatch&&ev?.open&&dry.length?dry.join():'')
  $('cafe').textContent='Tea room · Out of '+dry.join(', ')
- $('dog').hidden=!dogNeed()
+ raise('dog',dogNeed())
  $('dog').textContent='🐕 '+dogDeal.name+' is '+dogNeed()
  // The alert stays up in every mode for as long as any table has broken track.
  let bad=tables.filter(q=>q.d.fault)
- $('alert').hidden=!bad.length
+ raise('alert',bad.map(q=>q.num+q.d.fault[2]).join())
+ tableList()
  if(bad.length)$('alert').textContent='⚠ '+(bad.every(q=>['sharp','derail'].includes(q.d.fault[2]))?'Derailed':'Track broken')+' · Table '+bad.map(q=>tag(q.num)).join(', ')+(ev?.open?' · Visitors are watching':'')
 }
+const hushed={},alerts={}
+// Puts an alert away. It comes back when its problem is fixed and happens again, or changes.
+function dismiss(id){hushed[id]=alerts[id];$(id).hidden=true}
+for(let b of document.querySelectorAll?.('#flags .x')||[])b.onclick=()=>dismiss(b.dataset.for)
 // The donations button walks the player to the box. The money is collected by clicking the box itself.
 $('gifts').onclick=()=>{
+ dismiss('gifts')
  if(mode!=='Hall')setMode('Hall')
  enter(1);walk.set(4.75,2.32,20.5);yaw=pi;pitch=.3
  notice('Click the donations box to collect '+money(ledger.donations))
@@ -550,6 +559,7 @@ $('gifts').onclick=()=>{
 $('alert').onclick=()=>{
  let q=tables.find(q=>q.d.fault&&q!==t)||tables.find(q=>q.d.fault)
  if(!q)return
+ dismiss('alert')
  if(q!==t||mode==='Hall')select(tables.indexOf(q))
  let kind=q.d.fault[2]
  notice('Table '+tag(q.num)+' · '+(kind==='sharp'?'The train came off at a corner too sharp for it · Ease the corner in Build':kind==='derail'?'The train came off the rails · Click the red marker to put it back':'Click the red marker on the track to repair it for '+money(repairCost(q))))
@@ -1847,11 +1857,13 @@ function expansion(){
  if(opened.length<4)notice((has(2)?'Every table is taken · Open another hall from Hall 2':'Hall 1 is full · Walk to the far door to open Hall 2'))
 }
 $('dog').onclick=()=>{
+ dismiss('dog')
  if(mode!=='Hall')setMode('Hall')
  enter(6);walk.set(-9.5,2.32,6);yaw=pi;pitch=.5
  notice('Click the sack to buy dog food, the food bowl to serve a scoop and the water bowl to fill it')
 }
 $('cafe').onclick=()=>{
+ dismiss('cafe')
  if(mode!=='Hall')setMode('Hall')
  enter(8);notice('Click the urn, the coffee machine, the snack shelf or the fridge to stock up')
 }
@@ -2890,9 +2902,32 @@ function junction(p){
  list.push(br);draft=null;t.set=null
  notice('Junction built · Set the points in Drive')
 }
-function list(){updateExpansion();$('layout').replaceChildren(...data.map((d,i)=>new Option(tag(d.bay)+'   '+d.name,i)));$('layout').value=idx;$('credit').innerHTML=data.some(d=>d.osm)?'<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>':''}
+// The table list is a button that opens a menu drawn in the game's own style. A red dot marks every table with a fault,
+// and the button carries one too while any table has a fault, so the problem shows before the menu is opened.
+let listShown=''
+const safe=v=>String(v).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';')
+function tableList(){
+ let key=idx+'|'+data.map(d=>d.bay+d.name+(d.fault?d.fault[2]:'')).join('|')
+ if(key===listShown)return
+ listShown=key
+ let d=data[idx]
+ $('layout').innerHTML=(data.some(d=>d.fault)?'<i class=dot></i>':'')+'<span>'+safe(tag(d.bay)+'   '+d.name)+'</span><b>▾</b>'
+ $('tableMenu').innerHTML=data.map((d,i)=>'<button data-i='+i+' class="'+(i===idx?'on':'')+'">'+(d.fault?'<i class=dot></i>':'<i></i>')+'<span>'+safe(tag(d.bay)+'   '+d.name)+'</span><small>'+(d.fault?(['sharp','derail'].includes(d.fault[2])?'Derailed':'Track broken')+' · ':'')+'Hall '+hallFor(d.bay)+'</small></button>').join('')
+ for(let b of $('tableMenu').children)b.onclick=()=>{$('tableMenu').hidden=true;goTable(+b.dataset.i)}
+}
+// Picking a table from the list takes the player to stand at it in its hall.
+function goTable(i){
+ if(mode==='Build'){build(t);mode='Drive'}
+ idx=i;t=tables[idx];currentBay=t.num;history=[];future=[];list();setMode('Hall');standBy(t);updateHud();save()
+ let f=t.d.fault
+ notice('Table '+tag(t.num)+' · '+t.d.name+(f?' · '+(f[2]==='sharp'?'Derailed at a sharp corner · Ease it in Build':f[2]==='derail'?'Derailed · Click the table, then the red marker':'Track broken · Click the table to repair it'):''))
+}
+function list(){updateExpansion();tableList();$('credit').innerHTML=data.some(d=>d.osm)?'<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>':''}
 function select(i){if(mode==="Build"){build(t);mode="Drive"}idx=+i;t=tables[idx];currentBay=t.num;history=[];future=[];list();setMode('Drive');save()}
-$('layout').onchange=e=>select(e.target.value)
+$('layout').onclick=()=>{$('tableMenu').hidden=!$('tableMenu').hidden}
+// A click anywhere else, or Esc, closes the menu.
+globalThis.addEventListener?.('pointerdown',e=>{if(!e.target.closest?.('#layout,#tableMenu'))$('tableMenu').hidden=true})
+globalThis.addEventListener?.('keydown',e=>{if(e.key==='Escape')$('tableMenu').hidden=true})
 $('pause').onclick=()=>{paused=ledger.paused=!paused;updateHud();save()}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 // The table nearest to where the player stands, among those in the room they are in.
