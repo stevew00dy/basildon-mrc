@@ -127,9 +127,11 @@ function ridge(t){
 // These three playable interpretations use the club's listed names, themes and gauges.
 for(let [source,name,gauge,theme] of [[1,'Dinas Mawddwy','O','Welsh branch line · 1930s GWR'],[4,'Kadeleigh','OO','Country station'],[2,'Felsham Road','OO','Branch line halt']]){
  let preset=choices.length
- choices.push([name,theme+' · Inspired by the BMRC layout'])
+ choices.push([name,theme+' · Inspired by the BMRC layout',true])
  defaults.push({...structuredClone(defaults[source]),preset,name,gauge,stock:'Steam',paint:'#245037'})
 }
+// The club's own layouts, as listed on its website, come first wherever a layout is chosen.
+const layoutOptions=()=>choices.map(([s,,club],i)=>[club?0:1,new Option(club?'Club layout · '+s:s,i)]).sort((a,b)=>a[0]-b[0]).map(o=>o[1])
 const gauges={Z:[220,6.5],N:[148,9],OO9:[76,9],HO:[87,16.5],OO:[76,16.5],O:[43,32],'O-16.5':[43,16.5]}
 const gaugeOptions=Object.entries(gauges).map(([g,[scale,mm]])=>'<option value="'+g+'">'+g+' · 1∶'+scale+' · '+mm+' mm</option>').join('')
 const exists=(obj,k)=>Object.prototype.hasOwnProperty.call(obj,k)
@@ -804,8 +806,9 @@ function offer(n){
  $('level').textContent=money(ledger.cash)+' available'
  $('buyTitle').textContent=n===9?'Open a second hall':'Buy table 0'+n
  $('buyFields').hidden=n===9
- $('theme').replaceChildren(...choices.map(([s],i)=>new Option(s,i)),new Option('Empty landscape',-1),...archived.map((a,i)=>new Option('Saved · '+a.name,100+i)))
- $('theme').value=String((n-1)%choices.length)
+ $('theme').replaceChildren(...layoutOptions(),new Option('Empty landscape',-1),...archived.map((a,i)=>new Option('Saved · '+a.name,100+i)))
+ let own=choices.findIndex(([,,club],i)=>club&&!data.some(d=>d.preset===i))
+ $('theme').value=String(own>=0?own:(n-1)%choices.length)
  $('newGauge').innerHTML=gaugeOptions
  $('boardName').value=''
  ;($('theme').onchange=()=>{
@@ -1715,7 +1718,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  $('fit').onclick=fit
  $('gauge').value=t.d.gauge||'OO'
  $('gauge').onchange=()=>{snapshot();t.d.gauge=$('gauge').value;build(t);markers();save();updateHud()}
- $('template').replaceChildren(...choices.map(([s],i)=>new Option(s,i)))
+ $('template').replaceChildren(...layoutOptions())
  $('template').value=t.d.preset??t.d.style
  $('applyScene').onclick=()=>{snapshot();replace(newBoard(+$('template').value));editor()}
  $('place').onchange=e=>$('coords').value=e.target.value
