@@ -540,3 +540,30 @@ setMode('Drive')
  $('arcadeBox').open=true;assert(modal());$('arcadeBox').open=false;assert(!modal())
  enter(1);walk.set(-30,2.32,-20);yaw=0;walkView();cam.updateMatrixWorld();assert(!cabinets.some(c=>c[0]===aimed()))
  delete globalThis.arcadeGames;opened=keepOpen;setMode('Drive')}
+// The club dog: bought from the bed in the workshop, fed from the sack, watered from the bowl, and saved.
+{let keepL=structuredClone(ledger),was=giving().chance
+ ledger.cash=100;ledger.dog=blankDog();setMode('Hall');enter(6);noticeTime=0
+ assert($('dog').hidden);act('sack');assert.equal(ledger.cash,100);act('dogwater');assert.equal(ledger.dog.water,0)
+ for(let k of ['bed','dogfood','dogwater','sack'])assert(dens[6].clicks.some(c=>c[5]===k))
+ act('bed');assert($('addBoard').open);assert.equal($('buyTitle').textContent,'Get a club dog');$('accept').onclick()
+ assert(ledger.dog.owned);assert.equal(ledger.cash,100-dogDeal.price);assert(!$('addBoard').open);act('bed');assert(!$('addBoard').open)
+ // Food comes from the sack a scoop at a time. Water is free. A dog that wants a meal takes one at once.
+ act('dogfood');assert.equal(ledger.dog.food,0);act('sack');assert.equal(ledger.dog.sack,dogDeal.bag);assert.equal(ledger.cash,100-dogDeal.price-dogDeal.cost)
+ act('dogfood');assert.equal(ledger.dog.sack,dogDeal.bag-1);assert.equal(ledger.dog.food,0);assert(ledger.dog.fed>.9)
+ for(let i=0;i<6;i++)act('dogfood');assert.equal(ledger.dog.food,dogDeal.bowl);assert.equal(ledger.dog.sack,dogDeal.bag-1-dogDeal.bowl)
+ act('dogwater');assert.equal(ledger.dog.water,dogDeal.bowl-1);assert(ledger.dog.wet>.9)
+ act('sack');act('sack');assert(ledger.dog.sack<=dogDeal.most)
+ // A content dog follows the player, never through a table, and raises the chance of a donation by a quarter.
+ assert.equal(dogNeed(),'');assert(Math.abs(giving().chance-was*1.25)<1e-9)
+ enter(1);stepDog(.05,0);assert.equal(dogAt.room,1);assert(Math.hypot(dogAt.x-walk.x,dogAt.z-walk.z)<6)
+ walk.set(-15,2.32,-22);for(let i=0;i<400;i++){stepDog(.05,i);assert(!tables.some(({g,num,hx,hz})=>hallFor(num)===1&&Math.abs(g.position.x-dogAt.x)<hx+.5&&Math.abs(g.position.z-dogAt.z)<hz+.5))}
+ assert(Math.hypot(dogAt.x-walk.x,dogAt.z-walk.z)<7.1);stage(1);assert(dog.visible);stage(2);assert(!dog.visible)
+ // The bowls empty over the day. With both empty the dog goes hungry and thirsty, stays on its bed and the flag shows.
+ let said=0;for(let i=0;i<3000;i++)dogMinute()
+ assert.equal(ledger.dog.food,0);assert.equal(ledger.dog.water,0);assert.equal(dogNeed(),'hungry and thirsty');updateHud();assert(!$('dog').hidden)
+ assert.equal(giving().chance,was);stepDog(.05,0);assert.equal(dogAt.room,6);assert.deepEqual([dogAt.x,dogAt.z],bedSpot)
+ $('dog').onclick();assert.equal(room,6);act('dogwater');assert.equal(dogNeed(),'hungry');act('dogfood');assert.equal(dogNeed(),'');updateHud();assert($('dog').hidden)
+ // A save keeps the dog, and a damaged one is put right.
+ assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).dog,ledger.dog)
+ assert.deepEqual(parseDog({owned:1,food:99,water:-3,sack:'x',fed:7,wet:NaN}),{owned:true,food:dogDeal.bowl,water:0,sack:0,fed:1,wet:1});assert.deepEqual(parseLedger({...blankLedger(),dog:undefined}).dog,blankDog())
+ ledger=keepL;dogAt.room=-1;setMode('Drive');updateHud();save()}

@@ -22,7 +22,8 @@ for(let name of ['snake','invaders','pacman']){
   g.step(1/60);if(t%60===0)g.draw();assert(g.score>=top);top=g.score
  }
  assert(g.over,name+' should end under random play');assert(Number.isFinite(g.score))
- if(name!=='snake')assert(g.lives<=0)
+ // Pac-Man only ends when the lives run out. The invaders can also end it by reaching the cannon.
+ if(name==='pacman')assert(g.lives<=0)
  // Enter starts a new game once the last one is over.
  key('Enter');let again=globalThis.arcadeGames.game;assert(again!==g&&again.score===0&&!again.over)
  els.arcadeBox.close()

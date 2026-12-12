@@ -397,13 +397,39 @@ const appeal=()=>data.reduce((sum,d)=>sum+rating(d),0)
 const menu={tea:{batch:10,cost:2,price:1,one:'a tea',made:'Brewed an urn of tea'},coffee:{batch:10,cost:4,price:2,one:'a coffee',made:'Made a jug of coffee'},snacks:{batch:12,cost:6,price:1,one:'a snack',made:'Stocked the snack shelf'}},hatchPrice=150,cupboard=30
 // Every tea or coffee served takes one measure of milk from the fridge. Snacks need none.
 const milkDeal={batch:20,cost:3,most:40}
+// The club dog. Its bowls hold up to four portions each, and the sack holds scoops of food still to be served.
+// fed and wet run from 1, just had a meal or a drink, down to 0, starving or parched.
+const dogDeal={price:60,name:'Buffer',bowl:4,bag:8,cost:4,most:16}
+const blankDog=()=>({owned:false,food:0,water:0,sack:0,fed:1,wet:1})
+function parseDog(v){
+ let d=blankDog()
+ if(v&&typeof v==='object'){
+  d.owned=!!v.owned
+  for(let [k,most] of [['food',dogDeal.bowl],['water',dogDeal.bowl],['sack',dogDeal.most]])if(Number.isFinite(v[k])&&v[k]>0)d[k]=Math.min(most,Math.floor(v[k]))
+  for(let k of ['fed','wet'])if(Number.isFinite(v[k]))d[k]=clamp(v[k],0,1)
+ }
+ return d
+}
+// What the dog wants, or '' when it is content. A content dog follows the player round the halls.
+const dogNeed=(d=ledger.dog)=>!d.owned?'':d.fed<.25&&d.wet<.25?'hungry and thirsty':d.fed<.25?'hungry':d.wet<.25?'thirsty':''
+// Once a game minute the dog gets a little hungrier and thirstier, and takes a portion from a bowl when it wants one.
+function dogMinute(){
+ let d=ledger.dog
+ if(!d.owned)return
+ let was=dogNeed()
+ d.fed=Math.max(0,d.fed-1/480);d.wet=Math.max(0,d.wet-1/300)
+ if(d.fed<.5&&d.food){d.food--;d.fed=Math.min(1,d.fed+.5)}
+ if(d.wet<.5&&d.water){d.water--;d.wet=Math.min(1,d.wet+.5)}
+ let now=dogNeed()
+ if(now&&now!==was)notice(dogDeal.name+' is '+now+' · Fill the bowls by the dog bed in the workshop')
+}
 const blankCafe=()=>({hatch:false,tea:0,coffee:0,snacks:0,milk:0})
 function parseCafe(v){
  let c=blankCafe()
  if(v&&typeof v==='object'){c.hatch=!!v.hatch;for(let k in menu)if(Number.isFinite(v[k])&&v[k]>0)c[k]=Math.min(cupboard,Math.floor(v[k]));if(Number.isFinite(v.milk)&&v.milk>0)c.milk=Math.min(milkDeal.most,Math.floor(v.milk))}
  return c
 }
-function blankLedger(){return {cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
+function blankLedger(){return {dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 const share=v=>Number.isFinite(v)&&v>0?Math.min(.5,v):0
 function parseLedger(v){
@@ -418,7 +444,7 @@ function parseLedger(v){
    Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80),word:share(e.word),down:Number.isFinite(e.down)&&e.down>0?Math.min(1e6,e.down):0})
   }
  }
- return {...blankLedger(),...v,event,cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ return {...blankLedger(),...v,event,dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
@@ -442,6 +468,8 @@ function updateHud(){
  let dry=[...Object.keys(menu),'milk'].filter(k=>!ledger.cafe[k])
  $('cafe').hidden=!(ledger.cafe.hatch&&ev?.open&&dry.length)
  $('cafe').textContent='Tea room · Out of '+dry.join(', ')
+ $('dog').hidden=!dogNeed()
+ $('dog').textContent='🐕 '+dogDeal.name+' is '+dogNeed()
  // The alert stays up in every mode for as long as any table has broken track.
  let bad=tables.filter(q=>q.d.fault)
  $('alert').hidden=!bad.length
@@ -509,7 +537,7 @@ function tick(dt){
   ev.down=(ev.down||0)+data.filter(d=>d.fault).length
   if(ledger.minute>=ev.end)closeShow(ev)
  }
- wear()
+ wear();dogMinute()
  if(displayMinute%15===0)save()
  updateHud()
 }
@@ -984,7 +1012,7 @@ const padsOf=r=>hallSets[r-1]?.pads
 // The workshop and the exhibition office are small rooms with their own walls, floor and furniture.
 // clicks are the things in a room that can be clicked, as [x, z, half width, top, half depth, key].
 // solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
-const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench']],solid:[[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
+const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench'],[-11.5,10.4,1.9,-1.7,1.5,'bed'],[-8.3,11.1,.6,-2,.6,'dogfood'],[-6.9,11.1,.6,-2,.6,'dogwater'],[-14.7,10.7,.9,-.6,.9,'sack']],solid:[[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-8.5,1.6,4],[9.5,7.5,3.1,2.1]]},
  7:{g:new T.Group,clicks:[[0,-6.5,3.7,1.6,1.6,'desk']],solid:[[0,-6.5,3.7,1.5],[0,-9.6,1.1,1],[-15.5,-6,1.2,5.2],[15.5,-3,1.2,6.2],[-11,8.5,2.2,1.2]]},
  8:{g:new T.Group,clicks:[[-4.6,-7.6,1.7,1.5,1.3,'tea'],[4.6,-7.6,1.7,1.5,1.3,'coffee'],[-10.78,-1.5,1.2,3.4,4.2,'snacks'],[-10.58,5.8,1.2,1.5,1.3,'milk'],[.9,-7.5,1.9,.3,1.3,'mug'],[11.3,3.2,.8,3.4,2.6,'hatch']],
   solid:[[0,-7.58,8.4,1.3],[-10.78,-1.5,1.2,4.3],[-10.58,5.8,1.2,1.3],[-5,3.5,2.7,2.7],[5.5,-1.5,2.7,2.7],[10.95,3.2,1.05,2.7]]}}
@@ -1098,6 +1126,71 @@ makeDens()
 const cafeIn=new T.Group,cafeOut=new T.Group,hatchAt=-23
 dens[8].g.add(cafeIn);scene.add(cafeOut)
 let cafeShown=''
+// The dog's corner of the workshop is redrawn whenever the bowls, the sack or the dog change.
+const kennel=new T.Group;dens[6].g.add(kennel)
+let kennelShown=''
+function dogArt(){
+ let d=ledger.dog,key=[d.owned,d.food,d.water,d.sack].join()
+ if(key===kennelShown)return
+ kennelShown=key
+ const F=-3.05
+ clear(kennel);begin(kennel)
+ // The bed: a low cushion with a raised rim, open at the front.
+ box(-11.5,F+.2,10.4,3.4,.4,2.6,0x8a4a3a);box(-11.5,F+.5,10.4,2.7,.3,1.9,0xd9c9a8)
+ box(-11.5,F+.55,11.55,3.4,.7,.3,0x8a4a3a);for(let e of [-1,1])box(-11.5+e*1.55,F+.55,10.4,.3,.7,2.6,0x8a4a3a)
+ box(-10.7,F+.72,10.9,.9,.14,.6,0xc33921)
+ // Two bowls on a mat. What is in each shows as a disc that rises with the level.
+ box(-7.6,F+.03,11.1,3,.05,1.4,0x3e4657)
+ for(let [x,n,colour] of [[-8.3,d.food,0x7a4a2a],[-6.9,d.water,0x4aa3d8]]){
+  box(x,F+.22,11.1,1,.36,1,0xc9d2d6,0,1)
+  box(x,F+.3+.03*n,11.1,.82,.24,.82,n?colour:0x8f989c,0,1)
+ }
+ // The sack of dog food in the corner, slumped when it is empty.
+ box(-14.7,F+(d.sack?1.1:.35),10.7,1.4,d.sack?2.2:.7,1.2,0xc9a36c);box(-14.7,F+(d.sack?1.2:.4),10.08,1,d.sack?.9:.3,.04,0xb5322a)
+ if(d.sack)box(-14.7,F+2.3,10.7,1.2,.25,.9,0xb98a55)
+ sign(d.owned?dogDeal.name.toUpperCase()+'   ·   FOOD '+d.food+'   ·   WATER '+d.water+'   ·   SACK '+d.sack:'DOG BED   ·   '+money(dogDeal.price)+'   ·   CLICK TO GET A DOG',-10.4,.6,12.4,8.6,.8,'#0d3434','#ffe1a0',pi)
+ finish()
+}
+// The dog itself: a group built once, nose towards +z, with a tail that wags on its own.
+const dog=new T.Group,dogTail=new T.Mesh(shapes[0],new T.MeshStandardMaterial({color:0xe9dcc0,roughness:.8,flatShading:true})),dogAt={room:-1,x:0,z:0,h:0,step:0,moving:false}
+function makeDog(){
+ const coat=0xb9773a,pale=0xe9dcc0
+ begin(dog)
+ box(0,.95,0,.7,.7,1.5,coat);box(0,.86,.2,.72,.4,1,pale)
+ box(0,1.5,.95,.66,.62,.66,coat);box(0,1.36,1.38,.36,.3,.4,pale);box(0,1.46,1.6,.14,.12,.1,0x1a1a1a)
+ for(let e of [-1,1]){box(e*.3,1.72,.84,.2,.42,.12,0x6b4020,0,0,.2,e*.3);box(e*.17,1.6,1.285,.08,.08,.03,0x1a1a1a)}
+ for(let e of [-1,1])for(let z of [-.55,.55]){box(e*.24,.32,z,.2,.64,.2,coat);box(e*.24,.07,z+.04,.22,.14,.28,pale)}
+ box(0,1.32,.62,.72,.12,.5,0xc33921)
+ finish()
+ dogTail.scale.set(.14,.14,.7);dog.add(dogTail);dog.visible=false;scene.add(dog)
+}
+const bedSpot=[-11.5,10.3]
+// A content dog trots after the player and waits beside them. A hungry or thirsty one stays on its bed.
+function stepDog(dt,now){
+ let d=ledger.dog,a=dogAt
+ if(!d.owned||mode!=='Hall')return
+ if(dogNeed()){a.room=6;a.x=bedSpot[0];a.z=bedSpot[1];a.h=pi*.8;a.moving=false}
+ else{
+  let dx=walk.x-a.x,dz=walk.z-a.z,far=Math.hypot(dx,dz)
+  // Through a doorway, or left far behind round a table, the dog turns up just ahead of the player, looking back at them.
+  if(a.room!==room||far>16){a.room=room;a.x=walk.x-5.5*Math.sin(yaw+.3);a.z=walk.z-5.5*Math.cos(yaw+.3);a.h=yaw;a.moving=false}
+  else{
+   a.moving=far>(a.moving?5:7)
+   if(a.moving){
+    let go=Math.min(far-4.9,10*dt)
+    for(let [axis,part] of [['x',dx],['z',dz]]){
+     let next={x:a.x,z:a.z};next[axis]+=part/far*go
+     if(!tables.some(({g,num,hx,hz})=>hallFor(num)===a.room&&Math.abs(g.position.x-next.x)<hx+.6&&Math.abs(g.position.z-next.z)<hz+.6)&&!(dens[a.room]?.solid||[]).some(([x,z,hx,hz])=>Math.abs(x-next.x)<hx+.6&&Math.abs(z-next.z)<hz+.6))a[axis]=next[axis]
+    }
+    a.step+=dt*14
+   }
+   if(far>.1)a.h=Math.atan2(dx,dz)
+  }
+ }
+ let lying=!!dogNeed()
+ dog.position.set(a.x,floorY+(lying?.45:a.moving?Math.abs(Math.sin(a.step))*.18:0),a.z);dog.rotation.set(0,a.h,0);dog.scale.set(1,lying?.62:1,1)
+ dogTail.position.set(lying?0:Math.sin(now/90)*.22,1.25,-.95);dogTail.rotation.set(lying?.5:-.7,lying?0:Math.sin(now/90)*.5,0)
+}
 function cafeArt(){
  let c=ledger.cafe,key=JSON.stringify(c)
  if(key===cafeShown)return
@@ -1411,6 +1504,31 @@ function act(key){
  if(key==='front'&&room<2)return room?enter(0,true):enter(1)
  // The workbench in the workshop opens the selected table for building. The computer in the office books events.
  if(cabinets.some(c=>c[0]===key))return globalThis.arcadeGames?globalThis.arcadeGames.open(key):notice('This machine is out of order')
+ if(key==='bed'){
+  let d=ledger.dog
+  if(!d.owned)return offer(201)
+  return notice(dogDeal.name+' is '+(dogNeed()||'happy')+' · Food bowl '+d.food+' of '+dogDeal.bowl+' · Water bowl '+d.water+' of '+dogDeal.bowl+' · '+d.sack+' scoops in the sack')
+ }
+ if(['sack','dogfood','dogwater'].includes(key)){
+  let d=ledger.dog
+  if(!d.owned)return notice('Click the dog bed to get a club dog first')
+  if(key==='sack'){
+   if(d.sack+dogDeal.bag>dogDeal.most)return notice('There is plenty of dog food · '+d.sack+' scoops in the sack')
+   if(ledger.cash<dogDeal.cost)return notice('A sack of dog food costs '+money(dogDeal.cost)+' · Club funds are '+money(ledger.cash))
+   ledger.cash-=dogDeal.cost;d.sack+=dogDeal.bag;notice('Bought dog food for '+money(dogDeal.cost)+' · '+d.sack+' scoops in the sack')
+  }else if(key==='dogfood'){
+   if(d.food>=dogDeal.bowl)return notice('The food bowl is full')
+   if(!d.sack)return notice('The sack is empty · Click it to buy dog food for '+money(dogDeal.cost))
+   d.sack--;d.food++;notice('A scoop in the food bowl · '+d.food+' of '+dogDeal.bowl)
+  }else{
+   if(d.water>=dogDeal.bowl)return notice('The water bowl is full')
+   d.water=dogDeal.bowl;notice('Filled the water bowl')
+  }
+  // A dog that has been waiting eats or drinks at once.
+  if(d.fed<.5&&d.food){d.food--;d.fed=Math.min(1,d.fed+.5)}
+  if(d.wet<.5&&d.water){d.water--;d.wet=Math.min(1,d.wet+.5)}
+  save();updateHud();return
+ }
  if(key==='bench')return setMode('Build')
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
@@ -1434,18 +1552,30 @@ function expansion(){
  setMode('Hall')
  if(opened.length<4)notice((has(2)?'Every table is taken · Open another hall from Hall 2':'Hall 1 is full · Walk to the far door to open Hall 2'))
 }
+$('dog').onclick=()=>{
+ if(mode!=='Hall')setMode('Hall')
+ enter(6);walk.set(-9.5,2.32,6);yaw=pi;pitch=.5
+ notice('Click the sack to buy dog food, the food bowl to serve a scoop and the water bowl to fill it')
+}
 $('cafe').onclick=()=>{
  if(mode!=='Hall')setMode('Hall')
  enter(8);notice('Click the urn, the coffee machine, the snack shelf or the fridge to stock up')
 }
+// Things bought through the same window as a table or a hall, by number: the serving hatch and the club dog.
+const extras={
+ 200:{price:hatchPrice,slot:'TEA ROOM',title:'Add a serving hatch',verb:'Add',pitch:'A window from the tea room into Hall 1. Visitors on their way out buy the tea, coffee and snacks you have made.',has:()=>ledger.cafe.hatch,
+  buy(){ledger.cafe.hatch=true;notice('The serving hatch is open · Visitors buy what you have made in the tea room')}},
+ 201:{price:dogDeal.price,slot:'WORKSHOP',title:'Get a club dog',verb:'Adopt',pitch:'A dog for the club, called '+dogDeal.name+'. Keep the food and water bowls by the bed filled and '+dogDeal.name+' follows you round the halls, and visitors are a quarter more likely to leave a donation.',has:()=>ledger.dog.owned,
+  buy(){Object.assign(ledger.dog,{owned:true,fed:.45,wet:.45});dogAt.room=-1;notice(dogDeal.name+' has joined the club · Buy a sack of food and fill both bowls')}}
+}
 function offer(n){
- let hatch=n===200,hall=hatch?{price:hatchPrice,pitch:'A window from the tea room into Hall 1. Visitors on their way out buy the tea, coffee and snacks you have made.'}:hallPlan[n-100]
- if(hatch?ledger.cafe.hatch:hall?has(n-100)||!has(hall.from):!has(hallFor(n))||data.some(d=>d.bay===n))return
+ let hatch=extras[n],hall=hatch||hallPlan[n-100]
+ if(hatch?hatch.has():hall?has(n-100)||!has(hall.from):!has(hallFor(n))||data.some(d=>d.bay===n))return
  choice=n;keys={}
  const cost=hall?hall.price:prices[n-1],can=ledger.cash>=cost,size=hall?'':halfSize(n).map(v=>v*2).join(' by ')
- $('slot').textContent=hatch?'TEA ROOM':hall?'CLUB EXPANSION':'HALL '+hallFor(n)+'   /   TABLE '+tag(n)+'   /   '+halfSize(n).map(v=>v*2).join(' × ')
+ $('slot').textContent=hatch?hatch.slot:hall?'CLUB EXPANSION':'HALL '+hallFor(n)+'   /   TABLE '+tag(n)+'   /   '+halfSize(n).map(v=>v*2).join(' × ')
  $('level').textContent=money(ledger.cash)+' available'
- $('buyTitle').textContent=hatch?'Add a serving hatch':hall?'Open a '+hall.name+' hall':'Buy table '+tag(n)
+ $('buyTitle').textContent=hatch?hatch.title:hall?'Open a '+hall.name+' hall':'Buy table '+tag(n)
  $('buyFields').hidden=!!hall
  $('theme').replaceChildren(...layoutOptions(),new Option('Empty landscape',-1),...archived.map((a,i)=>new Option('Saved · '+a.name,100+i)))
  let own=choices.findIndex(([,,club],i)=>club&&!data.some(d=>d.preset===i))
@@ -1459,17 +1589,17 @@ function offer(n){
   $('newGauge').value=d?.gauge||'OO'
  })()
  $('quote').textContent=(hall?hall.pitch+' ':size==='48 by 28'?'A full-size table, 48 by 28 against 24 by 14 in Hall 1. ':size==='32 by 18'?'A large table, 32 by 18 against 24 by 14 in Hall 1. ':'')+(can?'Balance after purchase · '+money(ledger.cash-cost):'Earn another '+money(cost-ledger.cash)+' from events.')
- $('accept').textContent=(hatch?'Add':hall?'Unlock':'Buy')+' · '+money(cost)
+ $('accept').textContent=(hatch?hatch.verb:hall?'Unlock':'Buy')+' · '+money(cost)
  $('accept').disabled=!can
  $('addBoard').showModal()
 }
 $('expand').onclick=expansion
 $('cancel').onclick=()=>$('addBoard').close()
 $('accept').onclick=()=>{
- let n=choice,k=+$('theme').value,hatch=n===200,hall=hatch?{price:hatchPrice}:hallPlan[n-100],price=hall?hall.price:prices[n-1]
- if(!$('addBoard').open||ledger.cash<price||!price||(hatch?ledger.cafe.hatch:hall?has(n-100):data.some(d=>d.bay===n)))return
+ let n=choice,k=+$('theme').value,hatch=extras[n],hall=hatch||hallPlan[n-100],price=hall?hall.price:prices[n-1]
+ if(!$('addBoard').open||ledger.cash<price||!price||(hatch?hatch.has():hall?has(n-100):data.some(d=>d.bay===n)))return
  $('addBoard').close();ledger.cash-=price
- if(hatch){ledger.cafe.hatch=true;save();updateHud();notice('The serving hatch is open · Visitors buy what you have made in the tea room');return}
+ if(hatch){hatch.buy();save();updateHud();return}
  if(hall){opened.push(n-100);opened.sort();if(mode==='Hall')rebuildHall();else setMode('Hall');save();notice('Hall '+(n-100)+' is open · Walk through the door');return}
  let d=fitBoard(k>=100?structuredClone(archived[k-100]):growBoard(newBoard(k),n),n)
  Object.assign(d,{bay:n,name:$('boardName').value.trim()||$('boardName').placeholder,gauge:$('newGauge').value})
@@ -2259,7 +2389,7 @@ function giving(){
  if(stars>=3.5)gifts.push(10)
  if(stars>=4.5)gifts.push(10,20)
  if(data.length>=6)gifts.push(5,10)
- return {chance:(.12+.33*(stars-1)/4+.25*(data.length-1)/(limit-1))*(1-(ledger.event?.word||0)),gifts}
+ return {chance:(.12+.33*(stars-1)/4+.25*(data.length-1)/(limit-1))*(1-(ledger.event?.word||0))*(ledger.dog.owned&&!dogNeed()?1.25:1),gifts}
 }
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
@@ -2385,7 +2515,7 @@ function drawCrowd(r=room){
 }
 
 tables.forEach(build)
-makeOutside();makePot();makeArcade()
+makeOutside();makePot();makeArcade();makeDog()
 let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='Follow',yaw=-.48,pitch=.39,dist=9.5,focus=new V,walk=new V(0,1.15,0),keys={},paused=ledger.paused,tool='Tree',drag=null,history=[],future=[],picking=-1,draft=null,spin=0,grow=1,booted=false
 // A gold outline of the ground a model will cover, shown under the pointer in the workshop.
 const ghost=new T.Group,ghostFill=new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0xffca53,transparent:true,opacity:.2,depthTest:false,depthWrite:false}))
@@ -2629,7 +2759,7 @@ if($('arcadeBox').open){requestAnimationFrame(loop);return}
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
-carpark.visible=outside;potSign();cafeArt()
+carpark.visible=outside;potSign();cafeArt();dogArt();stepDog(dt,now)
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
@@ -2694,7 +2824,7 @@ function stage(r){
  warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
  let open=exits(r).map(e=>e[0])
  for(let w in plugs)plugs[w].visible=!hall||!open.includes(w)
- pot.visible=cafeOut.visible=hall&&r===1;arcade.visible=hall&&r===3
+ pot.visible=cafeOut.visible=hall&&r===1;arcade.visible=hall&&r===3;dog.visible=hall&&ledger.dog.owned&&r===dogAt.room
  for(let h of hallSets)h.doors.visible=h.pads.visible=hall&&h.r===r
  for(let q of tables)q.g.visible=hall?hallFor(q.num)===r:q===t
  drawCrowd(r)
