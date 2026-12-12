@@ -313,14 +313,61 @@ function riskAdvice(q){
  return parts.length?' Track at risk of breaking: '+parts.join(' and ')+'. Red squares mark them under the Track tool.':''
 }
 const faultMat=new T.MeshBasicMaterial({color:0xe2301f})
-// A broken stretch of track carries a red plate and a tall beacon that can be seen across the hall.
+const breakMats=[0x2b2622,0xb7b2a4,0x5d4839,0x4a433c,0xd8dee2,0x57c26a].map(color=>new T.MeshStandardMaterial({color,roughness:.8,flatShading:true}))
+const broken=q=>!!q.d.fault&&['tight','blocked'].includes(q.d.fault[2])
+// A fault carries a tall red beacon that can be seen across the hall. Broken track also looks broken: the rails are torn up over a
+// short stretch, with bent rail ends, loose sleepers and rubble. A train off the rails keeps the plain red plate.
 function faultMark(q){
  if(q.mark){q.g.remove(q.mark);q.mark=null}
  let f=q.d.fault
- if(!f)return
+ if(!f){q.fixing=null;return}
  q.mark=new T.Group;q.mark.position.set(f[0],0,f[1])
- for(let [y,w,h,shape] of [[.16,1,.1,0],[1.6,.1,2.9,0],[3.3,.7,.7,3]]){let m=new T.Mesh(shapes[shape],faultMat);m.position.y=y;m.scale.set(w,h,w);q.mark.add(m)}
+ const part=(parent,shape,mat,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>{let m=new T.Mesh(shapes[shape],mat);m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.set(rx,ry,rz,'YXZ');parent.add(m);return m}
+ let base=new T.Group,icon=new T.Group;q.mark.add(base,icon)
+ if(broken(q)){
+  // Turned to lie along the track at the break.
+  let pts=q.hazPts||[],at=0,best=1e9
+  pts.forEach((p,j)=>{let e=Math.hypot(p.x-f[0],p.z-f[1]);if(e<best){best=e;at=j}})
+  let a=pts[Math.max(0,at-1)],b=pts[Math.min(pts.length-1,at+1)]
+  if(a&&b&&a!==b)base.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x)
+  let w=q.width||1,g=.7175*w
+  base.scale.set(1.45,1.3,1)
+  part(base,0,breakMats[0],0,.1,0,1.5,.15,2.1*w)
+  for(let k of [-1,1])for(let e of [-1,1]){
+   // Each rail is snapped and its two ends are bent up and aside.
+   part(base,0,breakMats[1],e*.5,.3,k*g+e*k*.08,.62,.05,.05,e*k*.25,e*.75)
+   part(base,0,breakMats[0],e*.76,.12,k*g,.08,.12,.12)
+  }
+  ;[[-.3,.2,.3,.5,.3],[.25,.22,-.25,-.7,-.2],[.05,.19,.55,1.3,.1]].forEach(([x,y,z,ry,rz])=>part(base,0,breakMats[2],x,y,z,.11,.07,1.1*w,ry,rz))
+  ;[[-.5,-.7,.2],[.45,.6,.17],[.1,-.2,.22],[-.15,.85,.15],[.6,-.5,.14],[-.62,.3,.16]].forEach(([x,z,r],i)=>part(base,3,breakMats[3],x,.17+r/3,z*w,r,r,r,i))
+ }else part(base,0,faultMat,0,.16,0,1,.1,1)
+ part(icon,0,faultMat,0,1.6,0,.1,2.9,.1);q.mark.userData.beacon=part(icon,3,faultMat,0,3.3,0,.7,.7,.7);q.mark.userData.icon=icon
+ if(q.fixing){
+  // A spanner works at the break while it is being mended, with a bar beneath it that fills as the job goes on.
+  let tool=new T.Group,arm=new T.Group;tool.add(arm);tool.position.y=.75
+  part(arm,0,breakMats[4],0,.62,0,.13,1,.06);for(let e of [-1,1])part(arm,0,breakMats[4],e*.14,.02,0,.1,.3,.07,0,e*-.35)
+  part(arm,1,breakMats[4],0,1.16,0,.3,.07,.3,0,0,pi/2)
+  part(tool,0,breakMats[0],0,-.3,0,1.3,.14,.05);q.mark.userData.bar=part(tool,0,breakMats[5],0,-.3,.01,1.24,.09,.05)
+  q.mark.add(tool);Object.assign(q.mark.userData,{tool,arm});icon.visible=false
+ }
  q.g.add(q.mark)
+}
+// Moves the beacons and the spanners, and finishes any repair whose time is up.
+function stepRepairs(dt,now){
+ for(let q of tables){
+  let m=q.mark,f=q.fixing
+  if(m){
+   m.userData.beacon.scale.setScalar(.7+.18*Math.sin(now/140));m.userData.icon.scale.y=mode==='Hall'?2.3:1
+   if(m.userData.tool&&f){
+    let {tool,arm,bar}=m.userData,k=mode==='Hall'?1.7:1,done=clamp(1-f.left/f.total,0,1)
+    // The spanner faces the camera and rocks about its jaws, as if tightening a bolt, with a quick jerk at the end of each turn.
+    tool.quaternion.copy(cam.quaternion);tool.scale.setScalar(k);tool.position.y=.75*k
+    let u=now/260%1;arm.rotation.z=.55-1.1*(u<.7?u/.7:1-(u-.7)/.3)
+    bar.scale.x=Math.max(.001,1.24*done);bar.position.x=-.62*(1-done)
+   }
+  }
+  if(f&&(f.left-=dt)<=0)finishRepair(q)
+ }
 }
 function breakTrack(q,h){
  q.d.fault=[h.x,h.z,h.kind];q.held=false;faultMark(q);save();updateHud()
@@ -336,8 +383,17 @@ function repair(q){
   if(q===t&&mode==='Drive'&&$('power'))$('power').value=q.target
   return notice('The train is back on the rails · Keep under the limit on that corner')
  }
+ if(q.fixing)return notice('Repair under way on table '+tag(q.num)+' · About '+Math.ceil(q.fixing.left)+' seconds to go')
  if(ledger.cash<cost)return notice('Repairing this track costs '+money(cost)+' · Club funds are '+money(ledger.cash))
- ledger.cash-=cost;delete q.d.fault;q.held=false;faultMark(q);save();updateHud()
+ // The job takes a few seconds, never more than ten. It is paid for when it is done.
+ let time=2+Math.random()*8;q.fixing={left:time,total:time};faultMark(q)
+ notice('Repairing the track on table '+tag(q.num)+' for '+money(cost)+' · About '+Math.ceil(time)+' seconds')
+}
+function finishRepair(q){
+ let cost=repairCost(q),kind=q.d.fault?.[2]
+ q.fixing=null
+ if(!broken(q))return
+ ledger.cash=Math.max(0,ledger.cash-cost);delete q.d.fault;q.held=false;faultMark(q);save();updateHud()
  notice('Track repaired for '+money(cost)+' · '+(kind==='tight'?'Ease the corner in Build or it may break again':'Move the model off the line in Build or it may break again'))
 }
 // Once a game minute, a running train may break the track at one of the table's weak spots.
@@ -3090,7 +3146,7 @@ cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}
 cv.onpointerleave=()=>{ghost.visible=ghostModel.visible=false;showSection(null);if(mode==='Hall'&&!drag)highlight(null)}
 const shade=document.createElement('div');shade.className='lens';document.body.append(shade)
 let last=performance.now(),hallShown=true
-function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
+function loop(now){let real=Math.min(1,Math.max(0,(now-last)/1000)),dt=Math.min(.065,real);last=now
 // The hall is not redrawn behind an arcade game, so the game has the whole frame to itself.
 if($('arcadeBox').open){requestAnimationFrame(loop);return}
 if(!modal()){cameraMove(dt);tick(dt)}
@@ -3100,9 +3156,10 @@ carpark.visible=outside;potSign();eventSign();cafeArt();dogArt();stepDog(dt,now)
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
+// Seen from the hall floor the beacon stands taller than any building on the table.
+// Repairs are timed by the clock on the wall, so a slow machine does not stretch a ten second job.
+stepRepairs(real,now)
 for(let q of tables){
- // Seen from the hall floor the beacon stands taller than any building on the table.
- if(q.mark){q.mark.children[2].scale.setScalar(.7+.18*Math.sin(now/140));q.mark.scale.y=mode==='Hall'?2.3:1}
  if(!paused){advance(q,dt);setPoints(q)}
  if(mode==='Hall'||q===t){runTrain(q);puff(q,paused?0:dt)}
 }

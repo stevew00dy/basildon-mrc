@@ -366,10 +366,17 @@ junction({x:t.d.points[3][0],z:t.d.points[3][1]});assert.equal(draft,null)
  build(q);assert(q.mark&&q.mark.parent===q.g)
  assert.equal(parseClub(JSON.parse(JSON.stringify(clubState()))).tables.find(d=>d.bay===q.num).fault[2],'blocked')
  assert(!validBoard({...q.d,fault:[0,0,'x']})&&!validBoard({...q.d,fault:[0,'a','tight']}))
- ledger.cash=5;repair(q);assert(q.d.fault&&ledger.cash===5)
+ ledger.cash=5;repair(q);assert(q.d.fault&&ledger.cash===5&&!q.fixing)
+ // Broken track looks broken: torn-up rails, sleepers and rubble lie under the beacon.
+ assert(q.mark.children[0].children.length>10)
  ledger.cash=100;let f=q.d.fault,g=q.g.position.clone().add(new V(f[0],.1,f[1]));cam.updateMatrixWorld();g.project(cam)
  drag=[(g.x+1)*innerWidth/2,(1-g.y)*innerHeight/2,yaw,pitch];cv.onpointerup({clientX:(g.x+1)*innerWidth/2,clientY:(1-g.y)*innerHeight/2})
- assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-repairCost(q));assert(!q.mark&&!q.held);assert($('alert').hidden)
+ // The click starts the repair. It takes between two and ten seconds, a spanner works at the break, and the money goes when it is done.
+ assert(q.d.fault&&q.fixing&&q.fixing.total>=2&&q.fixing.total<=10);assert.equal(ledger.cash,100);assert(q.mark.userData.tool&&!q.mark.userData.icon.visible)
+ let left=q.fixing.left;repair(q);assert.equal(q.fixing.left,left,'a second click does not restart it');assert($('notice').textContent.includes('Repair under way'))
+ stepRepairs(1.9,500);assert(q.d.fault&&q.fixing);assert(q.mark.userData.bar.scale.x>0)
+ stepRepairs(8.2,900)
+ assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-repairCost(q));assert(!q.mark&&!q.held&&!q.fixing);assert($('alert').hidden)
  for(let i=0;i<200;i++)advance(q,.05);assert(q.speed>1)
  // A kink in the line is a tight corner.
  q.d.items.length-=2;let [x0,z0]=q.d.points[3],[x1,z1]=q.d.points[4];q.d.points.splice(4,0,[(x0+x1)/2+.9,(z0+z1)/2+.9]);build(q)
@@ -377,7 +384,7 @@ junction({x:t.d.points[3][0],z:t.d.points[3][1]});assert.equal(draft,null)
  wear();assert.equal(q.d.fault,undefined)
  chance=()=>0;wear();assert.equal(q.d.fault[2],'tight')
  // In the hall a click on the table repairs it instead of opening it.
- chance=()=>.5;let m=mode,i=idx;setMode('Hall');$('alert').onclick();assert.equal(mode,'Drive');assert.equal(t,q);setMode('Hall');act(q.num);assert.equal(mode,'Hall');assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-2*repairCost(q))
+ chance=()=>.5;let m=mode,i=idx;setMode('Hall');$('alert').onclick();assert.equal(mode,'Drive');assert.equal(t,q);setMode('Hall');act(q.num);assert.equal(mode,'Hall');assert(q.fixing);stepRepairs(10.1,0);assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,100-2*repairCost(q))
  setMode(m);chance=was;ledger.cash=cash;data[idx]=q.d=keepD;q.set=keepSet;q.held=false;build(q);markers();save()}
 setMode('Drive')
 for(let want of ['0','1']){
