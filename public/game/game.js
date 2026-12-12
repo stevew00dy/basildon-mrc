@@ -410,7 +410,7 @@ function parseDog(v){
  }
  return d
 }
-// What the dog wants, or '' when it is content. A content dog follows the player round the halls.
+// What the dog wants, or '' when it is content. A content dog wanders round the halls.
 const dogNeed=(d=ledger.dog)=>!d.owned?'':d.fed<.25&&d.wet<.25?'hungry and thirsty':d.fed<.25?'hungry':d.wet<.25?'thirsty':''
 // Once a game minute the dog gets a little hungrier and thirstier, and takes a portion from a bowl when it wants one.
 function dogMinute(){
@@ -1152,7 +1152,7 @@ function dogArt(){
  finish()
 }
 // The dog itself: a group built once, nose towards +z, with a tail that wags on its own.
-const dog=new T.Group,dogTail=new T.Mesh(shapes[0],new T.MeshStandardMaterial({color:0xe9dcc0,roughness:.8,flatShading:true})),dogAt={room:-1,x:0,z:0,h:0,step:0,moving:false}
+const dog=new T.Group,dogTail=new T.Mesh(shapes[0],new T.MeshStandardMaterial({color:0xe9dcc0,roughness:.8,flatShading:true})),dogAt={room:-1,x:0,z:0,h:0,step:0,moving:false,goal:null,rest:0,stuck:0}
 function makeDog(){
  const coat=0xb9773a,pale=0xe9dcc0
  begin(dog)
@@ -1165,26 +1165,43 @@ function makeDog(){
  dogTail.scale.set(.14,.14,.7);dog.add(dogTail);dog.visible=false;scene.add(dog)
 }
 const bedSpot=[-11.5,10.3]
-// A content dog trots after the player and waits beside them. A hungry or thirsty one stays on its bed.
+// Whether a dog could stand at a spot: clear of the tables and the furniture of that room.
+const dogClear=(r,x,z,m=.6)=>!tables.some(({g,num,hx,hz})=>hallFor(num)===r&&Math.abs(g.position.x-x)<hx+m&&Math.abs(g.position.z-z)<hz+m)&&!(dens[r]?.solid||[]).some(([sx,sz,hx,hz])=>Math.abs(sx-x)<hx+m&&Math.abs(sz-z)<hz+m)
+// Somewhere at random on the open floor of a room.
+function dogSpot(r){
+ let wide=roomScale(r),bx=(r>5?38.2*wide-.9:37*wide)-1.5,bz=(r>5?28.2*wide-.9:25.52*wide)-1.5
+ for(let i=0;i<40;i++){let x=(Math.random()*2-1)*bx,z=(Math.random()*2-1)*bz;if(dogClear(r,x,z,1.4))return {x,z}}
+ return null
+}
+// A content dog wanders on its own: it trots to a spot picked at random, has a look round, and picks another.
+// Now and then the spot is a doorway, and it carries on into the room beyond. A hungry or thirsty dog stays on its bed.
 function stepDog(dt,now){
  let d=ledger.dog,a=dogAt
  if(!d.owned||mode!=='Hall')return
- if(dogNeed()){a.room=6;a.x=bedSpot[0];a.z=bedSpot[1];a.h=pi*.8;a.moving=false}
- else{
-  let dx=walk.x-a.x,dz=walk.z-a.z,far=Math.hypot(dx,dz)
-  // Through a doorway, or left far behind round a table, the dog turns up just ahead of the player, looking back at them.
-  if(a.room!==room||far>16){a.room=room;a.x=walk.x-5.5*Math.sin(yaw+.3);a.z=walk.z-5.5*Math.cos(yaw+.3);a.h=yaw;a.moving=false}
-  else{
-   a.moving=far>(a.moving?5:7)
-   if(a.moving){
-    let go=Math.min(far-4.9,10*dt)
-    for(let [axis,part] of [['x',dx],['z',dz]]){
-     let next={x:a.x,z:a.z};next[axis]+=part/far*go
-     if(!tables.some(({g,num,hx,hz})=>hallFor(num)===a.room&&Math.abs(g.position.x-next.x)<hx+.6&&Math.abs(g.position.z-next.z)<hz+.6)&&!(dens[a.room]?.solid||[]).some(([x,z,hx,hz])=>Math.abs(x-next.x)<hx+.6&&Math.abs(z-next.z)<hz+.6))a[axis]=next[axis]
-    }
-    a.step+=dt*14
+ if(dogNeed()||a.room<1){a.room=6;a.x=bedSpot[0];a.z=bedSpot[1];a.h=pi*.8;a.moving=false;a.goal=null;a.rest=dogNeed()?0:1}
+ else if(a.rest>0){a.rest-=dt;a.moving=false}
+ else if(!a.goal){
+  let ways=exits(a.room)
+  if(ways.length&&Math.random()<.3){let [w,to]=ways[Math.floor(Math.random()*ways.length)];a.goal={...doorPoint(a.room,w,1.2),to}}
+  else a.goal=dogSpot(a.room)
+  a.stuck=0
+ }else{
+  let dx=a.goal.x-a.x,dz=a.goal.z-a.z,far=Math.hypot(dx,dz),go=Math.min(far,5.5*dt),was=[a.x,a.z]
+  if(far<.4){
+   if(a.goal.to){
+    // Through the doorway: the dog comes out of the matching door of the next room.
+    let from=a.room,to=a.goal.to,back=exits(to).find(e=>e[1]===from),p=doorPoint(to,back[0],2.6)
+    a.room=to;a.x=p.x;a.z=p.z;a.rest=0
+   }else a.rest=1+Math.random()*4
+   a.goal=null;a.moving=false
+  }else{
+   for(let [axis,part] of [['x',dx],['z',dz]]){
+    let next={x:a.x,z:a.z};next[axis]+=part/far*go
+    if(dogClear(a.room,next.x,next.z))a[axis]=next[axis]
    }
-   if(far>.1)a.h=Math.atan2(dx,dz)
+   a.moving=true;a.step+=dt*14;a.h=Math.atan2(dx,dz)
+   // Held up by a table in the way, it gives up on that spot and picks another.
+   if(Math.hypot(a.x-was[0],a.z-was[1])<go*.5&&(a.stuck+=dt)>.6){a.goal=null;a.rest=.4}
   }
  }
  let lying=!!dogNeed()
@@ -1565,7 +1582,7 @@ $('cafe').onclick=()=>{
 const extras={
  200:{price:hatchPrice,slot:'TEA ROOM',title:'Add a serving hatch',verb:'Add',pitch:'A window from the tea room into Hall 1. Visitors on their way out buy the tea, coffee and snacks you have made.',has:()=>ledger.cafe.hatch,
   buy(){ledger.cafe.hatch=true;notice('The serving hatch is open · Visitors buy what you have made in the tea room')}},
- 201:{price:dogDeal.price,slot:'WORKSHOP',title:'Get a club dog',verb:'Adopt',pitch:'A dog for the club, called '+dogDeal.name+'. Keep the food and water bowls by the bed filled and '+dogDeal.name+' follows you round the halls, and visitors are a quarter more likely to leave a donation.',has:()=>ledger.dog.owned,
+ 201:{price:dogDeal.price,slot:'WORKSHOP',title:'Get a club dog',verb:'Adopt',pitch:'A dog for the club, called '+dogDeal.name+'. Keep the food and water bowls by the bed filled and '+dogDeal.name+' wanders round the halls, and visitors are a quarter more likely to leave a donation.',has:()=>ledger.dog.owned,
   buy(){Object.assign(ledger.dog,{owned:true,fed:.45,wet:.45});dogAt.room=-1;notice(dogDeal.name+' has joined the club · Buy a sack of food and fill both bowls')}}
 }
 function offer(n){

@@ -553,11 +553,17 @@ setMode('Drive')
  for(let i=0;i<6;i++)act('dogfood');assert.equal(ledger.dog.food,dogDeal.bowl);assert.equal(ledger.dog.sack,dogDeal.bag-1-dogDeal.bowl)
  act('dogwater');assert.equal(ledger.dog.water,dogDeal.bowl-1);assert(ledger.dog.wet>.9)
  act('sack');act('sack');assert(ledger.dog.sack<=dogDeal.most)
- // A content dog follows the player, never through a table, and raises the chance of a donation by a quarter.
+ // A content dog wanders on its own: it covers ground, goes through doorways, never stands in a table or outside the room, and raises the chance of a donation by a quarter.
  assert.equal(dogNeed(),'');assert(Math.abs(giving().chance-was*1.25)<1e-9)
- enter(1);stepDog(.05,0);assert.equal(dogAt.room,1);assert(Math.hypot(dogAt.x-walk.x,dogAt.z-walk.z)<6)
- walk.set(-15,2.32,-22);for(let i=0;i<400;i++){stepDog(.05,i);assert(!tables.some(({g,num,hx,hz})=>hallFor(num)===1&&Math.abs(g.position.x-dogAt.x)<hx+.5&&Math.abs(g.position.z-dogAt.z)<hz+.5))}
- assert(Math.hypot(dogAt.x-walk.x,dogAt.z-walk.z)<7.1);stage(1);assert(dog.visible);stage(2);assert(!dog.visible)
+ {let rooms=new Set,far=0,start=null,keepOpen=opened;opened=[2,3]
+  for(let i=0;i<40000;i++){
+   stepDog(.05,i);rooms.add(dogAt.room);start??=[dogAt.x,dogAt.z];if(dogAt.room===6)far=Math.max(far,Math.hypot(dogAt.x-start[0],dogAt.z-start[1]))
+   assert(has(dogAt.room)&&dogAt.room>0);assert(dogClear(dogAt.room,dogAt.x,dogAt.z,.5))
+   assert(Math.abs(dogAt.x)<=wallDist(dogAt.room,'left')&&Math.abs(dogAt.z)<=wallDist(dogAt.room,'rear'))
+  }
+  assert(far>5);assert(rooms.has(6)&&rooms.has(1)&&rooms.has(2),[...rooms].join());opened=keepOpen}
+ // It does not come to the player: with the player standing still the dog is usually somewhere else.
+ dogAt.room=-1;enter(1);stepDog(.05,0);assert.equal(dogAt.room,6);stage(6);assert(dog.visible);stage(2);assert(!dog.visible);stage(1)
  // The bowls empty over the day. With both empty the dog goes hungry and thirsty, stays on its bed and the flag shows.
  let said=0;for(let i=0;i<3000;i++)dogMinute()
  assert.equal(ledger.dog.food,0);assert.equal(ledger.dog.water,0);assert.equal(dogNeed(),'hungry and thirsty');updateHud();assert(!$('dog').hidden)
