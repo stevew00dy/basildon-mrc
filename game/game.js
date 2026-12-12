@@ -335,14 +335,29 @@ function dimensions(q){
  q.size=S*Math.pow(76/scale,.37)
  q.width=S*Math.pow(mm/16.5,.52)
 }
-const shows=['Club open day','Family exhibition','Regional show'],minimum=[1,2,4],fees=[0,35,120]
-// Each event draws a different crowd. mix scales adult, child and family tickets,
-// hours is how long the doors stay open and luck lists what can happen on the day.
+// The club calendar follows the club's website: open days, family and regional shows, a weekend with the twinned Rail
+// Club de Meaux, and the annual BMRC Show across two halls. minimum is the tables needed, fees the cost of holding one
+// and rest how many game hours must pass after one closes before the same event can be held again.
+const shows=['Club open day','Family exhibition','Regional show','Rail Club de Meaux weekend','The BMRC Show'],minimum=[1,2,4,6,8],fees=[0,35,120,220,450],rest=[6,12,24,48,72]
+// Each event draws a different crowd. mix scales adult, child and family tickets, hours is how long the doors stay open,
+// gauges is what each extra gauge on show adds and luck lists what can happen on the day.
 const eventKinds=[
- {hours:3,mix:[1,1,1],blurb:'Free to run. A small local crowd.',luck:[['A quiet afternoon',.8],['A steady trickle of visitors',1],['Word got round the town',1.25]]},
- {hours:5,mix:[1.2,2,2.5],blurb:'Mostly children and family tickets.',luck:[['Sunshine kept families at the park',.75],['A normal weekend',1],['School holidays helped',1.2],['A rainy Saturday filled the hall',1.35]]},
- {hours:7,mix:[2.4,1.5,1.8],blurb:'The biggest crowd. A mix of gauges brings in more enthusiasts.',luck:[['A bigger show ran the same weekend',.7],['A normal turnout',1],['A coach party arrived',1.2],['A railway magazine featured the club',1.4]]}
+ {hours:3,mix:[1,1,1],gauges:1,blurb:'Free to run. A small local crowd.',luck:[['A quiet afternoon',.8],['A steady trickle of visitors',1],['Word got round the town',1.25]]},
+ {hours:5,mix:[1.2,2,2.5],gauges:1,blurb:'Mostly children and family tickets.',luck:[['Sunshine kept families at the park',.75],['A normal weekend',1],['School holidays helped',1.2],['A rainy Saturday filled the hall',1.35]]},
+ {hours:7,mix:[2.4,1.5,1.8],gauges:3,blurb:'A big crowd. A mix of gauges brings in more enthusiasts.',luck:[['A bigger show ran the same weekend',.7],['A normal turnout',1],['A coach party arrived',1.2],['A railway magazine featured the club',1.4]]},
+ {hours:6,mix:[3.4,1.2,1.6],gauges:4,blurb:'The club is twinned with the Rail Club de Meaux in France. Their members come over for a weekend, and enthusiasts come to see them.',luck:[['The ferry was delayed',.7],['A good turnout',1],['The French layouts drew a crowd',1.2],['The twinning made the local paper',1.35]]},
+ {hours:7,mix:[3.8,3.2,3.8],gauges:3,blurb:'The annual exhibition, 10am to 5pm: layouts across two halls and a day out for the whole family. The highlight of the club calendar.',luck:[['A wet bank holiday kept people at home',.75],['A normal year',1],['A record advance sale',1.2],['Queues round the car park',1.4]]}
 ]
+// Game minutes until an event can be held again, or 0 when it can.
+const resting=k=>Math.max(0,(ledger.ran[k]??-1e9)+rest[k]*60-ledger.minute),hoursLeft=m=>m>90?Math.ceil(m/60)+' hours':Math.ceil(m)+' minutes'
+// A table can be entered for a competition. Two judges come and mark that one table. parts gives the marks out of 100
+// for each thing they look at, rivals the usual marks of the three other clubs entered and need the stars a table must have.
+const contests=[
+ {name:'Best Scenic Layout',fee:20,prizes:[120,60,25],rest:24,need:0,rivals:[52,66,80],parts:{Landscape:50,Scenery:28,Variety:8,Landmark:14},blurb:'Judged on the landscape and the models on it.'},
+ {name:'Operating Cup',fee:30,prizes:[200,100,40],rest:24,need:0,rivals:[55,68,82],parts:{Running:40,Reliability:20,Train:25,Junction:15},blurb:'Judged on how the railway runs: clean corners, no breakdowns, a full train and a junction.'},
+ {name:'Layout of the Year',fee:75,prizes:[750,350,150],rest:72,need:4,rivals:[70,80,90],parts:{Landscape:28,Scenery:18,Variety:5,Landmark:10,Junction:6,Train:10,Running:16,Reliability:7},blurb:'The regional prize. Everything is judged, and only tables of ★ 4 or better may enter.'}
+],judgingTime=150
+
 const landmarks=['Eiffel Tower','Elizabeth Tower','Brooke House']
 let chance=Math.random
 // Things that are drawn flat on the board by a map import. They are not models.
@@ -723,7 +738,7 @@ function loanInterest(){
  for(;l.day<today;l.day++){let i=Math.ceil(l.owed*loanDeal.rate);l.owed+=i;added+=i}
  if(added)notice('Loan interest '+money(added)+' added · '+money(l.owed)+' owed')
 }
-function blankLedger(){return {loan:parseLoan(),walls:parseWalls(),dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
+function blankLedger(){return {loan:parseLoan(),walls:parseWalls(),dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,ran:{},judged:{},trophies:0,contest:null,verdict:'',donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 const share=v=>Number.isFinite(v)&&v>0?Math.min(.5,v):0
 function parseLedger(v){
@@ -731,19 +746,22 @@ function parseLedger(v){
  for(let k of ['cash','minute','shows','visitors','earned'])if(!Number.isFinite(v[k])||v[k]<0||v[k]>1e12)throw Error('Invalid finances')
  let e=v.event,event=null
  if(e!=null){
-  if(![0,1,2].includes(e.type)||!Number.isFinite(e.at)||e.at<0||e.at>v.minute+1441)throw Error('Invalid booking')
+  if(!shows[e.type]||!Number.isInteger(e.type)||!Number.isFinite(e.at)||e.at<0||e.at>v.minute+1441)throw Error('Invalid booking')
   event={type:e.type,at:e.at}
   if(e.open){
    if(!['end','paid','adults','kids','families'].every(k=>Number.isFinite(e[k])&&e[k]>=0&&e[k]<1e7))throw Error('Invalid booking')
    Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80),word:share(e.word),down:Number.isFinite(e.down)&&e.down>0?Math.min(1e6,e.down):0})
   }
  }
- return {...blankLedger(),...v,event,loan:parseLoan(v.loan),walls:parseWalls(v.walls),dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ const times=(o,n)=>{let out={};for(let k=0;k<n;k++)if(Number.isFinite(o?.[k])&&o[k]>=0)out[k]=Math.min(o[k],v.minute);return out}
+ let c=v.contest,contest=null
+ if(c&&contests[c.kind]&&Number.isInteger(c.bay)&&Number.isFinite(c.end)&&c.end<=v.minute+judgingTime+1)contest={kind:c.kind,bay:c.bay,end:c.end,down:Number.isFinite(c.down)&&c.down>0?Math.min(1e4,c.down):0}
+ return {...blankLedger(),...v,event,contest,ran:times(v.ran,shows.length),judged:times(v.judged,contests.length),trophies:Number.isInteger(v.trophies)&&v.trophies>0?Math.min(999,v.trophies):0,verdict:String(v.verdict||'').slice(0,500),loan:parseLoan(v.loan),walls:parseWalls(v.walls),dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
 function milestones(){
- return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+has(2),1],['Show organiser',ledger.shows,10],['Grand exhibition',tables.length,8],['All five halls',opened.length,4]]
+ return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+has(2),1],['Show organiser',ledger.shows,10],['First trophy',ledger.trophies,1],['The BMRC Show',+(ledger.ran[4]!=null),1],['Grand exhibition',tables.length,8],['All five halls',opened.length,4]]
 }
 function updateHud(){
  let ev=ledger.event
@@ -789,7 +807,7 @@ $('alert').onclick=()=>{
 function turnout(type,luck=1){
  // Word of broken track at the last event keeps some visitors away from this one.
  let [a,k,f]=eventKinds[type].mix,n=appeal()/2.75,draw=luck*(1-(ledger.word||0))
- let bonus=Math.min(10,ledger.shows)+(new Set(data.map(d=>d.gauge)).size-1)*(type===2?3:1)
+ let bonus=Math.min(10,ledger.shows)+(new Set(data.map(d=>d.gauge)).size-1)*eventKinds[type].gauges+2*Math.min(5,ledger.trophies)
  return tally({adults:Math.floor((5+4*n+bonus)*a*draw),kids:Math.floor((2+n)*k*draw),families:Math.floor((1+n)*f*draw)})
 }
 const ticket={adults:8,kids:5,families:20}
@@ -812,7 +830,7 @@ function closeShow(ev){
  // down counts one for each broken table in each minute of the show. The longer visitors saw broken track, the worse the word.
  let seen=clamp((ev.down||0)/((ev.end-ev.at)*data.length),0,1)
  ledger.word=seen>0?Math.round(Math.min(.5,.1+.8*seen)*100)/100:0
- ledger.event=null;ledger.shows++;ledger.visitors+=visitors
+ ledger.event=null;ledger.shows++;ledger.visitors+=visitors;ledger.ran[ev.type]=ledger.minute
  ledger.receipt=shows[ev.type]+' · '+ev.note+' · '+visitors+' visitors · '+money(gross)+' in ticket sales. '+adults+' adult, '+kids+' child and '+families+' family tickets.'+(ledger.word?' Visitors saw broken track. Word will spread: about '+Math.round(ledger.word*100)+'% fewer visitors and donations at your next event.':'')
  let award=ledger.shows===1?'First open day':ledger.shows===10?'Show organiser':ledger.visitors>=100&&ledger.visitors-visitors<100?'100 visitors':''
  notice((award?'Achievement · '+award+' · ':'')+ledger.receipt);save()
@@ -833,6 +851,12 @@ function tick(dt){
   ev.down=(ev.down||0)+data.filter(d=>d.fault).length
   if(ledger.minute>=ev.end)closeShow(ev)
  }
+ let c=ledger.contest
+ if(c){
+  let d=data.find(d=>d.bay===c.bay)
+  if(!d){ledger.contest=null;ledger.cash+=contests[c.kind].fee;notice('The table entered has gone · The entry fee is returned')}
+  else{if(d.fault)c.down++;if(ledger.minute>=c.end)judge(c)}
+ }
  wear();dogMinute();loanInterest()
  // The office door opens by itself on the morning of day three.
  if(officeWas===null)officeWas=officeOpen()
@@ -843,7 +867,7 @@ function tick(dt){
 function office(){
  let ev=ledger.event
  const range=k=>[turnout(k,eventKinds[k].luck[0][1]*.92),turnout(k,eventKinds[k].luck.at(-1)[1]*1.08)]
- const locked=k=>tables.length<minimum[k]||ledger.cash<fees[k]
+ const locked=k=>tables.length<minimum[k]||ledger.cash<fees[k]||resting(k)>0
  let k=eventPick,fee=fees[k],kind=eventKinds[k],[low,high]=range(k)
  $('report').textContent=ev?.open?shows[ev.type]+' is open until '+timeOf(ev.end)+' · '+ev.note+' · '+tally(ev,arrivedShare(ev)).visitors+' visitors and '+money(ev.paid)+' so far.':ev?shows[ev.type]+' is about to open.':ledger.receipt
  $('booking').hidden=$('book').hidden=!!ev
@@ -857,19 +881,74 @@ function office(){
  }
  $('kinds').innerHTML=shows.map((name,i)=>{
   let [a,b]=range(i)
-  return '<button data-kind='+i+' class="'+(i===k?'on':'')+(locked(i)?' shut':'')+'"><b>'+name+'</b><small>'+(fees[i]?money(fees[i])+' fee':'Free')+' · '+eventKinds[i].hours+' hours</small><small>'+a.visitors+' to '+b.visitors+' visitors</small><small>'+(tables.length<minimum[i]?'Needs '+minimum[i]+' tables':ledger.cash<fees[i]?'Needs '+money(fees[i]):'Ready')+'</small></button>'
+  return '<button data-kind='+i+' class="'+(i===k?'on':'')+(locked(i)?' shut':'')+'"><b>'+name+'</b><small>'+(fees[i]?money(fees[i])+' fee':'Free')+' · '+eventKinds[i].hours+' hours</small><small>'+a.visitors+' to '+b.visitors+' visitors</small><small>'+(tables.length<minimum[i]?'Needs '+minimum[i]+' tables':resting(i)?'Again in '+hoursLeft(resting(i)):ledger.cash<fees[i]?'Needs '+money(fees[i]):'Ready')+'</small></button>'
  }).join('')
  for(let b of $('kinds').children)b.onclick=()=>{eventPick=+b.dataset.kind;office()}
  $('pitch').textContent=kind.blurb+' Your '+tables.length+(tables.length>1?' tables average ★ ':' table rates ★ ')+(appeal()/tables.length).toFixed(1)+' of 5. Better tables bring more visitors.'+(ledger.word?' Visitors saw broken track at your last event, so about '+Math.round(ledger.word*100)+'% fewer will come to the next one and donations will be down.':'')
- $('forecast').textContent=money(low.gross-fee)+' to '+money(high.gross-fee)+' profit, depending on the day. '+(paused?'Time is paused.':'One second advances three game minutes.')
+ $('forecast').textContent='Can be held again '+rest[k]+' hours after it closes. '+money(low.gross-fee)+' to '+money(high.gross-fee)+' profit, depending on the day. '+(paused?'Time is paused.':'One second advances three game minutes.')
  $('book').disabled=locked(k)
+ contestMenu()
  $('goals').innerHTML=milestones().map(([s,n,m])=>'<div class="'+(n>=m?'done':'')+'">'+s+'<span>'+(n>=m?'✓ Complete':n+' / '+m)+'</span></div>').join('')
+}
+// What the judges make of one table, each part from 0 to 1. down is the minutes of judging its track lay broken.
+function marks(q,down=0){
+ let out={},test=trackTest(q)
+ for(let [name,got,most] of merits(q.d))out[name]=clamp(got/most,0,1)
+ out.Running=test.result==='pass'?1:test.result==='caution'?.5:0
+ out.Reliability=q.d.fault?0:clamp(1-down/30,0,1)
+ return out
+}
+const contestScore=(k,q,down)=>{let m=marks(q,down);return Math.round(Object.entries(contests[k].parts).reduce((sum,[name,w])=>sum+w*m[name],0))}
+const contestRest=k=>Math.max(0,(ledger.judged[k]??-1e9)+contests[k].rest*60-ledger.minute)
+let contestPick=0,entryPick=null
+// Why a table cannot be entered, or '' when it can.
+function barred(k,q){
+ let c=contests[k]
+ return ledger.contest?'The judges are already at a table':contestRest(k)?'Held again in '+hoursLeft(contestRest(k)):!q?'Pick a table':rating(q.d)<c.need?'Needs a table of ★ '+c.need+' or better':q.d.fault?'Repair its track first':ledger.cash<c.fee?'Needs '+money(c.fee):''
+}
+function enterContest(k,q){
+ if(barred(k,q))return false
+ ledger.cash-=contests[k].fee;ledger.contest={kind:k,bay:q.d.bay,end:ledger.minute+judgingTime,down:0}
+ sendJudges();notice(contests[k].name+' · The judges are on their way to Table '+tag(q.num)+(paused?' · Press Play to run the clock':''));save();updateHud();return true
+}
+// The judges walk in at the entrance and go round the table that was entered until the judging ends.
+function sendJudges(){
+ let c=ledger.contest,hall=hallFor(c.bay)
+ for(let i=0;i<2;i++){
+  let p=Object.assign(newVisitor(false,1),{judge:true,top:new T.Color(i?0x6b2230:0x1c2740),legs:new T.Color(0x23262b),s:1,stay:1e9,x:i*1.2-.6})
+  if(hall>1)p.path=journey(1,hall,p.x*.6)
+  crowd.push(p)
+ }
+}
+// The marks are set against three other clubs. First, second and third take a prize, and a first is a trophy.
+function judge(c){
+ let k=c.kind,kind=contests[k],q=tables.find(q=>q.d.bay===c.bay),m=marks(q,c.down)
+ let score=clamp(contestScore(k,q,c.down)+Math.round((chance()-.5)*6),0,100),rivals=kind.rivals.map(v=>v+Math.round((chance()-.5)*12))
+ let place=1+rivals.filter(v=>v>=score).length,prize=kind.prizes[place-1]||0
+ let weak=Object.entries(kind.parts).map(([name,w])=>[name,w*(1-m[name])]).sort((a,b)=>b[1]-a[1])[0]
+ ledger.contest=null;ledger.judged[k]=ledger.minute;ledger.cash+=prize;ledger.earned+=prize
+ if(place===1)ledger.trophies++
+ ledger.verdict=kind.name+' · Table '+tag(q.num)+' scored '+score+' of 100 and came '+['first','second','third','fourth'][place-1]+' of four'+(prize?', winning '+money(prize):', out of the prizes')+'. '+(place===1?'A trophy for the club: every trophy brings more visitors to your events. ':'The winner scored '+Math.max(...rivals)+'. ')+(weak[1]>=1?'Most marks lost on '+weak[0].toLowerCase()+'.':'The judges found nothing to fault.')
+ notice((place===1?'🏆 ':'')+ledger.verdict);save();updateHud()
+}
+function contestMenu(){
+ let k=contestPick,kind=contests[k],now=ledger.contest
+ if(!tables.some(q=>q.d.bay===entryPick))entryPick=t?.d.bay??tables[0]?.d.bay
+ let q=tables.find(q=>q.d.bay===entryPick),why=barred(k,q)
+ $('contests').innerHTML=contests.map((c,i)=>'<button data-kind='+i+' class="'+(i===k?'on':'')+(contestRest(i)||ledger.cash<c.fee?' shut':'')+'"><b>'+c.name+'</b><small>'+money(c.fee)+' entry</small><small>Prizes '+c.prizes.map(money).join(', ')+'</small><small>'+(contestRest(i)?'Again in '+hoursLeft(contestRest(i)):'Open for entries')+'</small></button>').join('')
+ for(let b of $('contests').children)b.onclick=()=>{contestPick=+b.dataset.kind;office()}
+ $('entry').innerHTML=tables.map(q=>'<option value='+q.d.bay+(q.d.bay===entryPick?' selected':'')+'>'+safe('Table '+tag(q.num)+' · '+q.d.name)+' · ★ '+rating(q.d).toFixed(1)+'</option>').join('')
+ $('entry').onchange=()=>{entryPick=+$('entry').value;office()}
+ $('contestNote').textContent=now?contests[now.kind].name+' · The judges are at Table '+tag(tables.find(q=>q.d.bay===now.bay)?.num||0)+' until '+timeOf(now.end)+'. Keep its track in good order.':ledger.verdict||'Enter one table and two judges come to mark it against three other clubs. Prizes for first, second and third, and a trophy for first.'
+ $('contestPitch').textContent=kind.blurb+' Held again '+kind.rest+' hours after the result.'+(q?' The judges would give this table about '+contestScore(k,q,0)+' of 100. The other clubs usually score about '+kind.rivals.join(', ')+'.':'')
+ $('enter').disabled=!!why;$('enter').textContent=why||'Enter Table '+tag(q.num)+' · '+money(kind.fee)
+ $('enter').onclick=()=>{if(enterContest(k,q)){$('eventsBox').close()}}
 }
 $('events').onclick=()=>{keys={};office();$('eventsBox').showModal()}
 $('eventClose').onclick=()=>$('eventsBox').close()
 $('book').onclick=()=>{
  let type=eventPick
- if(ledger.event||tables.length<minimum[type]||ledger.cash<fees[type])return
+ if(ledger.event||tables.length<minimum[type]||ledger.cash<fees[type]||resting(type))return
  ledger.cash-=fees[type];ledger.event={type,at:ledger.minute}
  $('eventsBox').close();openShow(ledger.event);updateHud()
 }
@@ -3211,6 +3290,7 @@ function donate(p,sum){
  updateHud()
 }
 function nextStop(p,open){
+ if(p.judge){let c=ledger.contest;return c&&hallFor(c.bay)===p.room?visit(p,c.bay):leave(p)}
  let bays=data.filter(d=>hallFor(d.bay)===p.room).map(d=>d.bay)
  if(!open||p.stay<=0||!bays.length)return leave(p)
  visit(p,p.u!=null&&Math.random()<.5?p.bay:pick(bays))
@@ -3226,6 +3306,7 @@ function stepCrowd(dt){
   if(spawnWait<=0&&arrivals.length){spawnWait=.3+Math.random()*.6;arrive(arrivals.shift())}
  }
  stepCars(dt)
+ if(ledger.contest&&!crowd.some(p=>p.judge))sendJudges()
  for(let i=crowd.length-1;i>=0;i--){
   let p=crowd[i],goal=p.path[0]
   p.stay-=dt
@@ -3234,7 +3315,7 @@ function stepCrowd(dt){
   if(!goal){
    p.wait-=dt
    if(p.leaving){crowd.splice(i,1);continue}
-   if(p.wait<=0||!open)nextStop(p,open)
+   if(p.wait<=0||!open&&!p.judge||p.judge&&!ledger.contest)nextStop(p,open)
    // Standing visitors look along the layout.
    let gaze=p.look+Math.sin(p.stride+p.wait*.7)*.45-p.h
    p.h+=Math.atan2(Math.sin(gaze),Math.cos(gaze))*Math.min(1,dt*5)
