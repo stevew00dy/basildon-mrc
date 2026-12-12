@@ -1859,8 +1859,8 @@ function viewInto(r){
 const pot=new T.Group,potFace=document.createElement('canvas'),potMap=new T.CanvasTexture(potFace)
 potFace.width=512;potFace.height=256;potMap.colorSpace=T.SRGBColorSpace;scene.add(pot)
 let potShown=-1
-// Three arcade machines stand against the back wall of Hall 3, in its left corner. Each is [key, name, colour, x].
-const arcade=new T.Group,cabinets=[['snake','SNAKE',0x2f7d4a,-41.6],['invaders','SPACE INVADERS',0x4a3f9a,-38.6],['pacman','PAC-MAN',0xc79a1e,-35.6]],arcadeZ=-31.9
+// Three arcade machines stand in the middle of the back wall of Hall 3. Each is [key, name, colour, x].
+const arcade=new T.Group,cabinets=[['snake','SNAKE',0x2f7d4a,-3],['invaders','SPACE INVADERS',0x4a3f9a,0],['pacman','PAC-MAN',0xc79a1e,3]],arcadeZ=-31.9
 scene.add(arcade)
 // The picture on each screen: a few squares that suggest the game.
 const screenArt={
