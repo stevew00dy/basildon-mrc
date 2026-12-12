@@ -986,3 +986,9 @@ console.log('Bottom bar table count passed')
  let old=JSON.parse(JSON.stringify(ledger));delete old.life;assert.equal(parseLedger(old).life.tickets,ledger.earned);assert.deepEqual(parseLife({tickets:-4,held:[2,'x'],best:1e99}).held,[2,0,0,0,0])
  $('eventsBox').close();ledger=parseLedger(JSON.parse(keep));chance=lucky;crowd.length=0;updateHud()}
 console.log('Club records passed')
+
+// The rail under the windows of the front and rear walls runs the whole wall, corner bays included, broken only by the columns and the doorway.
+{let m=new T.Matrix4,p=new V,q=new T.Quaternion,k=new V,spans={}
+ warehouse.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);m.decompose(p,q,k);if(Math.abs(p.y-2.6)<.01&&Math.abs(Math.abs(p.z)-27.1)<.01&&k.x>2&&k.x<12)(spans[Math.sign(p.z)]??=[]).push([p.x-k.x/2,p.x+k.x/2])}})
+ for(let s of [-1,1]){let list=spans[s].sort((a,b)=>a[0]-b[0]);assert(list[0][0]<-37.5&&list.at(-1)[1]>37.5,'rail reaches both corners');for(let i=1;i<list.length;i++)assert(list[i][0]-list[i-1][1]<.4||list[i-1][1]<0&&list[i][0]>0,'no gap in the rail but the doorway')}}
+console.log('Wall rail passed')
