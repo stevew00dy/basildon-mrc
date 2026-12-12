@@ -257,13 +257,22 @@ pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'desk');$('eve
   for(let i=0;i<5;i++)serve(v);assert.equal(all(),had-5);assert(ledger.cash>=funds+5)
   assert(!dens[8].clicks.some(k=>k[5]==='milk'));assert(!('milk' in c));act('milk')
   c.tea=30;c.coffee=10;c.snacks=12;enter(8)
-  // The player's own brew comes from the same stock, is carried from room to room and is finished after a while.
+  // The player's own brew comes from the same stock, is carried from room to room and lasts until it is drunk.
   walk.set(-7.25,2.32,-4);yaw=0;pitch=.45;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'cuptea');act(aimed())
   assert.equal(brew.kind,'tea');assert.deepEqual([c.tea,c.coffee],[29,10]);assert.equal(cup.children.length,1)
-  act('cuptea');assert.equal(c.tea,29);assert(/holding a tea/.test($('notice').textContent))
+  act('cuptea');assert.equal(c.tea,29);assert(/holding a full tea/.test($('notice').textContent))
   walk.x=7.25;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'cupcoffee');act(aimed());assert.equal(brew.kind,'coffee');assert.deepEqual([c.tea,c.coffee],[29,9])
   c.tea=0;act('cuptea');assert.equal(brew.kind,'coffee');assert(/Click the urn/.test($('notice').textContent))
-  enter(1);loop(last+16);assert.equal(brew.kind,'coffee');sip(100);assert(brew);sip(60);assert.equal(brew,null);assert.equal(cup.children.length,0);assert(/finished your coffee/.test($('notice').textContent))
+  enter(1);loop(last+16);assert.equal(brew.kind,'coffee');sip(400);assert.equal(brew.left,sips,'a cup carried about stays full')
+  // Clicking the cup in hand takes a drink: the cup goes to the mouth and comes back with a fifth less in it.
+  let [sx,sy]=cupSpot(),at={clientX:(sx+1)/2*innerWidth,clientY:(1-sy)/2*innerHeight};assert.equal(aimed(at),'sip');assert.notEqual(aimed({clientX:innerWidth/2,clientY:innerHeight/2}),'sip');assert.notEqual(aimed(),'sip')
+  let full=new T.Box3().setFromObject(cup),rest=cup.position.clone();loop(last+16);rest.copy(cup.position)
+  act('sip');assert(gulp>0);act('sip');sip(gulpTime*.4);assert.equal(brew.left,sips,'not drunk until the cup is at the mouth');loop(last+1);assert(cup.position.z>rest.z+.5&&Math.abs(cup.position.x)<Math.abs(rest.x)/2&&cup.rotation.x>1,'cup comes up to the mouth')
+  sip(gulpTime*.2);assert.equal(brew.left,sips-1);assert(/80% left/.test($('notice').textContent));sip(gulpTime);assert.equal(gulp,0);loop(last+1);assert(cup.position.distanceTo(rest)<.02,'cup goes back to the hand')
+  for(let i=sips-2;i>=0;i--){act('sip');sip(gulpTime*2);assert.equal(brew.left,i)}
+  assert(/cup is empty/.test($('notice').textContent));assert(brew&&cup.children.length===1,'the empty cup stays in hand')
+  // An empty cup cannot be drunk from. Clicking it puts it down.
+  act('sip');assert.equal(gulp,0);assert.equal(brew,null);assert.equal(cup.children.length,0);assert.equal(aimed(at)==='sip',false)
   c.coffee=0;act('cupcoffee');assert.equal(brew,null);c.coffee=3;act('cupcoffee');assert.equal(brew.kind,'coffee');brew=null;showCup()
   // The middle of the tea room is clear: a straight walk from the door reaches the worktop, and one across the room reaches the counter.
   enter(8);for(let x=-8;x<=8;x+=.5)for(let z=-5.5;z<=5;z+=.5)assert(!dens[8].solid.some(([sx,sz,hx,hz])=>Math.abs(x-sx)<hx+.4&&Math.abs(z-sz)<hz+.4),'tea room blocked at '+[x,z])

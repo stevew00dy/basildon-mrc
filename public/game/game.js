@@ -1685,26 +1685,44 @@ function stocked(k){
 // The player's own brew is drawn over the hall in a scene of its own, so it never passes through a wall or a table.
 const hand=new T.Scene,handCam=new T.PerspectiveCamera(40,1,.05,10),cup=new T.Group
 hand.add(new T.HemisphereLight(0xffffff,0x9aa0a8,2.6),cup)
-let brew=null,sway=0
+// A cup holds five drinks. gulp runs from 1 to 0 while the cup is at the player's mouth.
+const sips=5,gulpTime=1.3
+let brew=null,sway=0,gulp=0
+// An open cup, so that what is left in it shows as a level inside.
 function showCup(){
  clear(cup)
  if(!brew)return
- begin(cup);box(0,0,0,.3,.34,.3,0xfff6da,0,1);box(.19,0,0,.12,.2,.06,0xfff6da);box(0,.166,0,.25,.012,.25,brew.kind==='tea'?0xb5763c:0x4a2c1a,0,1);finish()
+ begin(cup)
+ for(let d of [-.145,.145]){box(d,0,0,.03,.26,.32,0xfff6da,0,1);box(0,0,d,.26,.26,.03,0xfff6da,0,1)}
+ box(0,-.115,0,.26,.03,.26,0xd9ccaa,0,1);box(.2,0,0,.12,.16,.06,0xfff6da)
+ if(brew.left){let h=.22*brew.left/sips;box(0,-.1+h/2,0,.26,h,.26,brew.kind==='tea'?0xb5763c:0x4a2c1a,0,1)}
+ finish()
+}
+// Where the cup is held on screen, as [x, y, half width, half height] with x and y running from -1 to 1.
+const cupSpot=()=>[1-.423/cam.aspect,-.5,.3/cam.aspect,.34]
+// One drink from the cup in hand. An empty cup is put down.
+function drink(){
+ if(!brew||gulp>0)return
+ if(!brew.left){let k=brew.kind;brew=null;showCup();return notice('You put the empty cup down · Pick up another '+k+' in the tea room')}
+ gulp=1
 }
 // One cup picked up from a tray. It replaces the cup already in hand.
 function pour(k){
  let c=ledger.cafe
  if(!c[k])return notice('No '+k+' is made · Click the '+(k==='tea'?'urn':'coffee machine')+' first')
- if(brew?.kind===k)return notice('You are holding a '+k)
+ if(brew?.kind===k&&brew.left===sips)return notice('You are holding a full '+k)
  c[k]--
- brew={kind:k,left:150};showCup();save();updateHud()
- notice('You picked up a '+k+' · It goes round the halls with you')
+ brew={kind:k,left:sips};gulp=0;showCup();save();updateHud()
+ notice('You picked up a '+k+' · Click the cup to drink')
 }
-// The brew lasts two and a half minutes of walking about.
+// The cup sways with the player's steps. A drink lowers what is left by a fifth, at the moment the cup is at the mouth.
 function sip(dt){
  if(!brew||paused)return
  if(keys.w||keys.a||keys.s||keys.d)sway+=dt*9
- if((brew.left-=dt)<=0){notice('You finished your '+brew.kind);brew=null;showCup()}
+ if(gulp>0){
+  let was=gulp;gulp=Math.max(0,gulp-dt/gulpTime)
+  if(was>.5&&gulp<=.5){brew.left--;showCup();notice(brew.left?'You drank some '+brew.kind+' · '+brew.left*20+'% left':'You finished your '+brew.kind+' · The cup is empty')}
+ }
 }
 const sightMatrix=new T.Matrix4,doorBox=new T.Box3
 // Looking through the serving hatch, the tea room is placed so that the hatch in its wall lies exactly behind the hatch in
@@ -2136,6 +2154,8 @@ function move(dt){
 }
 function aimed(e){
  ray.setFromCamera(e?{x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2}:{x:0,y:0},cam)
+ // The cup in hand is in front of everything else.
+ if(brew&&e){let [x,y,w,h]=cupSpot();if(Math.abs(e.clientX/innerWidth*2-1-x)<w&&Math.abs(1-e.clientY/innerHeight*2-y)<h)return 'sip'}
  let best=Infinity,result=null
  function test(x,z,w,h,l,key,lead=0){
   let b=new T.Box3(new V(x-w,-3.05,z-l),new V(x+w,h,z+l)),p=ray.ray.intersectBox(b,new V)
@@ -2220,6 +2240,7 @@ function act(key){
  if(key==='decor')return decorating()
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
+ if(key==='sip')return drink()
  if(key==='cuptea')return pour('tea')
  if(key==='cupcoffee')return pour('coffee')
  if(key==='hatch'){
@@ -3713,7 +3734,9 @@ if((mode==='Hall'||hallShown)&&room){
 stage(room);render.render(scene,cam)
 if(brew&&mode==='Hall'){
  // Held at the right-hand edge of the view, whatever shape the window is.
- render.clearDepth?.();cup.position.set(.473*cam.aspect-.2,-.24+Math.sin(sway)*.01,-1.3);cup.rotation.set(.3,-.5,0);cup.scale.setScalar(.6)
+ // For a drink it comes up to the middle of the view, close to, and tips towards the player.
+ let up=Math.sin(pi*gulp),near=up*up*(3-2*up)
+ render.clearDepth?.();cup.position.set((.473*cam.aspect-.2)*(1-near),-.24+Math.sin(sway)*.01*(1-near)+.07*near,-1.3+.8*near);cup.rotation.set(.6+.8*near,-.5*(1-near),0);cup.scale.setScalar(.6)
  handCam.aspect=cam.aspect;handCam.updateProjectionMatrix();render.render(hand,handCam)
 }
 requestAnimationFrame(loop)}
