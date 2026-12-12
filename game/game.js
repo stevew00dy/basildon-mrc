@@ -326,6 +326,17 @@ function updateHud(){
  $('stars')?.replaceChildren(ratingAdvice(t.d)+riskAdvice(t))
  $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table')+(data.some(d=>d.fault)?' · '+data.filter(d=>d.fault).length+' with broken track':''):t.d.fault?'Track broken · Click the red marker':(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
  $('events').textContent=ev?'Show open':'Events'
+ // The alert stays up in every mode for as long as any table has broken track.
+ let bad=tables.filter(q=>q.d.fault)
+ $('alert').hidden=!bad.length
+ if(bad.length)$('alert').textContent='⚠ Track broken · Table '+bad.map(q=>tag(q.num)).join(', ')+(ev?.open?' · Visitors are watching':'')
+}
+// The alert opens the first broken table, or says how to fix the one already open.
+$('alert').onclick=()=>{
+ let q=tables.find(q=>q.d.fault&&q!==t)||tables.find(q=>q.d.fault)
+ if(!q)return
+ if(q!==t||mode==='Hall')select(tables.indexOf(q))
+ notice('Table '+tag(q.num)+' · Click the red marker on the track to repair it for '+money(repairCost(q)))
 }
 // Expected tickets for an event. Better and more numerous tables, a mix of gauges,
 // the club's reputation and the luck of the day all scale the crowd.
