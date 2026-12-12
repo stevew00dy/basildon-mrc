@@ -652,7 +652,7 @@ setMode('Drive')
  walk.set(0,2.32,26);assert(nearTable()===null)
  enter(6);assert(nearTable()===null);enter(0,true);assert(nearTable()===null);enter(keep[0]);walk.copy(keep[1])}
 // The dashed aisle never runs under a table bay: across Halls 1 and 2, front to rear in Hall 3, none round the single big tables.
-assert.deepEqual([1,2,3,4,5,6].map(aisle),['across','across','along',null,null,null])
+assert.deepEqual([1,2,3,4,5,6].map(aisle),[['across','along'],['across','along'],['along'],[],[],[]])
 // Decorating is done from the corner of the workshop, for any hall that is open.
 {let keepWalls=structuredClone(ledger.walls),keepCash=ledger.cash
  assert(dens[6].clicks.some(c=>c[5]==='decor'));ledger.cash=500;wallRoom=1;wallMenu()
@@ -1006,3 +1006,7 @@ console.log('Wall rail passed')
  ledger.dog.owned=false;act('bed');assert(!$('bedBox').open);assert($('addBoard').open);$('addBoard').close()
  ledger.dog=parseDog(JSON.parse(keep));updateHud()}
 console.log('Dog rename passed')
+
+// The dashed aisles run both ways wherever no table bay is in the way, so the line from Hall 1 carries on through Hall 2 to Hall 3.
+assert.deepEqual(aisle(1),['across','along']);assert.deepEqual(aisle(2),['across','along']);assert.deepEqual(aisle(3),['along']);assert.deepEqual(aisle(4),[]);assert.deepEqual(aisle(5),[])
+console.log('Aisles passed')
