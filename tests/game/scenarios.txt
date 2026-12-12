@@ -352,3 +352,24 @@ for(let q of tables){
  $('settings').onclick();assert(box.open)
  box.onclick({target:{},clientX:10,clientY:10});box.onclick({target:box,clientX:200,clientY:200});assert(box.open)
  box.onclick({target:box,clientX:10,clientY:10});assert(!box.open)}
+// Every stock layout fills every size of table: the track reaches towards all four edges, stays on the table and has no tight corner.
+for(let n of [1,5,7,8,10,11])for(let i=-1;i<choices.length;i++){
+ let [hx,hz]=halfSize(n),d=fitBoard(growBoard(newBoard(i),n),n);d.bay=n
+ assert(validBoard(d),'valid '+[n,i])
+ let xs=d.points.map(p=>p[0]),zs=d.points.map(p=>p[1])
+ for(let [lo,hi,h] of [[Math.min(...xs),Math.max(...xs),hx],[Math.min(...zs),Math.max(...zs),hz]])assert(lo>-h+.5&&hi<h-.5&&hi-lo>h*1.25,'fit '+[n,i,lo,hi,h])
+ assert.equal(d.lift??0,Math.round(4.95*(hz/7-1)*100)/100)
+ let c=curve(d.points);assert.deepEqual(hazards({d,rail:c,railLen:c.getLength()}),[],'tight '+[n,i])
+}
+// The floor of each hall is painted for its own bays, at their own size, and each of them can be bought until a table stands there.
+{let keep=opened,own=new Set(data.map(d=>d.bay));opened=[2,3,4,5];rebuildHall()
+ for(let r of [1,2,3,4,5]){
+  let bays=baysIn(r),marks=hallSets[r-1].doors.children.filter(g=>g.children.length===1&&g.children[0].count===8)
+  assert.equal(marks.length,bays.length,'marks in hall '+r)
+  for(let n of bays){let p=positionFor(n);assert(marks.some(g=>g.position.x===p.x&&g.position.z===p.z))}
+  assert.deepEqual(padsOf(r).children.map(g=>g.userData.bay).sort(),bays.filter(n=>!own.has(n)).sort())
+  for(let n of bays){let p=positionFor(n),[hx,hz]=halfSize(n),k=roomScale(r);assert(Math.abs(p.x)+hx<37*k&&Math.abs(p.z)+hz<26*k,'bay inside hall '+n)}
+ }
+ opened=keep;rebuildHall()}
+// The station of a grown layout stands beside its platform straight.
+{lift=4.95;begin(scene);box(1,.1,3.5,1,1,1,0);let m=batch[0].at(-1)[0].elements[14];assert.equal(m,8.45);box(8,.1,3.5,1,1,1,0);assert.equal(batch[0].at(-1)[0].elements[14],3.5);lift=0;box(1,.1,3.5,1,1,1,0);assert.equal(batch[0].at(-1)[0].elements[14],3.5);scene.remove(root)}

@@ -13,12 +13,16 @@ let sky=new T.HemisphereLight(0xfff8e6,0xa2aabb,1.75),sun=new T.DirectionalLight
 sun.position.set(-11,18,9);scene.add(sun.target);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-15,right:15,bottom:-15,top:15,far:55});sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.005;sun.shadow.bias=-.000095;render.shadowMap.enabled=true;render.shadowMap.type=T.PCFSoftShadowMap;scene.add(sky,sun)
 const shapes=[new T.BoxGeometry(),new T.CylinderGeometry(.5,.5,1,16),new T.ConeGeometry(.5,1,9),new T.DodecahedronGeometry(.5)], mat=new T.MeshStandardMaterial({roughness:.78,flatShading:true}),dummy=new T.Object3D
 let batch,root,seed=1
+// On a table larger than the first hall's, the station and its furniture move out with the track. lift is that distance,
+// applied to anything built in the station's strip of the table while it is set.
+let lift=0
+const lifted=(x,z)=>lift&&z>1.9&&z<4.75&&Math.abs(x)<6.6?z+lift:z
 function rnd(){return (seed=seed*16807%2147483647)/2147483647}
 function begin(parent,x=0,y=0,z=0){root=new T.Group;parent.add(root);root.position.set(x,y,z);batch=shapes.map(()=>[]);return root}
-function box(x,y,z,w,h,d,c,ry=0,type=0,rx=0,rz=0){dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix();batch[type].push([dummy.matrix.clone(),new T.Color(c)])}
+function box(x,y,z,w,h,d,c,ry=0,type=0,rx=0,rz=0){z=lifted(x,z);dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix();batch[type].push([dummy.matrix.clone(),new T.Color(c)])}
 function finish(){batch.forEach((arr,i)=>{if(!arr.length)return;let m=new T.InstancedMesh(shapes[i],mat,arr.length);arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=m.castShadow=true;root.add(m)})}
 function clear(g){g.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.userData.mist){o.material.dispose()}else if(o.userData.part||o.userData.ground){o.geometry.dispose()}else if(o.material?.map){o.material.map.dispose();o.material.dispose();o.geometry.dispose()}});g.clear()}
-function sign(txt,x,y,z,w,h,bg='#123262',fg='#fff',ang=0){let c=document.createElement('canvas');c.width=768;c.height=144;let ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,768,144);ctx.strokeStyle=fg;ctx.lineWidth=4;ctx.strokeRect(7,7,754,130);ctx.fillStyle=fg;ctx.font='bold '+(txt.length>22?55:92)+'px Arial';ctx.textAlign='center';ctx.fillText(txt,384,txt.length>22?93:106,710);let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,side:T.DoubleSide}));root.add(m);m.position.set(x,y,z);m.rotation.y=ang}
+function sign(txt,x,y,z,w,h,bg='#123262',fg='#fff',ang=0){z=lifted(x,z);let c=document.createElement('canvas');c.width=768;c.height=144;let ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,768,144);ctx.strokeStyle=fg;ctx.lineWidth=4;ctx.strokeRect(7,7,754,130);ctx.fillStyle=fg;ctx.font='bold '+(txt.length>22?55:92)+'px Arial';ctx.textAlign='center';ctx.fillText(txt,384,txt.length>22?93:106,710);let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,side:T.DoubleSide}));root.add(m);m.position.set(x,y,z);m.rotation.y=ang}
 const charcoal=0x243137,ivory=0xffedd0,glass=0x325468,oak=0x885737,steel=0x808b90
 function line(a,b,y,w,h,c){let x=b.x-a.x,z=b.z-a.z;box(a.x+x/2,y,a.z+z/2,Math.hypot(x,z)+.012,h,w,c,-Math.atan2(z,x))}
 begin(scene);box(0,-3.22,0,80,.32,60,0x717776)
@@ -438,7 +442,7 @@ function newBoard(style,name){
  return board
 }
 function validBoard(d){
- return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.fault==null||Array.isArray(d.fault)&&d.fault.length===3&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked'].includes(d.fault[2]))
+ return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.lift==null||Number.isFinite(d.lift)&&Math.abs(d.lift)<24)&&(d.fault==null||Array.isArray(d.fault)&&d.fault.length===3&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked'].includes(d.fault[2]))
 }
 function parseClub(state){
  if(!state||![1,2,3].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
@@ -543,13 +547,6 @@ function hallArt(){
   for(let e of [-1,1]){box(e*20.55,-1.91,s*27.28,33.9,2.26,.21,0x183c40);box(e*20.55,-.69,s*27.18,33.9,.135,.13,0xeec465);box(e*4.71,2.6,s*27.1,2.22,.21,.214,0x2d4042)}
   for(let j=-37;j<=37;j++)if(Math.abs(j)>3)box(j,5,s*27.48,.06,14,.06,0x728089);else box(j,8.1,s*27.48,.06,7.8,.06,0x728089)
   for(let i=-2;i<=2;i++)if(i)box(i*12,2.6,s*27.1,11.64,.21,.214,0x2d4042)
- }
- for(let i=0;i<4;i++){
-  let x=i%2?15:-15,z=i<2?-11:11
-  for(let a of [-1,1])for(let b of [-1,1]){
-   box(x+a*11,-3.047,z+b*7.38,2.8,.022,.083,0xf1c56c)
-   box(x+a*12.35,-3.047,z+b*6.24,.084,.022,2.36,0xf1c56c)
-  }
  }
 }
 function boardRim(d,num){
@@ -763,6 +760,15 @@ function between(a,b){
  return crossings.get(key)
 }
 // Keep a layout made for a larger table on the board it is placed on.
+// A stock layout is drawn for a table of the first hall. On a larger table its track is stretched to fill the table
+// and the station follows the platform straight, which lies 4.95 from the middle before stretching.
+function growBoard(d,n){
+ let [hx,hz]=halfSize(n),sx=hx/12,sz=hz/7
+ if(sx===1&&sz===1)return d
+ const r=v=>Math.round(v*100)/100
+ d.points=d.points.map(([x,z])=>[r(x*sx),r(z*sz)]);d.lift=r(4.95*(sz-1))
+ return d
+}
 function fitBoard(d,n){
  let [hx,hz]=halfSize(n),inside=(x,z)=>Math.abs(x)<=hx-.2&&Math.abs(z)<=hz-.2
  const pin=([x,z])=>[clamp(x,.6-hx,hx-.6),clamp(z,.6-hz,hz-.6)]
@@ -891,8 +897,16 @@ function hallParts({r,doors,pads}){
  for(let [w,h] of exits(r))at(w,()=>doorway(r,w,'HALL '+h))
  for(let h of shut(r))shutDoor(hallPlan[h].wall,'HALL '+h+'   /   '+money(hallPlan[h].price))
  for(let n of baysIn(r)){
+  let p=positionFor(n),[hx,hz]=halfSize(n)
+  // Painted corners mark every bay of this hall at its own size, whether or not a table stands in it.
+  begin(doors,p.x,0,p.z)
+  for(let a of [-1,1])for(let b of [-1,1]){
+   box(a*(hx-1),-3.047,b*(hz+.38),2.8,.022,.083,0xf1c56c)
+   box(a*(hx+.35),-3.047,b*(hz-.76),.084,.022,2.36,0xf1c56c)
+  }
+  finish()
   if(data.some(d=>d.bay===n))continue
-  let p=positionFor(n),grp=begin(pads,p.x,0,p.z),[hx,hz]=halfSize(n)
+  let grp=begin(pads,p.x,0,p.z)
   grp.userData.bay=n
   box(0,-3.05,0,2*hx-.16,.014,2*hz-.13,padColour)
   floorTag('TABLE '+tag(n),money(prices[n-1]))
@@ -1022,7 +1036,7 @@ $('accept').onclick=()=>{
  if(!$('addBoard').open||ledger.cash<price||!price||(hall?has(n-100):data.some(d=>d.bay===n)))return
  $('addBoard').close();ledger.cash-=price
  if(hall){opened.push(n-100);opened.sort();if(mode==='Hall')rebuildHall();else setMode('Hall');save();notice('Hall '+(n-100)+' is open · Walk through the door');return}
- let d=fitBoard(k>=100?structuredClone(archived[k-100]):newBoard(k),n)
+ let d=fitBoard(k>=100?structuredClone(archived[k-100]):growBoard(newBoard(k),n),n)
  Object.assign(d,{bay:n,name:$('boardName').value.trim()||$('boardName').placeholder,gauge:$('newGauge').value})
  data.push(d);let q=createTable(d);tables.push(q);build(q)
  // A table bought from the hall floor appears in its bay and the player stays where they stand.
@@ -1091,6 +1105,8 @@ function fit(){
  yaw=0;pitch=1.36;dist=Math.max(25,35/Math.max(.53,cam.aspect)*1.31)*k;focus.set(innerWidth>850?Math.min(6,17*345/innerWidth)*k:0,0,0)
 }
 
+// A large table saved before layouts grew, and still on its stock track, grows now.
+for(let d of data)if(d.bay>4&&d.lift==null&&!d.branches?.length&&JSON.stringify(d.points)===JSON.stringify(defaults[d.preset??d.style]?.points))growBoard(d,d.bay)
 const tables=data.map(createTable),free=new V()
 function tree(x,z,h=1.6){box(x,h*.18,z,.13,h*.39,.13,oak);let col=[0x427549,0x2e6852,0x66883b,0x769931][Math.floor(rnd()*4)]
 if(rnd()<.45)for(let i=0;i<3;i++)box(x,h*(.45+i*.16),z,h*(.61-i*.11),h*.59,h*(.61-i*.11),col,i,2)
@@ -1628,9 +1644,11 @@ soil(d.style);track(t);wireRun(t)
 if(!d.blank&&d.water)waterway(t)
 if(!d.blank&&d.tunnel)ridge(t)
 if(!d.blank){
+lift=d.lift||0
 station(d.name)
 scenicFinish(d.water)
 clock(2.552,1.554,4.397,.168)
+lift=0
 if(!d.style){brooke(0,-1.25,1)
 box(0,.018,1,14,.035,1.64,0x62676b)
 for(let i=-6;i<=6;i++)box(i,.04,1,.44,.02,.04,ivory)
@@ -2010,14 +2028,14 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  $('gauge').onchange=()=>{snapshot();t.d.gauge=$('gauge').value;build(t);markers();save();updateHud()}
  $('template').replaceChildren(...layoutOptions())
  $('template').value=t.d.preset??t.d.style
- $('applyScene').onclick=()=>{snapshot();replace(newBoard(+$('template').value));editor()}
+ $('applyScene').onclick=()=>{snapshot();replace(growBoard(newBoard(+$('template').value),t.num));editor()}
  $('place').onchange=e=>$('coords').value=e.target.value
  $('name').value=t.d.name;$('name').onchange=e=>{t.d.name=e.target.value.trim()||'Untitled';build(t);list();save()}
  $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=ghostModel.visible=false;$('scaleRow').hidden=!['Brooke House','Eiffel Tower','Elizabeth Tower'].includes(tool)
  $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one. A red square marks a corner that is too tight or a model on the line, where the track can break.':tool==='Junction'?'Click a gold node to add a junction, then click the table to lay track in sections. Scroll the mouse wheel to bend the next section. Click another gold node to rejoin, or press Esc to cancel. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
  $('undo').onclick=()=>{if(history.length){replace(history.pop());editor()}}
  $('empty').onclick=()=>{snapshot();replace({...t.d,items:[],blank:true,osm:false});editor()}
- $('reset').onclick=()=>{snapshot();replace(structuredClone(defaults[t.d.preset??t.d.style]||defaults[0]));editor()}
+ $('reset').onclick=()=>{snapshot();replace(growBoard(structuredClone(defaults[t.d.preset??t.d.style]||defaults[0]),t.num));editor()}
  $('export').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(t.d)]));a.download=t.d.name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  $('load').onchange=async e=>{try{let d=JSON.parse(await e.target.files[0].text());if(!validBoard(d))throw Error();
 snapshot();replace(d);editor()}catch{$('status').textContent='Choose an exported layout JSON file.'}}
