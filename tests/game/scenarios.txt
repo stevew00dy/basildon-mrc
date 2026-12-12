@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+assert.equal(mode,'Hall')
+assert.equal(walk.z,23.8)
+assert.equal(pads.children.length,3)
+let start=walk.clone()
+keys={w:true,shift:true};move(.1);keys={}
+assert.equal(start.distanceTo(walk),1.5)
+act('front');loop(last+16)
+assert(carpark.visible&&!warehouse.visible&&!t.g.visible)
+act('front');loop(last+16);assert.equal(room,1)
+cam.updateMatrixWorld()
+for(let n of [1,2,3,4]){
+ let p=positionFor(n);if(n!==1)p.y=-3.03;p.project(cam)
+ let pick=aimed({clientX:(p.x+1)*innerWidth/2,clientY:(1-p.y)*innerHeight/2})
+ console.log('bay',n,p.x.toFixed(2),p.y.toFixed(2),pick)
+ assert.equal(pick,n)
+ highlight(pick)
+}
+highlight(null)
+// Free bays carry a flat floor tag and no standing sign. The hall has one hanging club sign.
+for(let g of pads.children)assert.equal(g.children.filter(o=>!o.isInstancedMesh).length,1)
+for(let g of pads.children)assert(g.children.every(o=>o.isInstancedMesh||Math.abs(o.rotation.x+Math.PI/2)<1e-9))
+assert.equal(warehouse.children.filter(o=>o.isMesh&&!o.isInstancedMesh).length,2)
+act(3);assert($('accept').disabled);$('accept').onclick();assert.equal(data.length,1);$('cancel').onclick()
+act(2);$('boardName').value='Steve’s line';$('accept').onclick();assert.equal(t.d.name,'Steve’s line');assert.equal(ledger.cash,25)
+assert.equal(t.num,2);assert(t.d.tunnel)
+function book(k){
+ $('events').onclick();$('showType').value=k;$('when').value=30;office()
+ assert(!$('book').disabled);$('book').onclick()
+}
+book(0)
+let before=ledger.minute
+$('pause').onclick();tick(11);assert.equal(ledger.minute,before)
+// An open day opens, sells tickets as visitors arrive, then closes after three game hours.
+chance=()=>.5
+let plan=turnout(0,1,30)
+assert(plan.gross>0&&turnout(1,1,30).gross>plan.gross&&turnout(2,1,30).gross>turnout(1,1,30).gross)
+assert(turnout(0,1,1440).gross>plan.gross)
+$('pause').onclick();tick(10.1);assert(ledger.event.open);assert.equal(ledger.shows,0);assert.equal(ledger.event.note,'A steady trickle of visitors')
+// Visitors walk the aisles without crossing a table, and the hall empties after closing.
+let peak=0,walked=0
+for(let i=0;i<2400;i++){
+ tick(.05);stepCrowd(.05);peak=Math.max(peak,crowd.length)
+ if(i===600){assert(ledger.cash>25&&ledger.cash<25+plan.gross);assert.equal(ledger.shows,0)}
+ for(let p of crowd){
+  assert(Math.abs(p.x)<37&&Math.abs(p.z)<26&&Number.isFinite(p.h))
+  for(let q of tables)if(hallFor(q.num)===p.room)assert(Math.abs(p.x-q.g.position.x)>12.5||Math.abs(p.z-q.g.position.z)>7.5,'visitor inside table '+q.num)
+  walked++
+ }
+ if(i%200===0){drawCrowd();assert.equal(bodies.count,heads.count*6);assert(Array.from(bodies.instanceMatrix.array.slice(0,bodies.count*16)).every(Number.isFinite))}
+}
+assert(peak>5&&peak<=plan.visitors&&walked>1000,'crowd '+peak)
+assert.equal(crowd.length,0)
+assert.equal(ledger.shows,1);assert.equal(ledger.cash,25+plan.gross);assert.equal(ledger.event,null);assert.equal(ledger.visitors,plan.visitors)
+tick(1);assert.equal(ledger.shows,1)
+// The day's luck changes the takings, and better tables draw more visitors.
+chance=()=>0;let poor={type:2,at:0,lead:120};openShow(poor)
+chance=()=>.999;let good={type:2,at:0,lead:120};openShow(good)
+assert(tally(good).gross>tally(poor).gross*1.5&&good.note!==poor.note)
+chance=()=>.5
+let stars=rating(t.d),was=turnout(0).visitors;t.d.items.push(['Brooke House',0,0,.65],...Array.from({length:10},(_,i)=>['Tree',i,0,.65]))
+assert(rating(t.d)===stars+1.5&&turnout(0).visitors>was);t.d.items.length=0
+assert.equal(rating(newBoard(-1)),1.25);assert.equal(rating(newBoard(0)),2.75)
+for(let n of [4,3,9,8,6,7,5]){
+ while(ledger.cash<(n===9?hallPrice:prices[n-1])){book(data.length>=4&&ledger.cash>=120?2:ledger.cash>=35?1:0);tick(11)}
+ setMode('Hall');if(n>4&&n!==9)enter(2)
+ act(n===9?'rear':n)
+ assert($('addBoard').open);assert(!$('accept').disabled)
+ if(n!==9){$('theme').value=n-1;$('theme').onchange();$('newGauge').value=Object.keys(gauges)[n-2]}
+ $('accept').onclick();loop(last+16)
+ if(n!==9)assert.equal(t.num,n)
+ else assert(extended&&room===2)
+}
+assert.equal(tables.length,8)
+assert(milestones().every(([,v,m])=>v>=m)||ledger.shows<10)
+console.log('Events, purchases, payouts, both halls, pause and car park passed',ledger.shows)
+for(let i=0;i<8;i++){
+ select(i)
+ for(let modeName of ['Drive','Build','Hall']){
+  setMode(modeName);keys={w:true,arrowright:true};loop(last+16);keys={}
+  assert(cam.position.toArray().every(Number.isFinite))
+ }
+ assert.equal(tables.filter(q=>q.g.visible).length,4)
+}
+select(0);$('stock').onclick();$('reverse').onclick();$('brake').onclick()
+for(let v of ['Explore','Cab','Follow','Detail','Orbit']){changeView(v);loop(last+16)}
+setMode('Build');$('empty').onclick();$('undo').onclick();assert(!t.d.blank)
+for(let k of Object.keys(gauges)){$('gauge').value=k;$('gauge').onchange();assert.equal(t.d.gauge,k);runTrain(t)}
+for(let i=0;i<choices.length;i++){
+ $('template').value=i;$('applyScene').onclick();assert.equal(t.d.name,choices[i][0])
+ assert.equal(t.num,t.d.bay)
+ runTrain(t)
+}
+snapshot();for(let [i,asset] of ['Eiffel Tower','Elizabeth Tower','Brooke House','Hedge','Fence','Lamp','Planter'].entries())t.d.items.push([asset,2*i-7,0,.65])
+build(t);save()
+assert.equal(JSON.parse(localStorage[clubKey]).tables[0].items[0][0],'Eiffel Tower')
+$('undo').onclick();select(0);while(ledger.event)tick(11)
+book(0)
+let state=JSON.parse(localStorage[clubKey]),cashNow=ledger.cash
+assert.throws(()=>parseClub({...state,tables:[state.tables[0],state.tables[0]]}))
+assert.throws(()=>parseClub({...state,ledger:{...ledger,cash:-10}}))
+assert.equal(parseClub({schema:1,tables:[newBoard(0),newBoard(1)]}).tables[1].bay,2)
+$('saves').onclick();reviewSave(state);ledger.cash=1;$('restoreConfirm').onclick()
+assert.equal(ledger.cash,cashNow);assert.equal(data.length,8);assert.equal(t.num,1)
+assert(ledger.event&&!ledger.event.open);tick(11);assert(ledger.event.open)
+// A show in progress survives a save and restore, and a damaged one is rejected.
+let live=JSON.parse(localStorage[clubKey]);assert.deepEqual(parseClub(live).ledger.event,ledger.event)
+assert.throws(()=>parseClub({...live,ledger:{...live.ledger,event:{...live.ledger.event,adults:-1}}}))
+tick(61);assert.equal(ledger.event,null);assert(ledger.cash>cashNow)
+for(let q of tables)runTrain(q)
+scene.updateMatrixWorld();scene.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('matrix')})
+console.log('Presets, gauges, engine views, editing, backup, migration and validation passed')
+let total=0,tris=0,count=0
+scene.traverse(o=>{
+ if(!o.isMesh)return
+ if(!o.material?.isMaterial)throw Error('invalid material '+o.material)
+ let {position,normal}=o.geometry.attributes
+ if(!position.array.every(Number.isFinite)||!normal.array.every(Number.isFinite))throw Error('invalid vertex')
+ count++;if(o.userData.part)total+=position.count
+ tris+=(o.geometry.index?o.geometry.index.count:position.count)/3*(o.isInstancedMesh?o.count:1)
+})
+console.log({total,tris,count})
+for(let q of tables){
+ let slip=0,minGap=9,minGapFromPlatform=9,small,dmin=0,dmax=0
+ for(let n=0;n<300;n++){
+  q.distance=n/300*q.len;runTrain(q)
+  let prev
+  for(let car of q.cars){
+   let h=car.rotation.y,forward=new V(Math.cos(h),0,-Math.sin(h)),side=new V(-forward.z,0,forward.x),pos=car.position,l=car.userData.l
+   if(prev){
+    let ctr=prev.end.clone().sub(pos).addScaledVector(forward,-l),along=prev.f.clone().add(forward).normalize(),gap=ctr.dot(along)-.309*2*Math.sqrt(Math.max(0,(1-prev.f.dot(forward))/2))
+    if(gap<minGap){minGap=gap;small=n}
+    dmax=Math.max(dmax,ctr.length())
+   }
+   for(let i=-20;i<=20;i++){
+    let p=pos.clone().addScaledVector(forward,l*i/20).addScaledVector(side,-.31)
+    if(p.z>2&&p.x>-3&&p.x<5){
+     minGapFromPlatform=Math.min(minGapFromPlatform,p.z-4.455)
+    }
+   }
+   prev={end:pos.clone().addScaledVector(forward,-l),f:forward}
+  }
+ }
+ console.log(q.d.name,{minGap,small,dmax,minGapFromPlatform})
+}
