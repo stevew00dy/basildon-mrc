@@ -461,3 +461,70 @@ assert.deepEqual([1,2,3,4,5].map(r=>baysIn(r).length),[4,4,2,1,1]);assert.equal(
  assert.deepEqual(four.tables.map(d=>d.bay),[1,5,7,9,10,11,12]);assert.equal(four.currentBay,11);assert.equal(four.schema,4);assert.deepEqual(four.halls,[2,3,4,5])
  assert.deepEqual(parseClub(JSON.parse(JSON.stringify(four))).tables.map(d=>d.bay),[1,5,7,9,10,11,12])
  assert.throws(()=>parseClub({...three,tables:[three.tables[0],{...newBoard(0),bay:12}]}))}
+// Leaving a table for the hall stands the player at that table, clear of every table, in the right room.
+for(let i=0;i<tables.length;i++){
+ select(i);setMode('Hall');let q=tables[i],p=positionFor(q.num),[hx,hz]=halfSize(q.num)
+ assert.equal(room,hallFor(q.num));assert.equal(walk.x,p.x);assert(Math.abs(walk.z-p.z)<hz+3.3)
+ assert(!baysIn(room).some(n=>{let o=positionFor(n),[ox,oz]=halfSize(n);return Math.abs(walk.x-o.x)<ox+.5&&Math.abs(walk.z-o.z)<oz+.5}))
+ assert.equal(nearTable(),q)
+ setMode('Build');assert.equal(t,q);setMode('Hall');assert.equal(nearTable(),q)
+}
+// Every model in the kit builds, covers some ground, turns and scales.
+for(let k of models){let f=footprint(k,.65);assert(f.every(Number.isFinite)&&f[2]>f[0]&&f[3]>f[1],k)}
+{let a=footprint('Platform',.65),b=footprint('Platform',.65,pi/2),c=footprint('Platform',.65,0,2)
+ assert(Math.abs((a[2]-a[0])-(b[3]-b[1]))<.01&&Math.abs((a[3]-a[1])-(b[2]-b[0]))<.01)
+ assert(Math.abs((c[2]-c[0])-2*(a[2]-a[0]))<.01);assert.equal(turn,null)}
+select(0);setMode('Build')
+{let q=t,keep=structuredClone(q.d),cash=ledger.cash
+ // Five kinds of model earn the variety mark, and a turned and scaled model is a valid save.
+ q.d.items=[];q.d.branches=[];q.d.count=0;q.d.blank=false;delete q.d.fault;let base=rating(q.d)
+ q.d.items=[['Tree',9,5,.65,0,1],['Pine',8,5,.65,1,1.5],['Bush',7,5,.65],['Rock',6,5,.65,.5,2]];build(q)
+ assert(Math.abs(rating(q.d)-base-.4-.25)<1e-9);assert(validBoard(q.d));assert(scoreCard(q).includes('Variety'))
+ assert(['Poor','Fair','Good','Very good','Excellent'].includes(verdict(rating(q.d))))
+ // Models that span the line are not an obstruction. Anything else on the line is.
+ let on=q.rail.getPointAt(.3);q.d.items=[['Footbridge',on.x,on.z,.65,0,1]];build(q);assert.deepEqual(hazards(q),[])
+ q.d.items=[['Church',on.x,on.z,.65,0,1]];build(q);assert.deepEqual(hazards(q).map(h=>h.kind),['blocked']);q.d.items=[]
+ // Every stock layout and every track plan runs clean on every size of table.
+ for(let k=0;k<defaults.length;k++){replace(growBoard(newBoard(k),q.num));assert.equal(trackTest(q).result,'pass','preset '+k)}
+ for(let size of new Set(tables)){
+  for(let name in plans){let pts=planPoints(name,size),f={d:{points:pts,items:[],branches:[]},path:curve(pts),size:1,len:1}
+   assert.equal(trackTest(f).result,'pass',name+' on '+size.num);assert(pts.every(([x,z])=>Math.abs(x)<size.hx-.5&&Math.abs(z)<size.hz-.4))}
+ }
+ // Pulling one node of an oval towards its neighbour makes a corner that is first tight, then too sharp.
+ const kink=f=>{let pts=planPoints('Oval',q),a=pts[3],b=pts[5];pts[4]=[(a[0]+b[0])/2,(a[1]+b[1])/2-f*4];return pts}
+ const lay=pts=>{delete q.d.fault;q.held=false;q.d.points=pts;q.d.branches=[];q.set=null;build(q);q.speed=0;q.distance=0}
+ let tightAt=null,sharpAt=null
+ for(let f=0;f<=1.5;f+=.05){lay(kink(f));let r=trackTest(q);if(r.sharp)sharpAt??=f;else if(r.tight)tightAt??=f}
+ assert(tightAt!=null&&sharpAt!=null)
+ const run=(sec)=>{for(let i=0;i<sec*20&&!q.d.fault;i++)advance(q,.05)}
+ // A tight corner is safe at the usual speed and throws the train off at full throttle.
+ lay(kink(tightAt));let test=trackTest(q);assert.equal(test.result,'caution');assert(test.limit>1.19&&test.limit<5)
+ q.target=1.19;run(q.len/1.19*2.2);assert.equal(q.d.fault,undefined)
+ q.target=5;run(60);assert.equal(q.d.fault[2],'derail');assert.equal(q.speed,0);assert(q.held);assert(validBoard(q.d))
+ runTrain(q);assert(q.cars.every(car=>car.rotation.x!==0))
+ // Putting the train back costs nothing, and the throttle is brought under the corner's limit.
+ noticeTime=0;repair(q);assert.equal(q.d.fault,undefined);assert.equal(ledger.cash,cash);assert(q.target<=test.limit)
+ run(q.len/q.target*2.2);assert.equal(q.d.fault,undefined);runTrain(q)
+ // A sharp corner derails the train at any speed. A click cannot fix it. Easing the corner in Build does.
+ lay(kink(sharpAt));assert.equal(trackTest(q).result,'fail');q.target=.5;run(200);assert.equal(q.d.fault[2],'sharp')
+ repair(q);assert.equal(q.d.fault[2],'sharp');assert.equal(ledger.cash,cash)
+ q.target=1.19;run(5);assert.equal(q.speed,0)
+ assert(ease(q)>0);build(q);assert.equal(trackTest(q).sharp,0);assert.equal(trackTest(q).tight,0);assert.equal(q.d.fault,undefined)
+ assert(q.d.points.every(([x,z])=>Math.abs(x)<q.hx&&Math.abs(z)<q.hz))
+ // The buttons: ease, plans, undo and redo.
+ lay(kink(sharpAt));history=[];future=[];$('ease').onclick();assert.equal(trackTest(t).result,'pass');assert.equal(history.length,1)
+ let eased=JSON.stringify(t.d.points);$('undo').onclick();assert.equal(trackTest(t).result,'fail');$('redo').onclick();assert.equal(JSON.stringify(t.d.points),eased)
+ $('plan').value='Dog bone';$('layPlan').onclick();assert.deepEqual(t.d.points,planPoints('Dog bone',t));$('test').onclick();assert($('report').textContent.startsWith('Runs clean'))
+ // Clicks on the table: place a turned model, turn it, move it, erase it, erase a track node.
+ loop(last+16);cam.updateMatrixWorld();cv.setPointerCapture??=()=>{}
+ const click=(x,z,more={})=>{let s=new V(x,0,z).add(t.g.position).project(cam),e={clientX:(s.x+1)*innerWidth/2,clientY:(1-s.y)*innerHeight/2,pointerId:1,...more};cv.onpointerdown(e);cv.onpointerup(e)}
+ t.d.items=[];build(t);tool='Signal box';spin=pi/2;grow=1.5;click(0,0)
+ assert.equal(t.d.items.length,1);assert.deepEqual([t.d.items[0][0],t.d.items[0][4],t.d.items[0][5]],['Signal box',pi/2,1.5])
+ assert(Math.hypot(t.d.items[0][1],t.d.items[0][2])<.05)
+ tool='Turn';click(0,0);assert(Math.abs(t.d.items[0][4]-pi*3/4)<1e-9);click(0,0,{shiftKey:true});assert(Math.abs(t.d.items[0][4]-pi/2)<1e-9)
+ tool='Move';click(0,0);click(3,3);assert.equal(t.d.items.length,1)
+ tool='Erase';click(0,0);assert.equal(t.d.items.length,0)
+ let n=t.d.points.length,[nx,nz]=t.d.points[2];click(nx,nz);assert.equal(t.d.points.length,n-1)
+ t.d.points=t.d.points.slice(0,4);build(t);noticeTime=0;click(...t.d.points[0]);assert.equal(t.d.points.length,4)
+ tool='Tree';spin=0;grow=1;ledger.cash=cash;history=[];future=[];replace(keep);q.target=1.19;q.speed=0;q.held=false;save()}
+setMode('Drive')
