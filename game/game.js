@@ -2386,7 +2386,8 @@ function act(key){
  if(h)offer(100+h)
 }
 function updateExpansion(){
- $('expand').textContent=tables.length===limit?limit+' tables':'+ Table'
+ // With every table bought there is nothing to add, and the count is already shown at the top.
+ $('expand').hidden=tables.length===limit;$('expand').textContent='+ Table'
  $('expand').title='Find the next free table'
 }
 function expansion(){
