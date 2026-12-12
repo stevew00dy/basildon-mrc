@@ -657,3 +657,21 @@ assert.deepEqual([1,2,3,4,5,6].map(aisle),['across','across','along',null,null,n
  // Saves keep the debt and drop nonsense.
  assert.deepEqual(parseLoan({owed:-5,day:'x'}),{owed:0,day:0});assert.deepEqual(parseLoan({owed:300.4,day:7}),{owed:300,day:7});assert.deepEqual(parseLedger({...blankLedger(),loan:undefined}).loan,{owed:0,day:0})
  ledger.minute=keepMinute;ledger.loan=keepLoan;ledger.cash=keepCash;officeWas=null;enter(keepRoom);walk.copy(keepWalk)}
+// Alerts can be put away, come back when the problem changes, and clear when it is fixed.
+{let keep=ledger.donations
+ ledger.donations=5;updateHud();assert(!$('gifts').hidden);dismiss('gifts');assert($('gifts').hidden)
+ ledger.donations=9;updateHud();assert($('gifts').hidden,'stays away while the same problem lasts')
+ ledger.donations=0;updateHud();assert($('gifts').hidden);ledger.donations=3;updateHud();assert(!$('gifts').hidden,'back after being fixed and happening again')
+ let q=tables[0],was=q.d.fault;q.d.fault=[0,0,'blocked'];updateHud();assert(!$('alert').hidden);dismiss('alert');updateHud();assert($('alert').hidden)
+ // A different fault is a different problem, so the alert returns.
+ q.d.fault=[0,0,'derail'];updateHud();assert(!$('alert').hidden)
+ // The table list marks the faulty table and the button itself with a red dot.
+ assert($('layout').innerHTML.includes('class=dot'));assert.equal($('tableMenu').innerHTML.split('class=dot').length-1,1)
+ delete q.d.fault;updateHud();assert($('alert').hidden);assert(!$('layout').innerHTML.includes('class=dot'));assert(!$('tableMenu').innerHTML.includes('class=dot'))
+ if(was)q.d.fault=was;ledger.donations=keep;updateHud()}
+// Picking a table from the list takes the player to stand at it in its own hall, in Hall mode.
+{let keepIdx=idx,i=tables.length-1,q=tables[i]
+ select(0);assert.equal(mode,'Drive');goTable(i);assert.equal(mode,'Hall');assert.equal(t,q);assert.equal(room,hallFor(q.num));assert(nearTable()===q)
+ // Names are escaped in the menu.
+ let name=q.d.name;q.d.name='<b>x';tableList();assert(!$('tableMenu').innerHTML.includes('<b>x'));q.d.name=name;tableList()
+ goTable(keepIdx)}
