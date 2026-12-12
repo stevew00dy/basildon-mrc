@@ -132,7 +132,9 @@ tick(1);assert(ledger.event.open&&ledger.event.at<=ledger.minute);while(ledger.e
 // The second hall is larger and so are its tables, with room to walk round them.
 let big=tables.find(q=>q.num===7),full=tables.find(q=>q.num===11)
 assert.deepEqual([t.hx,t.hz,big.hx,big.hz,full.hx,full.hz],[12,7,16,9,24,14])
-assert.deepEqual([1,2,3,4,5].map(r=>baysIn(r).map(n=>halfSize(n)[0]*2).join()),['24,24,24,24','24,24,32,32','32,32','48','48'])
+assert.deepEqual([1,2,3,4,5].map(r=>baysIn(r).map(n=>halfSize(n)[0]*2).join()),['24,24,24,24','24,24,32,32','24,24','48','48'])
+// The two tables of Hall 3 each fill one side of the hall, twice the length of a table, with the aisle between them.
+assert.deepEqual([9,10].map(n=>[positionFor(n).x,positionFor(n).z,...halfSize(n)].join()),['-24,0,12,22','24,0,12,22'])
 for(let a of tables){
  let k=roomScale(hallFor(a.num))
  assert(Math.abs(a.g.position.x)+a.hx+4<37*k&&Math.abs(a.g.position.z)+a.hz+4<25.52*k)
@@ -369,7 +371,7 @@ junction({x:t.d.points[3][0],z:t.d.points[3][1]});assert.equal(draft,null)
  // Broken track looks broken: torn-up rails, sleepers and rubble lie under the beacon.
  assert(q.mark.children[0].children.length>10)
  ledger.cash=100;let f=q.d.fault,g=q.g.position.clone().add(new V(f[0],.1,f[1]));cam.updateMatrixWorld();g.project(cam)
- drag=[(g.x+1)*innerWidth/2,(1-g.y)*innerHeight/2,yaw,pitch];cv.onpointerup({clientX:(g.x+1)*innerWidth/2,clientY:(1-g.y)*innerHeight/2})
+  drag=[(g.x+1)*innerWidth/2,(1-g.y)*innerHeight/2,yaw,pitch];cv.onpointerup({clientX:(g.x+1)*innerWidth/2,clientY:(1-g.y)*innerHeight/2})
  // The click starts the repair. It takes between two and ten seconds, a spanner works at the break, and the money goes when it is done.
  assert(q.d.fault&&q.fixing&&q.fixing.total>=2&&q.fixing.total<=10);assert.equal(ledger.cash,100-repairCost(q));assert.equal(q.d.fault[3],'paid');assert(validBoard(q.d));assert.equal(pops.at(-1).text,'−'+money(repairCost(q)));assert(pops.at(-1).sum<0);assert(q.mark.userData.tool&&!q.mark.userData.icon.visible)
  let left=q.fixing.left,shown=pops.length;repair(q);assert.equal(q.fixing.left,left,'a second click does not restart it');assert.equal(pops.length,shown);assert.equal(ledger.cash,100-repairCost(q));assert($('notice').textContent.includes('Repair under way'))
@@ -758,3 +760,9 @@ for(let q of tables){
  tool='Junction';junction({x:ax,z:az});junction({x:mid[0],z:mid[1]});junction({x:bx,z:bz});assert.equal(q.d.branches.length,1)
  tool='Erase';if(local(at(ax,az))){click(ax,az);assert.equal(q.d.branches.length,0);assert.equal(q.d.points.length,n)}
  tool=keepTool;data[tables.indexOf(q)]=q.d=keep;q.set=null;build(q);setMode('Hall');save()}
+
+// Every stock layout laid on a long Hall 3 table runs clean, with nothing tight and nothing standing on the line.
+for(let n of [9,10])for(let k=0;k<choices.length;k++){
+ let d=fitBoard(growBoard(newBoard(k),n),n);Object.assign(d,{bay:n,name:'x',gauge:'OO'});assert(validBoard(d),'valid '+k)
+ let q=createTable(d);build(q);q.speed=q.target=1.2;assert.deepEqual(hazards(q).map(h=>h.kind),[],'layout '+k+' on table '+n);assert(trackTest(q).say.startsWith('Runs clean'),trackTest(q).say)
+ scene.remove(q.g);clear(q.g)}

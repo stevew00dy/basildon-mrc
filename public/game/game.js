@@ -863,7 +863,7 @@ const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'A larger ha
  8:{from:6,wall:'right',name:'TEA ROOM'}}
 const roomName=r=>hallPlan[r]?.price?'HALL '+r:hallPlan[r]?.name||'HALL '+r
 // Bay number to hall, centre and half size.
-const bayPlan=[,[1,-15,-11,12,7],[1,15,-11,12,7],[1,-15,11,12,7],[1,15,11,12,7],[2,-20,15,12,7],[2,20,15,12,7],[2,-23,-16,16,9],[2,23,-16,16,9],[3,-22,0,16,9],[3,22,0,16,9],[4,0,0,24,14],[5,0,0,24,14]]
+const bayPlan=[,[1,-15,-11,12,7],[1,15,-11,12,7],[1,-15,11,12,7],[1,15,11,12,7],[2,-20,15,12,7],[2,20,15,12,7],[2,-23,-16,16,9],[2,23,-16,16,9],[3,-24,0,12,22],[3,24,0,12,22],[4,0,0,24,14],[5,0,0,24,14]]
 let preventOverwrite=false;let archived=[],opened=[],currentBay=1,saveError=false
 const has=r=>r===7?officeOpen():r===1||r>5||opened.includes(r)
 function newBoard(style,name){
@@ -1231,7 +1231,8 @@ function footprint(kind,size,rot=0,k=1){
  return footprints.get(key)
 }
 const hallFor=n=>bayPlan[n][0],baysIn=r=>bayPlan.flatMap((b,n)=>b&&b[0]===r?[n]:[])
-// Every hall after the first is a fifth larger. Tables are 24 by 14, 32 by 18 or 48 by 28.
+// Every hall after the first is a fifth larger. Tables are 24 by 14, 32 by 18 or 48 by 28, and the two in Hall 3 are 24 by 44:
+// each fills one side of the hall, where two tables would stand, with the aisle down the middle.
 const roomScale=r=>r===8?.32:r>5?.45:r>1?1.2:1
 const halfSize=n=>bayPlan[n].slice(3),ctlX=()=>2.75
 // Half the width and depth of the table being built.
@@ -1275,7 +1276,22 @@ function growBoard(d,n){
  let [hx,hz]=halfSize(n),sx=hx/12,sz=hz/7
  if(sx===1&&sz===1)return d
  const r=v=>Math.round(v*100)/100
- d.points=d.points.map(([x,z])=>[r(x*sx),r(z*sz)]);d.lift=r(4.95*(sz-1))
+ d.lift=r(4.95*(sz-1))
+ // A table much longer than it is wide would pull the stock curves into corners too tight to run. It gets a plain long
+ // circuit in their place: the platform straight at the front, a straight down each side and easy curves at both ends.
+ if(sz>1.5*sx){
+  let F=r(4.95*sz),B=-(hz-1.6),X=hx-1.8,R=5,sideX=2*(X-R),sideZ=F-B-2*R,arc=Math.PI*R/2
+  // Nodes are spaced evenly round the circuit, which keeps the curve through them smooth.
+  let legs=[sideX,arc,sideZ,arc,sideX,arc,sideZ,arc],total=legs.reduce((a,b)=>a+b),n=Math.round(total/2.6)
+  d.points=Array.from({length:n},(_,i)=>{
+   let u=i/n*total,k=0;while(u>legs[k]){u-=legs[k];k++}
+   let f=u/legs[k],a=f*Math.PI/2,S=Math.sin(a),C=Math.cos(a)
+   let p=[[-X+R+u,F],[X-R+R*S,F-R+R*C],[X,F-R-u],[X-R+R*C,B+R-R*S],[X-R-u,B],[-X+R-R*S,B+R-R*C],[-X,B+R+u],[-X+R-R*C,F-R+R*S]][k]
+   return [r(p[0]),r(p[1])]
+  })
+  return d
+ }
+ d.points=d.points.map(([x,z])=>[r(x*sx),r(z*sz)])
  return d
 }
 function fitBoard(d,n){
@@ -2180,10 +2196,25 @@ function workshopPanel(){
  <details><summary>Save and manage layout</summary><p>Changes save in this browser. Export a copy to keep it across devices.</p><button id=export>Export layout</button><p>Load layout</p><input type=file id=load accept=".json"><button id=empty>Clear scenery</button> <button id=reset>Restore preset</button></details>`
 }
 function fit(){
- let k=t.hx/12
- yaw=0;pitch=1.36;dist=Math.max(25,35/Math.max(.53,cam.aspect)*1.31)*k;focus.set(innerWidth>850?Math.min(6,17*345/innerWidth)*k:0,0,0)
+ let w=t.hx/12,k=Math.max(w,t.hz/7*.72)
+ yaw=0;pitch=1.36;dist=Math.max(25,35/Math.max(.53,cam.aspect)*1.31)*k;focus.set(innerWidth>850?Math.min(6,17*345/innerWidth)*k:0,0,k>w?t.hz*.09:0)
 }
 
+// The two tables of Hall 3 were 32 by 18 and are now 24 by 44. A layout saved on the old shape is refitted: a stock one is
+// laid again at the new size, and one the player has changed is narrowed to the new width and keeps its length.
+for(let d of data)if(d.bay===9||d.bay===10){
+ let [hx]=halfSize(d.bay),wide=p=>Math.abs(p[0])>hx-.55
+ if(!d.points.some(wide)&&!(d.branches||[]).some(br=>br.pts.some(wide)))continue
+ let stock=defaults[d.preset??d.style]?.points,r=v=>Math.round(v*100)/100
+ if(stock&&!d.branches?.length&&JSON.stringify(d.points)===JSON.stringify(stock.map(([x,z])=>[r(x*16/12),r(z*9/7)]))){d.points=structuredClone(stock);delete d.lift;growBoard(d,d.bay)}
+ else{
+  const k=hx/16,slim=p=>[r(p[0]*k),p[1]]
+  d.points=d.points.map(slim);for(let br of d.branches||[])br.pts=br.pts.map(slim)
+  for(let o of d.items){o[1]=r(o[1]*k);if(o[0]==='road'||o[0]==='rail')o[3]=r(o[3]*k)}
+  if(d.fault)d.fault[0]=r(d.fault[0]*k)
+ }
+ fitBoard(d,d.bay)
+}
 // A large table saved before layouts grew, and still on its stock track, grows now.
 for(let d of data)if(d.bay>4&&d.lift==null&&!d.branches?.length&&JSON.stringify(d.points)===JSON.stringify(defaults[d.preset??d.style]?.points))growBoard(d,d.bay)
 const tables=data.map(createTable),free=new V()
