@@ -1812,7 +1812,32 @@ function preview(e){
   bar.position.set(i<2?0:(i-2.5)*w,0,i<2?(i-.5)*l:0)
  })
 }
-// The Junction tool starts a branch on a gold node, lays it across the table and ends it on another node.
+// The section of branch about to be laid runs from the end of the draft to the pointer.
+// The mouse wheel bows it to one side, and it is drawn before the click that lays it.
+const sectionLine=new T.Group,sectionBars=Array.from({length:10},()=>new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0x7cc8f5,transparent:true,opacity:.9,depthTest:false,depthWrite:false})))
+sectionLine.add(...sectionBars);sectionLine.traverse(o=>{o.renderOrder=9;o.castShadow=false});sectionLine.visible=false;scene.add(sectionLine)
+let sectionAt=null
+const draftEnd=()=>draft.pts.at(-1)||t.d.points[draft.a]
+// The middle of a section, pushed sideways by the bend and kept on the table.
+function sectionMid(a,p,bend){
+ let dx=p.x-a[0],dz=p.z-a[1]
+ return [clamp((a[0]+p.x)/2-dz*bend*.4,.6-t.hx,t.hx-.6),clamp((a[1]+p.z)/2+dx*bend*.4,.6-t.hz,t.hz-.6)]
+}
+function showSection(p=sectionAt){
+ sectionAt=p
+ sectionLine.visible=!!(p&&draft&&mode==='Build'&&tool==='Junction')
+ if(!sectionLine.visible)return
+ // Near a gold node the section snaps to it, which is where a click would close the branch.
+ let a=draftEnd(),k=draft.pts.length?nearest(t.d.points,p,.9):-1,end=k>=0&&k!==draft.a?t.d.points[k]:[p.x,p.z]
+ let m=sectionMid(a,{x:end[0],z:end[1]},draft.bend),c=[2*m[0]-(a[0]+end[0])/2,2*m[1]-(a[1]+end[1])/2]
+ const at=u=>[(1-u)*(1-u)*a[0]+2*u*(1-u)*c[0]+u*u*end[0],(1-u)*(1-u)*a[1]+2*u*(1-u)*c[1]+u*u*end[1]]
+ sectionLine.position.set(t.g.position.x,t.g.position.y+.3,t.g.position.z)
+ sectionBars.forEach((bar,i)=>{
+  let [x0,z0]=at(i/10),[x1,z1]=at((i+1)/10)
+  bar.position.set((x0+x1)/2,0,(z0+z1)/2);bar.scale.set(Math.hypot(x1-x0,z1-z0)+.02,.06,.2);bar.rotation.y=-Math.atan2(z1-z0,x1-x0)
+ })
+}
+// The Junction tool starts a branch on a gold node, lays it across the table in sections and ends it on another node.
 function junction(p){
  let d=t.d,n=d.points.length,list=d.branches??=[],k=nearest(d.points,p,.9)
  const taken=i=>list.some(br=>covered(br,n).includes(i))
@@ -1820,11 +1845,14 @@ function junction(p){
   if(list.length>=3)return notice('A table can hold three junctions')
   if(k<0)return notice('Start the branch on a gold node of the track')
   if(taken(k))return notice('That stretch of track already has a junction')
-  draft={a:k,pts:[]};return
+  draft={a:k,pts:[],bend:0};notice('Junction added · Click to lay track in sections · Scroll to bend · Finish on a gold node');return
  }
- if(k<0||!draft.pts.length){if(k<0&&draft.pts.length<20)draft.pts.push([p.x,p.z]);return}
+ // A bent section is laid as two points: the middle of the bow and the end.
+ const bow=end=>{if(draft.bend&&draft.pts.length<19)draft.pts.push(sectionMid(draftEnd(),end,draft.bend))}
+ if(k<0||!draft.pts.length){if(k<0&&draft.pts.length<20){bow(p);draft.pts.push([p.x,p.z])}return}
+ if(k===draft.a)return notice('Rejoin the track at a different node')
+ bow({x:d.points[k][0],z:d.points[k][1]})
  let {a,pts}=draft,b=k
- if(a===b)return notice('Rejoin the track at a different node')
  if(mod(b-a,n)>n/2){[a,b]=[b,a];pts=[...pts].reverse()}
  let br={a,b,pts,on:true}
  if(covered(br,n).some(taken))return notice('Junctions cannot overlap')
@@ -1865,7 +1893,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  $('place').onchange=e=>$('coords').value=e.target.value
  $('name').value=t.d.name;$('name').onchange=e=>{t.d.name=e.target.value.trim()||'Untitled';build(t);list();save()}
  $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=ghostModel.visible=false;$('scaleRow').hidden=!['Brooke House','Eiffel Tower','Elizabeth Tower'].includes(tool)
- $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one.':tool==='Junction'?'Click a gold node where the branch leaves the track, click the table to lay it, then click another gold node to rejoin. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
+ $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one.':tool==='Junction'?'Click a gold node to add a junction, then click the table to lay track in sections. Scroll the mouse wheel to bend the next section. Click another gold node to rejoin, or press Esc to cancel. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
  $('undo').onclick=()=>{if(history.length){replace(history.pop());editor()}}
  $('empty').onclick=()=>{snapshot();replace({...t.d,items:[],blank:true,osm:false});editor()}
  $('reset').onclick=()=>{snapshot();replace(structuredClone(defaults[t.d.preset??t.d.style]||defaults[0]));editor()}
@@ -1910,7 +1938,7 @@ cv.onpointerdown=e=>{if(mode==='Drive'&&view==='Cab'){changeView('Explore');$('v
  if(picking>=0&&tool==='Move'&&['road','rail'].includes(t.d.items[picking][0]))picking=-1
  if(picking>=0)snapshot()
  }}}
-cv.onpointermove=e=>{if(!drag){if(mode==='Hall')highlight(aimed(e));else preview(e);return};if(picking>=0){let p=local(e);if(p){if(tool==='Move')t.d.items[picking].splice(1,2,p.x,p.z);else if(tool==='Junction')t.d.branches[Math.floor(picking/100)].pts[picking%100]=[p.x,p.z];else t.d.points[picking]=[p.x,p.z];build(t);markers()}preview(e);return}
+cv.onpointermove=e=>{if(!drag){if(mode==='Hall')highlight(aimed(e));else{preview(e);showSection(mode==='Build'?local(e):null)}return};if(picking>=0){let p=local(e);if(p){if(tool==='Move')t.d.items[picking].splice(1,2,p.x,p.z);else if(tool==='Junction')t.d.branches[Math.floor(picking/100)].pts[picking%100]=[p.x,p.z];else t.d.points[picking]=[p.x,p.z];build(t);markers()}preview(e);return}
 ghost.visible=ghostModel.visible=false
 yaw=drag[2]-(e.clientX-drag[0])*.006;pitch=clamp(drag[3]+(e.clientY-drag[1])*.006,mode==='Hall'||view==='Explore'?-1.41:.09,1.54)}
 cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;ghost.visible=ghostModel.visible=false;save();return}if(!click){if(mode==='Hall')highlight(null);return}
@@ -1919,21 +1947,25 @@ if(mode!=='Build')return;let p=local(e);if(!p)return;let a=t.d.items;if(a.length
 if(tool==='Erase'){let i=nearest(a,p,1,1),j=(t.d.branches||[]).findIndex(br=>nearest(br.pts,p,.8)>=0);if(j>=0){t.d.branches.splice(j,1);t.set=null}else if(i>=0)a.splice(i,1)}
 else if(tool==='Junction')junction(p)
 else if(tool==='Track'){let best=1.2,ix=-1;for(let i=0;i<500;i++){let d=t.path.getPoint(i/500).distanceTo(p);if(d<best){best=d;ix=Math.floor(i*t.d.points.length/500)}}if(ix>=0&&t.d.points.length<100){t.d.points.splice(ix+1,0,[p.x,p.z]);for(let br of t.d.branches||[]){if(br.a>ix)br.a++;if(br.b>ix)br.b++}}}
-else a.push([tool,p.x,p.z,+$('propSize').value||.65]);build(t);markers();save();updateHud();preview(e)}
-cv.onwheel=e=>{if(view==='Explore')free.y=clamp(free.y+e.deltaY*.006,.23,11);else dist=clamp(dist*Math.exp(e.deltaY*.001),2.35,100)}
+else a.push([tool,p.x,p.z,+$('propSize').value||.65]);build(t);markers();save();updateHud();preview(e);showSection(p)}
+cv.onwheel=e=>{
+ // While a branch is being laid the wheel bends the next section instead of zooming.
+ if(mode==='Build'&&tool==='Junction'&&draft){draft.bend=clamp(Math.round(draft.bend*10+Math.sign(e.deltaY))/10,-1,1);showSection();e.preventDefault?.();return}
+ if(view==='Explore')free.y=clamp(free.y+e.deltaY*.006,.23,11);else dist=clamp(dist*Math.exp(e.deltaY*.001),2.35,100)}
 window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='range')return
  if(mode==='Hall'&&e.key.toLowerCase()==='e'&&!e.repeat){act(aimed());return}
  if(e.key.startsWith('Arrow'))e.preventDefault()
  if(e.key.toLowerCase()==='h'&&!e.repeat&&mode==='Drive')document.body.classList.toggle('cinema')
- if(e.key==='Escape')document.body.classList.remove('cinema')
+ if(e.key==='Escape'){document.body.classList.remove('cinema');if(draft&&mode==='Build'){draft=null;build(t);markers();notice('Junction cancelled')}}
  keys[e.key.toLowerCase()]=true};window.onkeyup=e=>keys[e.key.toLowerCase()]=false;window.onblur=()=>keys={}
 cv.style??={}
 cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}
-cv.onpointerleave=()=>{ghost.visible=ghostModel.visible=false;if(mode==='Hall'&&!drag)highlight(null)}
+cv.onpointerleave=()=>{ghost.visible=ghostModel.visible=false;showSection(null);if(mode==='Hall'&&!drag)highlight(null)}
 const shade=document.createElement('div');shade.className='lens';document.body.append(shade)
 let last=performance.now()
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
 if(!modal()){cameraMove(dt);tick(dt)}
+if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
 carpark.visible=outside;potSign()
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
