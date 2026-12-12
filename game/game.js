@@ -10,13 +10,15 @@ document.body.prepend(render.domElement)
 // Keeps the game smooth on a slow graphics card. When frames run slow the picture is drawn at a lower resolution,
 // and it is raised again when there has been time to spare for a while. A drop that does not help is undone,
 // because then the resolution is not what is holding the frame back.
-const gov={grade:0,avg:1/60,since:0,wait:8,rose:99,trial:0,locked:4,lock:60,slow:0}
+const gov={grade:0,avg:1/60,since:0,wait:8,rose:99,trial:0,locked:4,lock:60,slow:0,plain:false}
 const grades=()=>[...new Set([1.6,1.3,1,.8,.65].map(v=>Math.min(v,devicePixelRatio||1)))]
 function pace(real){
  // A long gap is a hidden tab or a one-off stall, not the speed of the machine.
  if(!(real>0)||real>.5)return false
  let g=gov,most=grades().length-1
  g.avg+=(real-g.avg)*Math.min(1,real*2);g.since+=real;g.rose+=real;g.slow=g.avg>1/42?g.slow+real:0
+ // Frames still under 27 a second after a quarter of a minute of running slow: shadows are given up for the rest of the visit.
+ if(g.avg>1/27&&g.slow>15&&!g.plain){g.plain=true;sun.castShadow=false}
  if(g.locked>0){g.locked-=real;return false}
  if(g.trial&&g.since>2){
   let helped=g.avg<g.trial*.9;g.trial=0
@@ -136,6 +138,7 @@ function guessSkin(type,w,h,d,rx,rz){
 // applied to anything built in the station's strip of the table while it is set.
 let lift=0
 const lifted=(x,z)=>lift&&z>1.9&&z<4.75&&Math.abs(x)<6.6?z+lift:z
+const fineSize=.2
 function rnd(){return (seed=seed*16807%2147483647)/2147483647}
 function begin(parent,x=0,y=0,z=0){root=new T.Group;parent.add(root);root.position.set(x,y,z);batch=shapes.map(()=>[]);batch2={};return root}
 // While a placed model is drawn, turn holds its centre, its angle and its scale, and every part is drawn through it.
@@ -145,12 +148,13 @@ function box(x,y,z,w,h,d,c,ry=0,type=0,rx=0,rz=0){if(turn){[x,z]=spun(x,z);y*=tu
  if(!scenic){batch[type].push([dummy.matrix.clone(),new T.Color(c)]);return}
  // On a table the bright colours of the room are toned down, greens most of all, and faceted lumps become smooth ones, fine for large and coarse for small.
  toned.set(c).getHSL(hsl);let green=hsl.h>.16&&hsl.h<.46
- let kind=skin??guessSkin(type,w,h,d,rx,rz),key=(type===3?Math.max(w,h,d)>.8?4:5:type)+':'+kind
+ let kind=skin??guessSkin(type,w,h,d,rx,rz),key=(type===3?Math.max(w,h,d)>.8?4:5:type)+':'+kind+':'+(Math.max(w,h,d)<fineSize?1:0)
  ;(batch2[key]??=[]).push([dummy.matrix.clone(),new T.Color().setHSL(hsl.h,hsl.s*(green?.72:.84),hsl.l*(green?.86:.95))])}
 function finish(){batch.forEach((arr,i)=>{if(!arr.length)return;let m=new T.InstancedMesh(shapes[i],mat,arr.length);arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=m.castShadow=true;root.add(m)})
  for(let key in batch2){
-  let arr=batch2[key],[type,kind]=key.split(':').map(Number),m=new T.InstancedMesh(shapes[type],skinMat(kind,type===0),arr.length)
-  arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=m.castShadow=true;root.add(m)
+  let arr=batch2[key],[type,kind,fine]=key.split(':').map(Number),m=new T.InstancedMesh(shapes[type],skinMat(kind,type===0),arr.length)
+  // The smallest parts of a table's scenery cast no shadow and are left out when the table is seen from far off.
+  arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=true;m.castShadow=!fine;m.userData.fine=!!fine;root.add(m)
  }
 }
 function clear(g){g.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.userData.mist){o.material.dispose()}else if(o.userData.part||o.userData.ground){o.geometry.dispose()}else if(o.material?.map){o.material.map.dispose();o.material.dispose();o.geometry.dispose()}});g.clear()}
@@ -1508,6 +1512,9 @@ const kennel=new T.Group;dens[6].g.add(kennel)
 // Fills the hatch hole in the tea room's wall whenever the hatch is not being looked through.
 const teaBlind=new T.Mesh(shapes[0],new T.MeshStandardMaterial({color:0xefe6cf,roughness:.9}))
 teaBlind.position.set(38.2*roomScale(8)-.15,(hole[1]+hole[2])/2,0);teaBlind.scale.set(.2,hole[2]-hole[1],2*hole[0]);dens[8].g.add(teaBlind)
+// Stands in for the workshop beyond the tea room's door when the tea room is seen through the hatch.
+const teaDoorBlind=new T.Mesh(shapes[0],new T.MeshStandardMaterial({color:0xd8d2c4,roughness:.9}))
+teaDoorBlind.position.set(0,.2,28.2*roomScale(8)+.3);teaDoorBlind.scale.set(9,7.4,.1);teaDoorBlind.visible=false;dens[8].g.add(teaDoorBlind)
 // Tea and coffee take a moment to make. While they do, steam rises and a bar fills on the board above.
 const brewing={tea:0,coffee:0},brewTime=3,steam={tea:[],coffee:[]},brewBar={}
 for(let [k,x,z] of [['tea',-4.6,-7.68],['coffee',4.6,-7.4]]){
@@ -1715,39 +1722,57 @@ function sip(dt){
  if(keys.w||keys.a||keys.s||keys.d)sway+=dt*9
  if((brew.left-=dt)<=0){notice('You finished your '+brew.kind);brew=null;showCup()}
 }
-const sight=new T.Frustum,sightMatrix=new T.Matrix4,doorBox=new T.Box3
+const sightMatrix=new T.Matrix4,doorBox=new T.Box3
 // Looking through the serving hatch, the tea room is placed so that the hatch in its wall lies exactly behind the hatch in
 // the wall of Hall 1, back to back. That is not where the tea room is when walked to through the workshop: the hatch was
 // moved along the hall wall, and the two rooms are only ever seen together through this window.
 const hatchInto8=new T.Matrix4().makeTranslation(38.2*roomScale(8)-.05+38.2,0,-hatchAt),hatchInto1=hatchInto8.clone().invert()
 // The opening through both walls, in the tea room's coordinates.
 const hatchBox=new T.Box3(new V(11.8,hole[1],-hole[0]),new V(13.2,hole[2],hole[0]))
-let hatchDrawn=0
-// The part of the screen the hatch opening covers, as [x, y, width, height] from the bottom left, or null when it is out of view.
-function hatchRect(){
- let {min,max}=hatchBox,pts=[],lo=[1,1],hi=[-1,-1],near=.01
- for(let i=0;i<8;i++){
-  let v=new V(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z);if(room===1)v.applyMatrix4(hatchInto1)
-  pts.push(new T.Vector4(v.x,v.y,v.z,1).applyMatrix4(sightMatrix))
- }
+// The part of the screen a box covers, as [left, bottom, right, top] running from -1 to 1, or null when none of it is in
+// view. The box is in the coordinates of the room the player is in.
+const corners=Array.from({length:8},()=>new T.Vector4),cut=new T.Vector4,wholeScreen=[-1,-1,1,1]
+function boxOnScreen(box){
+ let {min,max}=box,near=.01,x0=1,y0=1,x1=-1,y1=-1
+ // A box the camera is inside, or all but inside, is all round it.
+ if(box.distanceToPoint(cam.position)<.3)return wholeScreen
+ corners.forEach((p,i)=>p.set(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z,1).applyMatrix4(sightMatrix))
+ const see=p=>{let x=p.x/p.w,y=p.y/p.w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
  // Each edge of the box is cut off where it passes behind the camera, so the rectangle stays right close up.
  for(let i=0;i<8;i++)for(let bit of [1,2,4]){
-  let a=pts[i],b=pts[i|bit];if(i&bit||a.w<near&&b.w<near)continue
-  for(let [p,q] of [[a,b],[b,a]]){
-   let c=p.w<near?p.clone().lerp(q,(near-p.w)/(q.w-p.w)):p
-   lo[0]=Math.min(lo[0],c.x/c.w);hi[0]=Math.max(hi[0],c.x/c.w);lo[1]=Math.min(lo[1],c.y/c.w);hi[1]=Math.max(hi[1],c.y/c.w)
-  }
+  let a=corners[i],b=corners[i|bit];if(i&bit||a.w<near&&b.w<near)continue
+  see(a.w<near?cut.copy(a).lerp(b,(near-a.w)/(b.w-a.w)):a);see(b.w<near?cut.copy(b).lerp(a,(near-b.w)/(a.w-b.w)):b)
  }
- lo=lo.map(v=>Math.max(-1,v));hi=hi.map(v=>Math.min(1,v))
- if(hi[0]<=lo[0]||hi[1]<=lo[1])return null
- let x=Math.floor((lo[0]+1)/2*innerWidth),y=Math.floor((lo[1]+1)/2*innerHeight)
- return [x,y,Math.ceil((hi[0]+1)/2*innerWidth)-x,Math.ceil((hi[1]+1)/2*innerHeight)-y]
+ x0=Math.max(-1,x0);y0=Math.max(-1,y0);x1=Math.min(1,x1);y1=Math.min(1,y1)
+ return x1>x0&&y1>y0?[x0,y0,x1,y1]:null
 }
-// Whether the doorway out of hall u towards hall v can be seen from the hall the player is in.
-function doorSeen(u,v){
+// Where two such rectangles overlap, or null.
+function overlap(a,b){
+ if(!a||!b)return null
+ let x0=Math.max(a[0],b[0]),y0=Math.max(a[1],b[1]),x1=Math.min(a[2],b[2]),y1=Math.min(a[3],b[3])
+ return x1>x0&&y1>y0?[x0,y0,x1,y1]:null
+}
+// Limits drawing to a rectangle of the screen, a pixel over so no seam shows, or to all of it when none is given.
+function clip(rect){
+ render.setScissorTest?.(!!rect);if(!rect)return
+ let x=Math.floor((rect[0]+1)/2*innerWidth)-1,y=Math.floor((rect[1]+1)/2*innerHeight)-1
+ render.setScissor?.(x,y,Math.ceil((rect[2]+1)/2*innerWidth)+1-x,Math.ceil((rect[3]+1)/2*innerHeight)+1-y)
+}
+// The part of the screen the serving hatch covers.
+const hatchSeen=new T.Box3
+function hatchRect(){hatchSeen.copy(hatchBox);if(room===1)hatchSeen.applyMatrix4(hatchInto1);return boxOnScreen(hatchSeen)}
+// The part of the screen covered by the doorway out of hall u towards hall v, seen from the hall the player is in.
+function doorRect(u,v){
  let w=wallTo(u,v),p=doorPoint(u,w,.9),a=sideWall(w)?1:3.1,b=sideWall(w)?3.1:1
  doorBox.min.set(p.x-a,-3.05,p.z-b);doorBox.max.set(p.x+a,3.5,p.z+b)
- return sight.intersectsBox(doorBox.applyMatrix4(between(u,room)))
+ return boxOnScreen(doorBox.applyMatrix4(between(u,room)))
+}
+const doorSeen=(u,v)=>!!doorRect(u,v)
+// Everything seen of a hall beyond the one the player is in is seen through every doorway on the way to it.
+function viewInto(r){
+ let way=route(room,r),rect=wholeScreen
+ for(let i=0;rect&&i<way.length-1;i++)rect=overlap(rect,doorRect(way[i],way[i+1]))
+ return rect
 }
 // The donations box stands beside the entrance of Hall 1 and shows what is waiting to be collected.
 const pot=new T.Group,potFace=document.createElement('canvas'),potMap=new T.CanvasTexture(potFace)
@@ -2428,7 +2453,7 @@ function reflection(){
  for(let [m,intensity] of [[enamel,.44],[satin,.8],[viewGlass,.64]]){m.envMap=tx;m.envMapIntensity=intensity}
 }
 reflection()
-const cube=new T.BoxGeometry(), pipe=new T.CylinderGeometry(.5,.5,1,16), round=new T.CylinderGeometry(.5,.5,1,36), sphere=new T.SphereGeometry(.5,12,8)
+const cube=new T.BoxGeometry(), pipe=new T.CylinderGeometry(.5,.5,1,12), round=new T.CylinderGeometry(.5,.5,1,24), peg=new T.CylinderGeometry(.5,.5,1,6), sphere=new T.SphereGeometry(.5,12,8)
 const panelCache=new Map()
 function panelGeo(w,h,r){
  let key=[w,h,r].join()
@@ -2472,11 +2497,11 @@ class Kit{
  }
  B(x,y,z,w,h,d,c,m,ay,ax,az){this.add(cube,x,y,z,w,h,d,c,m,ay,ax,az)}
  P(x,y,z,w,h,d,r,c,m,ang=0){this.add(panelGeo(w,h,r),x,y,z,1,1,d,c,m,ang)}
- C(x,y,z,r,length,c,axis='y',m=satin){this.add(r>.23?round:pipe,x,y,z,2*r,length,2*r,c,m,0,axis==='z'?pi/2:0,axis==='x'?pi/2:0)}
+ C(x,y,z,r,length,c,axis='y',m=satin){this.add(r>.23?round:r<.08?peg:pipe,x,y,z,2*r,length,2*r,c,m,0,axis==='z'?pi/2:0,axis==='x'?pi/2:0)}
  ball(x,y,z,w,h,d,c,m=satin){this.add(sphere,x,y,z,w,h,d,c,m)}
  rod(a,b,r,c,m=satin){
   let d=new V(...b).sub(new V(...a)),len=d.length(),q=new T.Quaternion().setFromUnitVectors(unitY,d.normalize())
-  this.add(pipe,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r*2,len,r*2,c,m,0,0,0,q)
+  this.add(r<.08?peg:pipe,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r*2,len,r*2,c,m,0,0,0,q)
  }
  skin(rings,c,m=enamel){let geom=shell(rings);this.add(geom,0,0,0,1,1,1,c,m);geom.dispose()}
  finish(){
@@ -2523,7 +2548,8 @@ function bogie(parent,x,heavy=false){
    k.rod([a*.4,.43,s*1.18],[a*.97,.82,s*1.18],.042,0x9b8f74)
   }
  }
- k.finish();return g
+ // The running gear is under the body, whose shadow covers its own.
+ k.finish();g.traverse(o=>{o.castShadow=false});return g
 }
 function underframe(k,l,body,coach){
  k.B(0,1.03,0,l*2-.15,.24,2.52,0x202b30)
@@ -3668,31 +3694,30 @@ else{
  cam.position.setFromSphericalCoords(rad,pi/2-pitch,angle).add(pos);cam.lookAt(pos)
 }
 shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
-render.clear()
+render.clear();drawn.tables=drawn.halls=0
 // Halls seen through open doorways are drawn first, each in its own coordinates, and they all share one depth buffer.
-// A hall is skipped when a doorway on the way to it is out of sight.
+// A hall is drawn only in the part of the screen its doorways cover, and skipped when that is nothing.
 if(mode==='Hall'&&room){
- cam.updateMatrixWorld();sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+ cam.updateMatrixWorld();sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
  let moved=[cam,sun,sun.target],home=moved.map(o=>o.position.clone()),facing=cam.rotation.y
- for(let r of [1,...opened,6,7,8]){
-  let way=route(room,r)
-  if(r===room||!way.slice(0,-1).every((u,i)=>doorSeen(u,way[i+1])))continue
-  let shift=between(room,r)
-  stage(r);for(let o of moved)o.position.applyMatrix4(shift)
-  cam.rotation.y=facing+hallAngle[room]-hallAngle[r]
+ // One room beyond, drawn only where it shows. It has shadows only when the player is close to the way into it.
+ const beyond=(r,rect,shift,back,turned=0,close=false,sealed=false)=>{
+  stage(r,rect,back,sealed);for(let o of moved)o.position.applyMatrix4(shift)
+  cam.rotation.y=facing+turned;shadows(close);clip(rect)
   render.render(scene,cam)
   moved.forEach((o,i)=>o.position.copy(home[i]));cam.rotation.y=facing
+ }
+ for(let r of [1,...opened,6,7,8]){
+  let rect=r!==room&&viewInto(r)
+  if(!rect)continue
+  let door=doorPoint(room,wallTo(room,r)),next=route(room,r).length===2
+  beyond(r,rect,between(room,r),between(r,room),hallAngle[room]-hallAngle[r],next&&Math.hypot(walk.x-door.x,walk.z-door.z)<14)
  }
  // The open serving hatch is a window between Hall 1 and the tea room. The room beyond is drawn last, over anything
  // else behind the wall, and only inside the part of the screen the opening covers.
  let far=room===1?8:room===8?1:0,rect=far&&ledger.cafe.hatch&&hatchRect()
- if(rect){
-  stage(far);for(let o of moved)o.position.applyMatrix4(far===8?hatchInto8:hatchInto1)
-  render.setScissor?.(...rect);render.setScissorTest?.(true);render.clearDepth?.()
-  render.render(scene,cam)
-  render.setScissorTest?.(false);moved.forEach((o,i)=>o.position.copy(home[i]))
-  hatchDrawn=far
- }else hatchDrawn=0
+ if(rect){clip(rect);render.clearDepth?.();beyond(far,rect,far===8?hatchInto8:hatchInto1,far===8?hatchInto1:hatchInto8,0,false,true)}
+ clip(null);shadows(true)
 }
 stage(room);render.render(scene,cam)
 if(brew&&mode==='Hall'){
@@ -3701,9 +3726,14 @@ if(brew&&mode==='Hall'){
  handCam.aspect=cam.aspect;handCam.updateProjectionMatrix();render.render(hand,handCam)
 }
 requestAnimationFrame(loop)}
-// Shows one hall's walls, tables, doors and visitors.
-function stage(r){
- let hall=mode==='Hall',wide=roomScale(r)
+// Shows one hall's walls, tables, doors and visitors. For a hall beyond the player's own, rect is the part of the screen
+// it shows in and back takes a point in it to the coordinates of the player's hall.
+// drawn counts what the last frame took: the halls drawn and the tables in them.
+const tableBox=new T.Box3,fineReach=45,drawn={tables:0,halls:0}
+// A hall drawn without shadows keeps the shadow picture it had and takes no notice of it.
+function shadows(on){sun.shadow.autoUpdate=on;sun.shadow.intensity=on?1:0}
+function stage(r,rect,back,sealed=false){
+ let hall=mode==='Hall',wide=roomScale(r);drawn.halls++
  // The two small rooms have their own walls in place of the exhibition hall's.
  warehouse.visible=hallShown&&r<6;for(let k in dens)dens[k].g.visible=hall&&+k===r
  warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
@@ -3711,13 +3741,25 @@ function stage(r){
  wallLining.visible=lined;for(let g of ribs)g.visible=!lined
  if(lined){lineMat.map=wallPicture(finish);lineMat.map.repeat.set(wide,1)}
  let open=exits(r).map(e=>e[0])
- for(let w in plugs)plugs[w].visible=!hall||!open.includes(w)
+ // Through the serving hatch the room beyond is drawn alone, so its doorways are closed off instead of showing sky.
+ for(let w in plugs)plugs[w].visible=!hall||sealed||!open.includes(w)
+ teaDoorBlind.visible=sealed
  // The hole is open only while the player is in one of the two rooms it joins and the hatch has been bought.
  let windowed=hall&&ledger.cafe.hatch&&(room===1||room===8)
  hatchPlug.visible=!windowed||r!==1;hatchLining.visible=lined;teaBlind.visible=!windowed
  pot.visible=cafeOut.visible=hall&&r===1;arcade.visible=hall&&r===3;dog.visible=hall&&ledger.dog.owned&&r===dogAt.room
  for(let h of hallSets)h.doors.visible=h.pads.visible=hall&&h.r===r
- for(let q of tables)q.g.visible=hall?hallFor(q.num)===r:q===t
+ for(let q of tables){
+  let here=hall?hallFor(q.num)===r:q===t,near=true
+  if(here&&hall){
+   // A table in a hall beyond is drawn only if some of it shows through the doorway. Its smallest parts are left out from far off.
+   let p=q.g.position;tableBox.min.set(p.x-q.hx,-3.2,p.z-q.hz);tableBox.max.set(p.x+q.hx,16,p.z+q.hz);if(back)tableBox.applyMatrix4(back)
+   if(rect&&rect!==wholeScreen&&!overlap(rect,boxOnScreen(tableBox)))here=false
+   near=tableBox.distanceToPoint(cam.position)<fineReach
+  }
+  q.g.visible=here;if(here)drawn.tables++
+  if(here&&q.fineShown!==near){q.fineShown=near;q.g.traverse(o=>{if(o.userData.fine)o.visible=near})}
+ }
  drawCrowd(r)
 }
 list();setMode('Hall')
