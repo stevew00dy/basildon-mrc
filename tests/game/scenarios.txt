@@ -146,6 +146,21 @@ assert(wide.points.every(([x,z])=>Math.abs(x)<=11.4&&Math.abs(z)<=6.4));assert.e
 select(0);chance=()=>.5;book(2);let far=0
 for(let i=0;i<3200;i++){tick(.05);stepCrowd(.05);for(let p of crowd){inHall(p);far+=p.room>1}}
 assert(far>500&&!ledger.event,'second hall crowd '+far);assert(ledger.donations>0&&ledger.donations<1500,'donations '+ledger.donations)
+// Track left broken during an event spreads a bad word: the next event draws fewer visitors and fewer donations, then the word is spent.
+{assert.equal(ledger.word,0);let clean=turnout(0).visitors,gift=giving().chance,cash=ledger.cash,q=tables[0]
+ book(0);assert.equal(ledger.event.word,0)
+ for(let i=0;i<400;i++)tick(.05)
+ q.d.fault=[0,0,'tight']
+ while(ledger.event)tick(.05)
+ delete q.d.fault;q.held=false
+ assert(ledger.word>=.1&&ledger.word<=.5,'word '+ledger.word);assert(ledger.receipt.includes('Word will spread'))
+ let w=ledger.word;assert(turnout(0).visitors<clean);assert.equal(parseLedger(JSON.parse(JSON.stringify(ledger))).word,w)
+ office();assert($('pitch').textContent.includes('broken track'))
+ book(0);assert.equal(ledger.event.word,w);assert.equal(ledger.word,0)
+ assert(Math.abs(giving().chance-gift*(1-w))<1e-9);assert.equal(parseLedger(JSON.parse(JSON.stringify(ledger))).event.word,w)
+ while(ledger.event)tick(.05)
+ assert.equal(ledger.word,0);assert.equal(turnout(0).visitors,clean);assert.equal(giving().chance,gift);assert(!ledger.receipt.includes('Word will spread'))
+ ledger.shows-=2}
 // Donations follow the tables: one plain table brings few and small gifts, a full club of good tables brings many and larger ones.
 {let all=data,plain=newBoard(-1),fine={...newBoard(0),items:[['Brooke House',0,0,.65],...Array.from({length:40},(_,i)=>['Tree',i%9,0,.65])]}
  data=[plain];let poor=giving();data=[fine];let one=giving();data=Array(11).fill(fine);let rich=giving();data=all

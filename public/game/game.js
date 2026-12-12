@@ -296,6 +296,7 @@ function setPoints(q){
 const appeal=()=>data.reduce((sum,d)=>sum+rating(d),0)
 function blankLedger(){return {cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
+const share=v=>Number.isFinite(v)&&v>0?Math.min(.5,v):0
 function parseLedger(v){
  if(v==null)return blankLedger()
  for(let k of ['cash','minute','shows','visitors','earned'])if(!Number.isFinite(v[k])||v[k]<0||v[k]>1e12)throw Error('Invalid finances')
@@ -305,10 +306,10 @@ function parseLedger(v){
   event={type:e.type,at:e.at}
   if(e.open){
    if(!['end','paid','adults','kids','families'].every(k=>Number.isFinite(e[k])&&e[k]>=0&&e[k]<1e7))throw Error('Invalid booking')
-   Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80)})
+   Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80),word:share(e.word),down:Number.isFinite(e.down)&&e.down>0?Math.min(1e6,e.down):0})
   }
  }
- return {...blankLedger(),...v,event,donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ return {...blankLedger(),...v,event,word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
@@ -329,7 +330,8 @@ function updateHud(){
 // Expected tickets for an event. Better and more numerous tables, a mix of gauges,
 // the club's reputation and the luck of the day all scale the crowd.
 function turnout(type,luck=1){
- let [a,k,f]=eventKinds[type].mix,n=appeal()/2.75,draw=luck
+ // Word of broken track at the last event keeps some visitors away from this one.
+ let [a,k,f]=eventKinds[type].mix,n=appeal()/2.75,draw=luck*(1-(ledger.word||0))
  let bonus=Math.min(10,ledger.shows)+(new Set(data.map(d=>d.gauge)).size-1)*(type===2?3:1)
  return tally({adults:Math.floor((5+4*n+bonus)*a*draw),kids:Math.floor((2+n)*k*draw),families:Math.floor((1+n)*f*draw)})
 }
@@ -344,13 +346,17 @@ function arrivedShare(ev){let u=clamp((ledger.minute-ev.at)/((ev.end-ev.at)*.75)
 function openShow(ev){
  let kind=eventKinds[ev.type],[note,luck]=kind.luck[Math.min(kind.luck.length-1,Math.floor(chance()*kind.luck.length))]
  let {adults,kids,families}=turnout(ev.type,luck*(.92+chance()*.16))
- Object.assign(ev,{open:true,end:ev.at+kind.hours*60,paid:0,adults,kids,families,note})
- notice(shows[ev.type]+' is open · '+note+(paused?' · Press Play to run the clock':''));save()
+ // The bad word is spent on this event, which also takes fewer donations.
+ Object.assign(ev,{open:true,end:ev.at+kind.hours*60,paid:0,adults,kids,families,note,word:ledger.word||0,down:0});ledger.word=0
+ notice(shows[ev.type]+' is open · '+note+(ev.word?' · Word of broken track kept '+Math.round(ev.word*100)+'% away':'')+(paused?' · Press Play to run the clock':''));save()
 }
 function closeShow(ev){
  let {visitors,gross,adults,kids,families}=tally(ev)
+ // down counts one for each broken table in each minute of the show. The longer visitors saw broken track, the worse the word.
+ let seen=clamp((ev.down||0)/((ev.end-ev.at)*data.length),0,1)
+ ledger.word=seen>0?Math.round(Math.min(.5,.1+.8*seen)*100)/100:0
  ledger.event=null;ledger.shows++;ledger.visitors+=visitors
- ledger.receipt=shows[ev.type]+' · '+ev.note+' · '+visitors+' visitors · '+money(gross)+' in ticket sales. '+adults+' adult, '+kids+' child and '+families+' family tickets.'
+ ledger.receipt=shows[ev.type]+' · '+ev.note+' · '+visitors+' visitors · '+money(gross)+' in ticket sales. '+adults+' adult, '+kids+' child and '+families+' family tickets.'+(ledger.word?' Visitors saw broken track. Word will spread: about '+Math.round(ledger.word*100)+'% fewer visitors and donations at your next event.':'')
  let award=ledger.shows===1?'First open day':ledger.shows===10?'Show organiser':ledger.visitors>=100&&ledger.visitors-visitors<100?'100 visitors':''
  notice((award?'Achievement · '+award+' · ':'')+ledger.receipt);save()
 }
@@ -366,6 +372,7 @@ function tick(dt){
  if(ev?.open){
   let due=tally(ev,arrivedShare(ev)).gross-ev.paid
   ev.paid+=due;ledger.cash+=due;ledger.earned+=due
+  ev.down=(ev.down||0)+data.filter(d=>d.fault).length
   if(ledger.minute>=ev.end)closeShow(ev)
  }
  wear()
@@ -384,7 +391,7 @@ function office(){
   return '<button data-kind='+i+' class="'+(i===k?'on':'')+(locked(i)?' shut':'')+'"><b>'+name+'</b><small>'+(fees[i]?money(fees[i])+' fee':'Free')+' · '+eventKinds[i].hours+' hours</small><small>'+a.visitors+' to '+b.visitors+' visitors</small><small>'+(tables.length<minimum[i]?'Needs '+minimum[i]+' tables':ledger.cash<fees[i]?'Needs '+money(fees[i]):'Ready')+'</small></button>'
  }).join('')
  for(let b of $('kinds').children)b.onclick=()=>{eventPick=+b.dataset.kind;office()}
- $('pitch').textContent=kind.blurb+' Your '+tables.length+(tables.length>1?' tables average ★ ':' table rates ★ ')+(appeal()/tables.length).toFixed(1)+' of 5. Better tables bring more visitors.'
+ $('pitch').textContent=kind.blurb+' Your '+tables.length+(tables.length>1?' tables average ★ ':' table rates ★ ')+(appeal()/tables.length).toFixed(1)+' of 5. Better tables bring more visitors.'+(ledger.word?' Visitors saw broken track at your last event, so about '+Math.round(ledger.word*100)+'% fewer will come to the next one and donations will be down.':'')
  $('forecast').textContent=money(low.gross-fee)+' to '+money(high.gross-fee)+' profit, depending on the day. '+(paused?'Time is paused.':'One second advances three game minutes.')
  $('book').disabled=locked(k)
  $('goals').innerHTML=milestones().map(([s,n,m])=>'<div class="'+(n>=m?'done':'')+'">'+s+'<span>'+(n>=m?'✓ Complete':n+' / '+m)+'</span></div>').join('')
@@ -1760,7 +1767,7 @@ function giving(){
  if(stars>=3.5)gifts.push(10)
  if(stars>=4.5)gifts.push(10,20)
  if(data.length>=6)gifts.push(5,10)
- return {chance:.12+.33*(stars-1)/4+.25*(data.length-1)/(limit-1),gifts}
+ return {chance:(.12+.33*(stars-1)/4+.25*(data.length-1)/(limit-1))*(1-(ledger.event?.word||0)),gifts}
 }
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
