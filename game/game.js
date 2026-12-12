@@ -10,13 +10,14 @@ document.body.prepend(render.domElement)
 // Keeps the game smooth on a slow graphics card. When frames run slow the picture is drawn at a lower resolution,
 // and it is raised again when there has been time to spare for a while. A drop that does not help is undone,
 // because then the resolution is not what is holding the frame back.
-const gov={grade:0,avg:1/60,since:0,wait:8,rose:99,trial:0,locked:4,lock:60,slow:0,plain:false}
+const gov={grade:0,avg:1/60,since:0,calm:0,wait:8,rose:99,trial:0,locked:4,lock:60,slow:0,plain:false}
 const grades=()=>[...new Set([1.6,1.3,1,.8,.65].map(v=>Math.min(v,devicePixelRatio||1)))]
-function pace(real){
+function pace(real,light){
  // A long gap is a hidden tab or a one-off stall, not the speed of the machine.
  if(!(real>0)||real>.5)return false
  let g=gov,most=grades().length-1
- g.avg+=(real-g.avg)*Math.min(1,real*2);g.since+=real;g.rose+=real;g.slow=g.avg>1/42?g.slow+real:0
+ // The small rooms are quick to draw, so time to spare in one says nothing about the halls: it does not count towards a rise.
+ g.avg+=(real-g.avg)*Math.min(1,real*2);g.since+=real;g.rose+=real;g.calm=light?0:g.calm+real;g.slow=g.avg>1/42?g.slow+real:0
  // Frames still under 27 a second after a quarter of a minute of running slow: shadows are given up for the rest of the visit.
  if(g.avg>1/27&&g.slow>15&&!g.plain){g.plain=true;sun.castShadow=false}
  if(g.locked>0){g.locked-=real;return false}
@@ -29,7 +30,7 @@ function pace(real){
   if(g.rose<12)g.wait=Math.min(120,g.wait*2)
   g.trial=g.avg;g.grade++;g.since=0;return true
  }
- if(g.avg<1/56&&g.since>g.wait&&g.grade>0){g.grade--;g.since=0;g.rose=0;return true}
+ if(g.avg<1/56&&g.since>g.wait&&g.calm>g.wait&&g.grade>0){g.grade--;g.since=0;g.rose=0;return true}
  return false
 }
 function resize(){let list=grades();gov.grade=Math.min(gov.grade,list.length-1);render.setPixelRatio(list[gov.grade]);render.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}window.onresize=resize;resize()
@@ -2305,7 +2306,7 @@ function hallParts({r,doors,pads}){
   finish()
  }
 }
-function rebuildHall(){hover=null;hallSets.forEach(hallParts)}
+function rebuildHall(){hover=null;hallSets.forEach(hallParts);warming=null}
 function enter(r,back=false){
  room=r;cv.style.cursor='';walk.set(0,2.32,(back?-22.4:23.8)*roomScale(r));yaw=back?pi:0;pitch=.19;keys={}
  rebuildHall();updateHud()
@@ -2330,7 +2331,8 @@ function move(dt){
  for(let [w,h] of ways){
   let d=wallDist(room,w)
   if(w==='rear'?walk.z<-d:w==='front'?walk.z>d:w==='left'?walk.x<-d:walk.x>d){
-   walk.applyMatrix4(between(room,h));yaw+=hallAngle[room]-hallAngle[h];room=h;highlight(null);updateHud();break
+   // A look being dragged with the mouse is measured from where it began, so its start turns with the player too.
+   let turned=hallAngle[room]-hallAngle[h];walk.applyMatrix4(between(room,h));yaw+=turned;if(drag)drag[2]+=turned;room=h;highlight(null);updateHud();break
   }
  }
 }
@@ -3853,7 +3855,7 @@ let last=performance.now(),hallShown=true
 function loop(now){let real=Math.min(1,Math.max(0,(now-last)/1000)),dt=Math.min(.065,real);last=now
 // The hall is not redrawn behind an arcade game, so the game has the whole frame to itself.
 if($('arcadeBox').open){requestAnimationFrame(loop);return}
-if(pace(real))resize()
+if(pace(real,mode==='Hall'&&room>5))resize()
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
@@ -3893,6 +3895,7 @@ else{
  cam.position.setFromSphericalCoords(rad,pi/2-pitch,angle).add(pos);cam.lookAt(pos)
 }
 shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
+if(mode==='Hall')warm()
 render.clear();drawn.tables=drawn.halls=0
 // Halls seen through open doorways are drawn first, each in its own coordinates, and they all share one depth buffer.
 // A hall is drawn only in the part of the screen its doorways cover, and skipped when that is nothing.
@@ -3963,6 +3966,20 @@ function stage(r,rect,back,sealed=false){
   if(here&&q.fineShown!==near){q.fineShown=near;q.g.traverse(o=>{if(o.userData.fine)o.visible=near})}
  }
  drawCrowd(r)
+}
+// The first time anything is drawn its shapes and pictures are sent to the graphics card, which holds the frame up.
+// So that walking through a doorway never waits on that, every room is drawn once ahead of time, one room a frame,
+// from above and into a single pixel. It is done again whenever the halls or the tables in them may have changed.
+const warmCam=new T.OrthographicCamera(-130,130,130,-130,1,140);warmCam.position.set(0,90,0);warmCam.lookAt(0,0,0);warmCam.updateMatrixWorld()
+let warming=null
+function warm(){
+ warming??=[...new Set([room,1,...opened,6,7,8,0])]
+ if(!warming.length)return
+ let r=warming.shift(),outside=carpark.visible
+ carpark.visible=!r;shadows(false);stage(r,wholeScreen)
+ for(let q of tables)if(hallFor(q.num)===r&&!q.fineShown){q.fineShown=true;q.g.traverse(o=>{if(o.userData.fine)o.visible=true})}
+ render.setScissorTest?.(true);render.setScissor?.(0,0,1,1);render.render(scene,warmCam)
+ carpark.visible=outside;clip(null);shadows(true)
 }
 list();setMode('Hall')
 // The game always opens at the main door of Hall 1, whichever table was last used.
