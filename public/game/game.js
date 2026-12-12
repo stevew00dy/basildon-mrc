@@ -3021,12 +3021,10 @@ function nearTable(){
  }
  return found
 }
-// Where to stand to look at a table: in front of it, or behind it when something is in the way in front.
+// Where to stand to look at a table: always at its front, facing it, however the player reached it.
 function standBy(q){
- let p=positionFor(q.num),[hx,hz]=halfSize(q.num),wide=roomScale(hallFor(q.num)),far=27.3*wide-.9
- const clear=z=>Math.abs(z)<far&&!baysIn(hallFor(q.num)).some(n=>{let o=positionFor(n),[ox,oz]=halfSize(n);return Math.abs(p.x-o.x)<ox+.6&&Math.abs(z-o.z)<oz+.6})
- let front=p.z+hz+3.2,back=p.z-hz-3.2,behind=!clear(front)&&clear(back)
- walk.set(p.x,2.32,behind?back:Math.min(front,far));yaw=behind?pi:0;pitch=.42
+ let p=positionFor(q.num),[,hz]=halfSize(q.num),far=27.3*roomScale(hallFor(q.num))-.9
+ walk.set(p.x,2.32,Math.min(p.z+hz+3.2,far));yaw=0;pitch=.42
 }
 function setMode(m){let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
  // Drive has no button. A table opens in Drive when it is clicked in the hall or picked from the table list.
@@ -3163,7 +3161,9 @@ window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='ra
  if(e.key.startsWith('Arrow'))e.preventDefault()
  if(e.key.toLowerCase()==='r'&&mode==='Build'&&isModel(tool)){spin=mod(spin+(e.shiftKey?-1:1)*pi/4,TAU);$('propTurn')?.oninput?.({target:{value:Math.round(spin*180/pi)}});ghostKey=''}
  if(e.key.toLowerCase()==='h'&&!e.repeat&&mode==='Drive')document.body.classList.toggle('cinema')
- if(e.key==='Escape'){document.body.classList.remove('cinema');if(draft&&mode==='Build'){draft=null;build(t);markers();notice('Junction cancelled')}}
+ if(e.key==='Escape'){document.body.classList.remove('cinema')
+  // Esc first cancels a junction being laid. Otherwise it leaves Build for the hall, to stand at the front of the table.
+  if(draft&&mode==='Build'){draft=null;build(t);markers();notice('Junction cancelled')}else if(mode==='Build')setMode('Hall')}
  keys[e.key.toLowerCase()]=true};window.onkeyup=e=>keys[e.key.toLowerCase()]=false;window.onblur=()=>keys={}
 cv.style??={}
 cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}

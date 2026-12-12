@@ -692,3 +692,12 @@ assert.deepEqual([1,2,3,4,5,6].map(aisle),['across','across','along',null,null,n
  cashWatch(1e7+4e3);assert.equal(pops.at(-1).sum,25);assert.equal(pops.length,n+2)
  ledger.cash-=40;cashWatch(1e7+6e3);assert.deepEqual([pops.at(-1).sum,pops.at(-1).text],[-40,'−'+money(40)])
  ledger.cash=keep;cashSeen=keep}
+// Esc in Build goes back to the hall the table is in, standing at the front of the table and facing it. With a junction half laid it cancels that first.
+for(let q of tables){
+ goTable(tables.indexOf(q));walk.set(0,2.32,0);setMode('Build');assert.equal(mode,'Build')
+ window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');assert.equal(room,hallFor(q.num))
+ let p=positionFor(q.num);assert.equal(walk.x,p.x);assert(walk.z>p.z+q.hz&&walk.z<p.z+q.hz+3.3,'front of table '+q.num+' at '+walk.z);assert.equal(yaw,0);assert(nearTable()===q)
+}
+{setMode('Build');draft={};window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Build');assert.equal(draft,null);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall')
+ // Esc does nothing of the kind in the hall or while driving.
+ window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Hall');select(0);window.onkeydown({key:'Escape',target:{}});assert.equal(mode,'Drive');goTable(0)}
