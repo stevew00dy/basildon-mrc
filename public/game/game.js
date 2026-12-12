@@ -158,10 +158,20 @@ function sign(txt,x,y,z,w,h,bg='#123262',fg='#fff',ang=0){if(turn){[x,z]=spun(x,
 const wallTurn={rear:0,front:Math.PI,left:Math.PI/2,right:-Math.PI/2}
 const charcoal=0x243137,ivory=0xffedd0,glass=0x325468,oak=0x885737,steel=0x808b90
 function line(a,b,y,w,h,c){let x=b.x-a.x,z=b.z-a.z;box(a.x+x/2,y,a.z+z/2,Math.hypot(x,z)+.012,h,w,c,-Math.atan2(z,x))}
+// The serving hatch is a window in the left wall of Hall 1, 10.4 wide over all, centred here along the wall.
+// hole is the opening cut through the wall for it: half its width, then its bottom and top.
+const hatchAt=-17,hatchHalf=5.2,hole=[5,-.6,3.1]
 begin(scene);box(0,-3.22,0,80,.32,60,0x717776)
-for(let j of [-1,1]){for(let s of [-1,1])box(s*21.05,5,j*28,34.9,17,.4,0x52606a);box(0,8.65,j*28,7.2,9.7,.4,0x52606a);for(let s of [-1,1])box(j*38,5,s*15.8,.4,17,24.4,0x58636a);box(j*38,8.65,0,.4,9.7,7.2,0x58636a)
+for(let j of [-1,1]){for(let s of [-1,1])box(s*21.05,5,j*28,34.9,17,.4,0x52606a);box(0,8.65,j*28,7.2,9.7,.4,0x52606a);for(let s of [-1,1]){
+ // The rear half of the left wall is built round the hole for the serving hatch.
+ if(j<0&&s<0){let [hw,y0,y1]=hole,a=hatchAt-hw,b=hatchAt+hw;box(-38,5,(a-28)/2,.4,17,a+28,0x58636a);box(-38,5,(b-3.6)/2,.4,17,-3.6-b,0x58636a);box(-38,(y1+13.5)/2,hatchAt,.4,13.5-y1,2*hw,0x58636a);box(-38,(y0-3.5)/2,hatchAt,.4,y0+3.5,2*hw,0x58636a)}
+ else box(j*38,5,s*15.8,.4,17,24.4,0x58636a)}
+box(j*38,8.65,0,.4,9.7,7.2,0x58636a)
 for(let x=-36;x<=36;x+=6){if(x)box(x,5,27.6*j,.32,17,.55,charcoal);else box(0,8.85,27.6*j,.32,9.3,.55,charcoal);box(x,10,0,.25,.36,56,charcoal);for(let k=0;k<4;k++)box(x+.69+k*1.36,6,j*27.7,1.23,4.6,.36,0xd1e7ed)}
-for(let z=-26;z<28;z+=6){if(z+2)box(37.6*j,5,z,.5,17,.36,charcoal);else box(37.6*j,8.85,z,.5,9.3,.36,charcoal);box(0,11,z,76,.4,.25,steel);for(let x=-30;x<=30;x+=10){box(x,9.5,z,5,.23,.64,charcoal);box(x,9.35,z,4.85,.1,.52,0xfff9db)}}}
+for(let z=-26;z<28;z+=6){
+ // A column that crosses the hatch stops below it and starts again above it.
+ if(j<0&&Math.abs(z-hatchAt)<hole[0]){box(-37.6,(hole[2]+13.5)/2,z,.5,13.5-hole[2],.36,charcoal);box(-37.6,(hole[1]-3.5)/2,z,.5,hole[1]+3.5,.36,charcoal)}
+ else if(z+2)box(37.6*j,5,z,.5,17,.36,charcoal);else box(37.6*j,8.85,z,.5,9.3,.36,charcoal);box(0,11,z,76,.4,.25,steel);for(let x=-30;x<=30;x+=10){box(x,9.5,z,5,.23,.64,charcoal);box(x,9.35,z,4.85,.1,.52,0xfff9db)}}}
 box(0,13,0,80,.5,60,0x525b63)
 hallArt()
 const warehouse=root,signFaces=root.children.filter(o=>!o.isInstancedMesh)
@@ -183,7 +193,11 @@ function panel(parent,w,a,b,y0,y1){
 warehouse.add(wallLining)
 for(let w of ['rear','front','left','right']){
  let end=w==='left'||w==='right'?27.8:37.8
- panel(wallLining,w,-end,-3.6,lineFloor,lineTop);panel(wallLining,w,3.6,end,lineFloor,lineTop);panel(wallLining,w,-3.6,3.6,3.8,lineTop)
+ if(w==='left'){
+  let [hw,y0,y1]=hole,a=hatchAt-hw,b=hatchAt+hw
+  panel(wallLining,w,-end,a,lineFloor,lineTop);panel(wallLining,w,b,-3.6,lineFloor,lineTop);panel(wallLining,w,a,b,lineFloor,y0);panel(wallLining,w,a,b,y1,lineTop)
+ }else panel(wallLining,w,-end,-3.6,lineFloor,lineTop)
+ panel(wallLining,w,3.6,end,lineFloor,lineTop);panel(wallLining,w,-3.6,3.6,3.8,lineTop)
 }
 // Every wall has a doorway. A plug fills it wherever there is no open door.
 const plugs={}
@@ -201,6 +215,10 @@ for(let [name,j] of [['right',1],['left',-1]]){
  finish()
 }
 for(let w in plugs)panel(plugs[w],w,-3.6,3.6,lineFloor,3.8)
+// Only Hall 1 has the hatch. In every other hall this fills the hole: the piece of wall, the columns and the lining.
+const hatchPlug=begin(warehouse),hatchLining=new T.Group
+{let [hw,y0,y1]=hole;box(-38,(y0+y1)/2,hatchAt,.4,y1-y0,2*hw,0x58636a);for(let z=-26;z<28;z+=6)if(Math.abs(z-hatchAt)<hw)box(-37.6,(y0+y1)/2,z,.5,y1-y0,.36,charcoal)
+ finish();panel(hatchLining,'left',hatchAt-hw,hatchAt+hw,y0,y1);hatchPlug.add(hatchLining)}
 warehouse.traverse(m=>{m.castShadow=false})
 function circuit(i){
  const z=4.926, r=5.14-i*.25
@@ -1375,6 +1393,8 @@ function makeDens(){
   box(0,1.6,.15-D,2*W,9.3,.2,wall[r]);box(.15-W,1.6,0,.2,9.3,2*D,wall[r])
   // The workshop has a second doorway, in its right wall, into the tea room.
   if(r===6){for(let e of [-1,1])box(W-.15,1.6,e*(3.6+(D-3.6)/2),.2,9.3,D-3.6,wall[r]);box(W-.15,5.02,0,.2,2.46,7.2,wall[r])}
+  // The tea room's right wall has the hole for the serving hatch, in the middle.
+  else if(r===8){let [hw,y0,y1]=hole;for(let e of [-1,1])box(W-.15,1.6,e*(hw+D)/2,.2,9.3,D-hw,wall[r]);box(W-.15,(y1+6.25)/2,0,.2,6.25-y1,2*hw,wall[r]);box(W-.15,(y0-3.05)/2,0,.2,y0+3.05,2*hw,wall[r])}
   else box(W-.15,1.6,0,.2,9.3,2*D,wall[r])
   for(let s of [-1,1])box(s*(3.6+(W-3.6)/2),1.6,D-.15,W-3.6,9.3,.2,wall[r]);box(0,5.02,D-.15,7.2,2.46,.2,wall[r])
   skirt(.28-W,0,.06,2*D);skirt(0,.28-D,2*W,.06)
@@ -1491,11 +1511,14 @@ makeDens()
 // corner, with wall either side of it between the workshop door and the end of the hall; in the tea room it is centred on
 // the wall. The two views are painted, not seen through, so the two halves need not line up exactly.
 // It is rebuilt whenever it is bought or the stock behind it changes.
-const cafeIn=new T.Group,cafeOut=new T.Group,hatchAt=-17,hatchHalf=5.2
+const cafeIn=new T.Group,cafeOut=new T.Group
 dens[8].g.add(cafeIn);scene.add(cafeOut)
 let cafeShown=''
 // The dog's corner of the workshop is redrawn whenever the bowls, the sack or the dog change.
 const kennel=new T.Group;dens[6].g.add(kennel)
+// Fills the hatch hole in the tea room's wall whenever the hatch is not being looked through.
+const teaBlind=new T.Mesh(shapes[0],new T.MeshStandardMaterial({color:0xefe6cf,roughness:.9}))
+teaBlind.position.set(38.2*roomScale(8)-.15,(hole[1]+hole[2])/2,0);teaBlind.scale.set(.2,hole[2]-hole[1],2*hole[0]);dens[8].g.add(teaBlind)
 let kennelShown=''
 function dogArt(){
  let d=ledger.dog,key=[d.owned,d.food,d.water,d.sack].join()
@@ -1580,13 +1603,18 @@ function cafeArt(){
  let c=ledger.cafe,key=JSON.stringify(c)
  if(key===cafeShown)return
  cafeShown=key
- const H=0,X=-37.5,Z=hatchAt,stock='TEA '+c.tea+'   ·   COFFEE '+c.coffee+'   ·   SNACKS '+c.snacks+'   ·   MILK '+c.milk,drinks=c.milk?c.tea+c.coffee:0,deal='SERVING HATCH   ·   '+money(hatchPrice)+'   ·   CLICK TO BUY'
+ let H=0;const X=-37.5,Z=hatchAt,stock='TEA '+c.tea+'   ·   COFFEE '+c.coffee+'   ·   SNACKS '+c.snacks+'   ·   MILK '+c.milk,drinks=c.milk?c.tea+c.coffee:0,deal='SERVING HATCH   ·   '+money(hatchPrice)+'   ·   CLICK TO BUY'
  clear(cafeIn);clear(cafeOut)
  begin(cafeIn)
- box(11.9,1.2,H,.16,4.4,10.6,0x143d3d);box(11,-.75,H,1.9,.2,10.6,0xb98a55);box(11.15,-1.95,H,1.5,2.2,10.3,0xe6dfcd)
+ // The surround is a frame round the opening when the hatch is open, and a solid back for the shutter when it is not.
+ const frame=(x,deep,wide,y0,y1,inW,in0,in1)=>{
+  if(!c.hatch)return box(x,(y0+y1)/2,H,deep,y1-y0,wide,0x143d3d)
+  box(x,(in1+y1)/2,H,deep,y1-in1,wide,0x143d3d);box(x,(y0+in0)/2,H,deep,in0-y0,wide,0x143d3d)
+  for(let e of [-1,1])box(x,(in0+in1)/2,H+e*(wide+inW)/4,deep,in1-in0,(wide-inW)/2,0x143d3d)
+ }
+ frame(11.9,.16,10.6,-1,3.4,9.5,-.55,2.95);box(11,-.75,H,1.9,.2,10.6,0xb98a55);box(11.15,-1.95,H,1.5,2.2,10.3,0xe6dfcd)
  if(c.hatch){
-  // Open: the hall beyond is painted in, and what is ready to serve waits on the counter.
-  box(11.8,1.2,H,.06,3.7,9.9,0x7d8a88);box(11.77,-.2,H,.05,.9,9.9,0x69736f);for(let z of [-3.3,-1.65,0,1.65,3.3])box(11.76,1.2,H+z,.05,3.7,.25,0x39444a)
+  // Open: the hall is seen through the opening, and what is ready to serve waits on the counter.
   for(let i=0;i<Math.min(8,drinks);i++)box(10.5+(i%2)*.5,-.47,H-4.4+i*.4,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
   for(let i=0;i<Math.min(3,c.snacks);i++)box(10.7,-.5,H+2.6+i*.6,.7,.3,.4,[0xe1aa48,0x236684][i%2])
  }else{box(11.8,1.2,H,.08,3.7,9.9,0x8c9aa0);for(let y=-.5;y<3;y+=.45)box(11.74,y,H,.04,.05,9.9,0x6f7c82)}
@@ -1595,19 +1623,16 @@ function cafeArt(){
  for(let i=0;i<Math.ceil(c.milk/10);i++){box(-10.6,1.78,5+i*.5,.3,.64,.3,0xffffff,0,1);box(-10.6,2.14,5+i*.5,.2,.1,.2,0x174f85,0,1)}
  finish();cafeIn.traverse(m=>{m.castShadow=false})
  begin(cafeOut)
- // The surround is thick enough to bury the two wall columns that stand within the hatch's width.
- box(X-.05,1.1,Z,.6,4.5,10.4,0x143d3d)
+ // The surround lines the hole through the wall. The two wall columns that stand within its width stop at it.
+ H=Z;frame(-37.725,.95,2*hatchHalf,-1.15,3.35,9.7,-.5,3)
  if(c.hatch){
-  // Open: the tea room is painted in behind a counter with an awning over it.
-  box(X+.27,1.25,Z,.06,3.5,9.7,0xefe6cf);box(X+.31,2.3,Z,.05,.1,9.7,0x8a633b)
-  for(let i=0;i<13;i++)box(X+.33,2.65,Z-4.32+i*.72,.05,.55,.42,[0xc33921,0xe1aa48,0x236684][i%3])
-  box(X+.33,.45,Z+1.5,.06,1.5,.9,0xb9c1c4);box(X+.33,.35,Z-1.4,.06,1.3,1.4,0x2a2f33)
+  // Open: the tea room is seen through the opening, over a counter with an awning above it.
   box(X+.8,-.6,Z,1.5,.2,10.4,0xb98a55);for(let s of [-1,0,1])box(X+.6,-1.1,Z+s*4.8,1,.8,.14,0x143d3d)
   for(let i=0;i<Math.min(8,drinks);i++)box(X+1,-.32,Z-2.3+i*.5,.3,.36,.3,i%2?0xfff6da:0xc33921,0,1)
   if(c.snacks){box(X+.9,-.45,Z+2.2,.9,.1,.9,0xfff6da,0,1);box(X+.9,-.25,Z+2.2,.7,.3,.7,0xb46748,0,1)}
   for(let i=0;i<16;i++)box(X+1,3.75,Z-4.93+i*.657,1.9,.12,.66,i%2?0xfff6da:0xc33921,0,0,0,-.3)
   sign('TEA '+money(menu.tea.price)+'   ·   COFFEE '+money(menu.coffee.price)+'   ·   SNACKS '+money(menu.snacks.price),X+.3,4.7,Z,5.2,.74,'#0d3434','#ffe1a0',pi/2)
-  if(!drinks&&!c.snacks)sign('SOLD OUT',X+.34,1.3,Z,3.6,.8,'#c22a1c','#fff',pi/2)
+  if(!drinks&&!c.snacks)sign('SOLD OUT',X+.3,5.6,Z,3.6,.8,'#c22a1c','#fff',pi/2)
  }else{
   box(X+.27,1.25,Z,.08,3.5,9.7,0x8c9aa0);for(let y=-.3;y<3;y+=.45)box(X+.33,y,Z,.04,.05,9.7,0x6f7c82)
   sign(deal,X+.3,4.1,Z,5.2,.74,'#0d3434','#ffe1a0',pi/2)
@@ -1654,6 +1679,33 @@ function sip(dt){
  if((brew.left-=dt)<=0){notice('You finished your '+brew.kind);brew=null;showCup()}
 }
 const sight=new T.Frustum,sightMatrix=new T.Matrix4,doorBox=new T.Box3
+// Looking through the serving hatch, the tea room is placed so that the hatch in its wall lies exactly behind the hatch in
+// the wall of Hall 1, back to back. That is not where the tea room is when walked to through the workshop: the hatch was
+// moved along the hall wall, and the two rooms are only ever seen together through this window.
+const hatchInto8=new T.Matrix4().makeTranslation(38.2*roomScale(8)-.05+38.2,0,-hatchAt),hatchInto1=hatchInto8.clone().invert()
+// The opening through both walls, in the tea room's coordinates.
+const hatchBox=new T.Box3(new V(11.8,hole[1],-hole[0]),new V(13.2,hole[2],hole[0]))
+let hatchDrawn=0
+// The part of the screen the hatch opening covers, as [x, y, width, height] from the bottom left, or null when it is out of view.
+function hatchRect(){
+ let {min,max}=hatchBox,pts=[],lo=[1,1],hi=[-1,-1],near=.01
+ for(let i=0;i<8;i++){
+  let v=new V(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z);if(room===1)v.applyMatrix4(hatchInto1)
+  pts.push(new T.Vector4(v.x,v.y,v.z,1).applyMatrix4(sightMatrix))
+ }
+ // Each edge of the box is cut off where it passes behind the camera, so the rectangle stays right close up.
+ for(let i=0;i<8;i++)for(let bit of [1,2,4]){
+  let a=pts[i],b=pts[i|bit];if(i&bit||a.w<near&&b.w<near)continue
+  for(let [p,q] of [[a,b],[b,a]]){
+   let c=p.w<near?p.clone().lerp(q,(near-p.w)/(q.w-p.w)):p
+   lo[0]=Math.min(lo[0],c.x/c.w);hi[0]=Math.max(hi[0],c.x/c.w);lo[1]=Math.min(lo[1],c.y/c.w);hi[1]=Math.max(hi[1],c.y/c.w)
+  }
+ }
+ lo=lo.map(v=>Math.max(-1,v));hi=hi.map(v=>Math.min(1,v))
+ if(hi[0]<=lo[0]||hi[1]<=lo[1])return null
+ let x=Math.floor((lo[0]+1)/2*innerWidth),y=Math.floor((lo[1]+1)/2*innerHeight)
+ return [x,y,Math.ceil((hi[0]+1)/2*innerWidth)-x,Math.ceil((hi[1]+1)/2*innerHeight)-y]
+}
 // Whether the doorway out of hall u towards hall v can be seen from the hall the player is in.
 function doorSeen(u,v){
  let w=wallTo(u,v),p=doorPoint(u,w,.9),a=sideWall(w)?1:3.1,b=sideWall(w)?3.1:1
@@ -3592,6 +3644,16 @@ if(mode==='Hall'&&room){
   render.render(scene,cam)
   moved.forEach((o,i)=>o.position.copy(home[i]));cam.rotation.y=facing
  }
+ // The open serving hatch is a window between Hall 1 and the tea room. The room beyond is drawn last, over anything
+ // else behind the wall, and only inside the part of the screen the opening covers.
+ let far=room===1?8:room===8?1:0,rect=far&&ledger.cafe.hatch&&hatchRect()
+ if(rect){
+  stage(far);for(let o of moved)o.position.applyMatrix4(far===8?hatchInto8:hatchInto1)
+  render.setScissor?.(...rect);render.setScissorTest?.(true);render.clearDepth?.()
+  render.render(scene,cam)
+  render.setScissorTest?.(false);moved.forEach((o,i)=>o.position.copy(home[i]))
+  hatchDrawn=far
+ }else hatchDrawn=0
 }
 stage(room);render.render(scene,cam)
 if(brew&&mode==='Hall'){
@@ -3611,6 +3673,9 @@ function stage(r){
  if(lined){lineMat.map=wallPicture(finish);lineMat.map.repeat.set(wide,1)}
  let open=exits(r).map(e=>e[0])
  for(let w in plugs)plugs[w].visible=!hall||!open.includes(w)
+ // The hole is open only while the player is in one of the two rooms it joins and the hatch has been bought.
+ let windowed=hall&&ledger.cafe.hatch&&(room===1||room===8)
+ hatchPlug.visible=!windowed||r!==1;hatchLining.visible=lined;teaBlind.visible=!windowed
  pot.visible=cafeOut.visible=hall&&r===1;arcade.visible=hall&&r===3;dog.visible=hall&&ledger.dog.owned&&r===dogAt.room
  for(let h of hallSets)h.doors.visible=h.pads.visible=hall&&h.r===r
  for(let q of tables)q.g.visible=hall?hallFor(q.num)===r:q===t
