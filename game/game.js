@@ -665,11 +665,13 @@ const menu={tea:{batch:10,cost:2,price:1,one:'a tea',made:'Brewed an urn of tea'
 // The club dog. Its bowls hold up to four portions each, and the sack holds scoops of food still to be served.
 // fed and wet run from 1, just had a meal or a drink, down to 0, starving or parched.
 const dogDeal={price:60,name:'Buffer',bowl:4,bag:8,cost:4,most:16}
-const blankDog=()=>({owned:false,follow:false,food:0,water:0,sack:0,fed:1,wet:1})
+// The dog answers to the name the club gives it. Until then it is the name it came with.
+const dogName=()=>ledger.dog.name||dogDeal.name,cleanName=v=>String(v??'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,16)
+const blankDog=()=>({owned:false,name:'',follow:false,food:0,water:0,sack:0,fed:1,wet:1})
 function parseDog(v){
  let d=blankDog()
  if(v&&typeof v==='object'){
-  d.owned=!!v.owned;d.follow=v.follow===true
+  d.owned=!!v.owned;d.follow=v.follow===true;if(typeof v.name==='string')d.name=cleanName(v.name)
   for(let [k,most] of [['food',dogDeal.bowl],['water',dogDeal.bowl],['sack',dogDeal.most]])if(Number.isFinite(v[k])&&v[k]>0)d[k]=Math.min(most,Math.floor(v[k]))
   for(let k of ['fed','wet'])if(Number.isFinite(v[k]))d[k]=clamp(v[k],0,1)
  }
@@ -686,7 +688,7 @@ function dogMinute(){
  if(d.fed<.5&&d.food){d.food--;d.fed=Math.min(1,d.fed+.5)}
  if(d.wet<.5&&d.water){d.water--;d.wet=Math.min(1,d.wet+.5)}
  let now=dogNeed()
- if(now&&now!==was)notice(dogDeal.name+' is '+now+' · Fill the bowls by the dog bed in the workshop')
+ if(now&&now!==was)notice(dogName()+' is '+now+' · Fill the bowls by the dog bed in the workshop')
 }
 const blankCafe=()=>({hatch:false,tea:0,coffee:0,snacks:0})
 function parseCafe(v){
@@ -815,7 +817,7 @@ function updateHud(){
  raise('cafe',ledger.cafe.hatch&&ev?.open&&dry.length?dry.join():'')
  $('cafe').textContent='Tea room · Out of '+dry.join(', ')
  raise('dog',dogNeed())
- $('dog').textContent='🐕 '+dogDeal.name+' is '+dogNeed()
+ $('dog').textContent='🐕 '+dogName()+' is '+dogNeed()
  // The alert stays up in every mode for as long as any table has broken track.
  let bad=tables.filter(q=>q.d.fault)
  raise('alert',bad.map(q=>q.num+q.d.fault[2]).join())
@@ -1045,7 +1047,7 @@ function save(){
  $('settings').title=saveError?'Save failed · Open Settings to download a backup':'Settings'
 }
 let staging=null
-function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open||$('dogBox').open}
+function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open||$('dogBox').open||$('bedBox').open}
 // The house button puts the player just inside the front door of Hall 1, from any room or any table.
 $('home').onclick=()=>{if(mode!=='Hall')setMode('Hall');enter(1);notice('You are at the front door')}
 $('settings').onclick=()=>{
@@ -1649,7 +1651,7 @@ function brewStep(dt){
 }
 let kennelShown=''
 function dogArt(){
- let d=ledger.dog,key=[d.owned,d.food,d.water,d.sack].join()
+ let d=ledger.dog,key=[d.owned,d.food,d.water,d.sack,d.name].join()
  if(key===kennelShown)return
  kennelShown=key
  const F=-3.05
@@ -1667,7 +1669,7 @@ function dogArt(){
  // The sack of dog food in the corner, slumped when it is empty.
  box(-14.7,F+(d.sack?1.1:.35),10.7,1.4,d.sack?2.2:.7,1.2,0xc9a36c);box(-14.7,F+(d.sack?1.2:.4),10.08,1,d.sack?.9:.3,.04,0xb5322a)
  if(d.sack)box(-14.7,F+2.3,10.7,1.2,.25,.9,0xb98a55)
- sign(d.owned?dogDeal.name.toUpperCase()+'   ·   FOOD '+d.food+'   ·   WATER '+d.water+'   ·   SACK '+d.sack:'DOG BED   ·   '+money(dogDeal.price)+'   ·   CLICK TO GET A DOG',-10.4,.6,12.4,8.6,.8,'#0d3434','#ffe1a0',pi)
+ sign(d.owned?dogName().toUpperCase()+'   ·   FOOD '+d.food+'   ·   WATER '+d.water+'   ·   SACK '+d.sack:'DOG BED   ·   '+money(dogDeal.price)+'   ·   CLICK TO GET A DOG',-10.4,.6,12.4,8.6,.8,'#0d3434','#ffe1a0',pi)
  finish()
 }
 // The dog itself: a group built once, nose towards +z, with a tail that wags on its own.
@@ -1724,18 +1726,33 @@ function heel(dt){
   if((a.stuck+=dt)>1.5&&here)for(let [ox,oz] of [[2,0],[-2,0],[0,2],[0,-2]])if(dogClear(a.room,walk.x+ox,walk.z+oz)){a.x=walk.x+ox;a.z=walk.z+oz;a.stuck=0;break}
  }else a.stuck=0
 }
+// A click on the bed of a dog the club owns says how it is and lets the club rename it.
+function bedMenu(){
+ let d=ledger.dog
+ keys={}
+ $('bedTitle').textContent=dogName()+'’s bed'
+ $('bedNote').textContent=dogName()+' is '+(dogNeed()||'happy')+' · Food bowl '+d.food+' of '+dogDeal.bowl+' · Water bowl '+d.water+' of '+dogDeal.bowl+' · '+d.sack+' scoops in the sack'
+ $('petName').value=dogName();$('bedBox').showModal()
+}
+function renameDog(){
+ let was=dogName(),name=cleanName($('petName').value)||dogDeal.name
+ ledger.dog.name=name===dogDeal.name?'':name;$('bedBox').close();save();updateHud()
+ notice(name===was?name+' keeps the name':was+' is now called '+name)
+}
+$('petSave').onclick=renameDog;$('bedClose').onclick=()=>$('bedBox').close()
+if($('petName'))$('petName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();renameDog()}}
 // A click on the dog asks whether it should follow the player or roam the halls.
 function dogMenu(){
  let d=ledger.dog,need=dogNeed()
  keys={}
- $('dogName').textContent=dogDeal.name
- $('dogNote').textContent=need?dogDeal.name+' is '+need+' and is staying on the bed. Fill the bowls by the dog bed in the workshop.':d.follow?dogDeal.name+' is following you.':dogDeal.name+' is roaming the halls.'
+ $('dogName').textContent=dogName()
+ $('dogNote').textContent=need?dogName()+' is '+need+' and is staying on the bed. Fill the bowls by the dog bed in the workshop.':d.follow?dogName()+' is following you.':dogName()+' is roaming the halls.'
  $('dogFollow').className=d.follow?'on':'';$('dogRoam').className=d.follow?'':'on'
  $('dogBox').showModal()
 }
 function dogTold(follow){
  ledger.dog.follow=follow;$('dogBox').close();save()
- notice(dogDeal.name+(follow?' will follow you'+(dogNeed()?' once fed and watered':'')+' · Click '+dogDeal.name+' to change that':' is free to roam the halls'))
+ notice(dogName()+(follow?' will follow you'+(dogNeed()?' once fed and watered':'')+' · Click '+dogName()+' to change that':' is free to roam the halls'))
 }
 $('dogFollow').onclick=()=>dogTold(true);$('dogRoam').onclick=()=>dogTold(false);$('dogClose').onclick=()=>$('dogBox').close()
 function stepDog(dt,now){
@@ -2378,7 +2395,7 @@ function act(key){
  if(key==='bed'){
   let d=ledger.dog
   if(!d.owned)return offer(201)
-  return notice(dogDeal.name+' is '+(dogNeed()||'happy')+' · Food bowl '+d.food+' of '+dogDeal.bowl+' · Water bowl '+d.water+' of '+dogDeal.bowl+' · '+d.sack+' scoops in the sack')
+  return bedMenu()
  }
  if(['sack','dogfood','dogwater'].includes(key)){
   let d=ledger.dog
@@ -2443,7 +2460,7 @@ const extras={
  200:{price:hatchPrice,slot:'TEA ROOM',title:'Add a serving hatch',verb:'Add',pitch:'A window from the tea room into Hall 1. Visitors on their way out buy the tea, coffee and snacks you have made.',has:()=>ledger.cafe.hatch,
   buy(){ledger.cafe.hatch=true;notice('The serving hatch is open · Visitors buy what you have made in the tea room')}},
  201:{price:dogDeal.price,slot:'WORKSHOP',title:'Get a club dog',verb:'Adopt',pitch:'A dog for the club, called '+dogDeal.name+'. Keep the food and water bowls by the bed filled and '+dogDeal.name+' wanders round the halls, and visitors are a quarter more likely to leave a donation.',has:()=>ledger.dog.owned,
-  buy(){Object.assign(ledger.dog,{owned:true,fed:.45,wet:.45});dogAt.room=-1;notice(dogDeal.name+' has joined the club · Buy a sack of food and fill both bowls')}}
+  buy(){Object.assign(ledger.dog,{owned:true,fed:.45,wet:.45});dogAt.room=-1;notice(dogName()+' has joined the club · Buy a sack of food and fill both bowls')}}
 }
 function offer(n){
  let hatch=extras[n],hall=hatch||hallPlan[n-100]
