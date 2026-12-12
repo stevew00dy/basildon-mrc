@@ -597,7 +597,7 @@ function save(){
  $('settings').title=saveError?'Save failed · Open Settings to download a backup':'Settings'
 }
 let staging=null
-function modal(){return $('addBoard').open||$('eventsBox').open||$('settingsBox').open}
+function modal(){return $('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open}
 $('settings').onclick=()=>{
  keys={};staging=null;$('restoreInput').value='';$('restoreConfirm').hidden=true
  $('saveReport').textContent=saveError?'Local storage unavailable. Download a backup before leaving.':'This browser saves your tables, names and scenery automatically.'
@@ -1185,6 +1185,37 @@ function doorSeen(u,v){
 const pot=new T.Group,potFace=document.createElement('canvas'),potMap=new T.CanvasTexture(potFace)
 potFace.width=512;potFace.height=256;potMap.colorSpace=T.SRGBColorSpace;scene.add(pot)
 let potShown=-1
+// Three arcade machines stand against the back wall of Hall 3, in its left corner. Each is [key, name, colour, x].
+const arcade=new T.Group,cabinets=[['snake','SNAKE',0x2f7d4a,-41.6],['invaders','SPACE INVADERS',0x4a3f9a,-38.6],['pacman','PAC-MAN',0xc79a1e,-35.6]],arcadeZ=-31.9
+scene.add(arcade)
+// The picture on each screen: a few squares that suggest the game.
+const screenArt={
+ snake:c=>{c.fillStyle='#0b1a12';c.fillRect(0,0,64,64);c.fillStyle='#4fc26a';for(let [x,y,w,h] of [[10,40,30,5],[35,22,5,18],[35,22,16,5]])c.fillRect(x,y,w,h);c.fillStyle='#b6f08a';c.fillRect(51,22,5,5);c.fillStyle='#e8483a';c.fillRect(20,14,5,5)},
+ invaders:c=>{c.fillStyle='#07091a';c.fillRect(0,0,64,64);for(let j=0;j<3;j++)for(let i=0;i<5;i++){c.fillStyle=['#f0f0f0','#7fe0ff','#9cf07a'][j];c.fillRect(8+i*10,10+j*9,6,4)}c.fillStyle='#58d07a';c.fillRect(27,54,10,4);c.fillRect(31,51,2,3);c.fillStyle='#fff';c.fillRect(31,40,2,6)},
+ pacman:c=>{c.fillStyle='#000';c.fillRect(0,0,64,64);c.fillStyle='#3d5bff';for(let [x,y,w,h] of [[4,4,56,2],[4,58,56,2],[4,4,2,56],[58,4,2,56],[16,18,32,2],[16,44,32,2]])c.fillRect(x,y,w,h);c.fillStyle='#ffd9b0';for(let i=0;i<5;i++)c.fillRect(26+i*7,31,2,2);c.fillStyle='#ffe21a';c.fillRect(10,26,11,11);c.fillStyle='#000';c.fillRect(17,30,4,3);c.fillStyle='#ff3b30';c.fillRect(42,8,8,8);c.fillStyle='#35d6e8';c.fillRect(30,48,8,8)}
+}
+function makeArcade(){
+ begin(arcade)
+ for(let [key,name,colour,x] of cabinets){
+  let z=arcadeZ,dark=0x16191f
+  // Side panels, lower body, sloping control panel, screen surround and lit marquee.
+  for(let e of [-1,1])box(x+e*1.08,-.05,z,.12,6,1.9,colour)
+  box(x,-1.75,z-.1,2.04,2.6,1.7,dark);box(x,-.3,z+.5,2.04,.14,.9,0x2a2f38,0,0,.22)
+  box(x,1,z-.45,2.04,2.6,1,dark);box(x,1.1,z+.02,2.04,2.2,.06,0x0c0e12)
+  box(x,2.55,z,2.04,.8,1.9,colour);box(x,2.99,z,2.3,.1,2,dark)
+  box(x-.45,-.12,z+.5,.07,.3,.07,0x9aa3ad,0,1);box(x-.45,.06,z+.5,.2,.2,.2,0xd8342a,0,3)
+  for(let i=0;i<2;i++)box(x+.25+i*.4,-.19,z+.55,.2,.06,.2,[0xffd24a,0x4aa3d8][i],0,1)
+  box(x,-2.2,z+.76,.5,.7,.03,0x2a2f38);box(x,-2.1,z+.78,.12,.2,.02,0xffd24a)
+  sign(name,x,2.55,z+.96,1.9,.6,'#0c0e12','#ffe9a8')
+ }
+ finish()
+ for(let [key,,,x] of cabinets){
+  let face=document.createElement('canvas');face.width=face.height=64
+  screenArt[key](face.getContext('2d'))
+  let map=new T.CanvasTexture(face);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter
+  let m=new T.Mesh(new T.PlaneGeometry(1.7,1.9),new T.MeshBasicMaterial({map}));m.position.set(x,1.1,arcadeZ+.06);arcade.add(m)
+ }
+}
 function makePot(){
  begin(pot)
  box(4.75,-.78,27.1,2.3,4.56,.16,0x143d3d)
@@ -1345,6 +1376,7 @@ function aimed(e){
   // The box stands against the entrance wall, so it wins over the door behind it.
   if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot',2),test(-37.2,hatchAt,.9,3.4,2.6,'hatch')
   for(let [x,z,w,h,l,key] of dens[room]?.clicks||[])test(x,z,w,h,l,key)
+  if(room===3)for(let [key,,,x] of cabinets)test(x,arcadeZ,1.1,3.05,1,key)
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
@@ -1378,6 +1410,7 @@ function act(key){
  }
  if(key==='front'&&room<2)return room?enter(0,true):enter(1)
  // The workbench in the workshop opens the selected table for building. The computer in the office books events.
+ if(cabinets.some(c=>c[0]===key))return globalThis.arcadeGames?globalThis.arcadeGames.open(key):notice('This machine is out of order')
  if(key==='bench')return setMode('Build')
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
@@ -1498,7 +1531,7 @@ function workshopPanel(){
  <div id=trackRow><label>Track plan<select id=plan>${Object.keys(plans).map(k=>'<option>'+k+'</option>').join('')}</select></label><button id=layPlan>Lay this plan</button> <button id=ease>Ease tight corners</button></div>
  <button id=undo>Undo</button> <button id=redo>Redo</button> <button id=fit>Fit table</button>
  <h3>How good is this table</h3><div id=score></div><p id=stars></p>
- <button id=test>Test track</button> <button id=tryIt>Drive a test train</button><p id=report></p>
+ <button id=test>Test track</button> <button id=tryIt>Drive a test train</button><p id=trackReport></p>
  <details><summary>Real places</summary><p>Choose a location for the buildings, roads and railway guides. Importing a map replaces the scenery and keeps the running loop. Add landmarks afterwards.</p>
  <select id=place><option value="51.5682, 0.4568">Basildon</option><option value="51.50073, -0.12463">London · Westminster</option><option value="48.85837, 2.29448">Paris · Champ de Mars</option><option value="">Custom coordinates</option></select>
  <input id=coords value="51.5682, 0.4568" placeholder="Latitude, longitude"><button id=fetch>Fetch 700 m map</button>
@@ -2352,7 +2385,7 @@ function drawCrowd(r=room){
 }
 
 tables.forEach(build)
-makeOutside();makePot()
+makeOutside();makePot();makeArcade()
 let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='Follow',yaw=-.48,pitch=.39,dist=9.5,focus=new V,walk=new V(0,1.15,0),keys={},paused=ledger.paused,tool='Tree',drag=null,history=[],future=[],picking=-1,draft=null,spin=0,grow=1,booted=false
 // A gold outline of the ground a model will cover, shown under the pointer in the workshop.
 const ghost=new T.Group,ghostFill=new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0xffca53,transparent:true,opacity:.2,depthTest:false,depthWrite:false}))
@@ -2501,7 +2534,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
   let left=trackTest(t).spots.filter(h=>h.kind==='tight').length
   notice(left?left+' tight '+(left>1?'corners remain':'corner remains')+' · Drag the gold nodes apart to open '+(left>1?'them':'it')+' out':'Every corner eased · The track runs clean')
  }
- $('test').onclick=()=>{let r=trackTest(t);$('report').textContent=r.say+' · Tightest curve '+(r.minR>50?'straight':'radius '+r.minR.toFixed(2))+' · Lap '+Math.round(r.lap)+' long'+(t.d.branches?.length?' · '+t.d.branches.length+' junction route'+(t.d.branches.length>1?'s':'')+' checked':'');notice('Track test · '+r.say)}
+ $('test').onclick=()=>{let r=trackTest(t);$('trackReport').textContent=r.say+' · Tightest curve '+(r.minR>50?'straight':'radius '+r.minR.toFixed(2))+' · Lap '+Math.round(r.lap)+' long'+(t.d.branches?.length?' · '+t.d.branches.length+' junction route'+(t.d.branches.length>1?'s':'')+' checked':'');notice('Track test · '+r.say)}
  $('tryIt').onclick=()=>{setMode('Drive');notice(trackTest(t).sharp?'Test train running · It will come off at the sharp corner':'Test train running · Watch the limit beside the speed')}
  $('redo').onclick=()=>{if(future.length){let keep=future;history.push(structuredClone(t.d));replace(keep.pop());future=keep;editor()}}
  $('undo').onclick=()=>{if(history.length){future.push(structuredClone(t.d));replace(history.pop());editor()}}
@@ -2591,6 +2624,8 @@ cv.onpointerleave=()=>{ghost.visible=ghostModel.visible=false;showSection(null);
 const shade=document.createElement('div');shade.className='lens';document.body.append(shade)
 let last=performance.now(),hallShown=true
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
+// The hall is not redrawn behind an arcade game, so the game has the whole frame to itself.
+if($('arcadeBox').open){requestAnimationFrame(loop);return}
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
@@ -2659,7 +2694,7 @@ function stage(r){
  warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
  let open=exits(r).map(e=>e[0])
  for(let w in plugs)plugs[w].visible=!hall||!open.includes(w)
- pot.visible=cafeOut.visible=hall&&r===1
+ pot.visible=cafeOut.visible=hall&&r===1;arcade.visible=hall&&r===3
  for(let h of hallSets)h.doors.visible=h.pads.visible=hall&&h.r===r
  for(let q of tables)q.g.visible=hall?hallFor(q.num)===r:q===t
  drawCrowd(r)

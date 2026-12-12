@@ -514,7 +514,7 @@ select(0);setMode('Build')
  // The buttons: ease, plans, undo and redo.
  lay(kink(sharpAt));history=[];future=[];$('ease').onclick();assert.equal(trackTest(t).result,'pass');assert.equal(history.length,1)
  let eased=JSON.stringify(t.d.points);$('undo').onclick();assert.equal(trackTest(t).result,'fail');$('redo').onclick();assert.equal(JSON.stringify(t.d.points),eased)
- $('plan').value='Dog bone';$('layPlan').onclick();assert.deepEqual(t.d.points,planPoints('Dog bone',t));$('test').onclick();assert($('report').textContent.startsWith('Runs clean'))
+ $('plan').value='Dog bone';$('layPlan').onclick();assert.deepEqual(t.d.points,planPoints('Dog bone',t));$('test').onclick();assert($('trackReport').textContent.startsWith('Runs clean'))
  // Clicks on the table: place a turned model, turn it, move it, erase it, erase a track node.
  loop(last+16);cam.updateMatrixWorld();cv.setPointerCapture??=()=>{}
  const click=(x,z,more={})=>{let s=new V(x,0,z).add(t.g.position).project(cam),e={clientX:(s.x+1)*innerWidth/2,clientY:(1-s.y)*innerHeight/2,pointerId:1,...more};cv.onpointerdown(e);cv.onpointerup(e)}
@@ -528,3 +528,15 @@ select(0);setMode('Build')
  t.d.points=t.d.points.slice(0,4);build(t);noticeTime=0;click(...t.d.points[0]);assert.equal(t.d.points.length,4)
  tool='Tree';spin=0;grow=1;ledger.cash=cash;history=[];future=[];replace(keep);q.target=1.19;q.speed=0;q.held=false;save()}
 setMode('Drive')
+// The arcade machines stand in Hall 3 only, clear of its tables, and a click on one opens its game.
+{let keepOpen=opened,asked=[];opened=[2,3];globalThis.arcadeGames={open:k=>asked.push(k)}
+ setMode('Hall');enter(3);stage(3);assert(arcade.visible);stage(1);assert(!arcade.visible);stage(3)
+ for(let [key,,,x] of cabinets){
+  assert(Math.abs(x)+1.2<wallDist(3,'left')&&-arcadeZ+1<wallDist(3,'rear'))
+  assert(!baysIn(3).some(n=>{let o=positionFor(n),[ox,oz]=halfSize(n);return Math.abs(x-o.x)<ox+3&&Math.abs(arcadeZ-o.z)<oz+3}))
+  walk.set(x,2.32,arcadeZ+5);yaw=0;pitch=.1;walkView();cam.updateMatrixWorld();assert.equal(aimed(),key);act(aimed())
+ }
+ assert.deepEqual(asked,['snake','invaders','pacman'])
+ $('arcadeBox').open=true;assert(modal());$('arcadeBox').open=false;assert(!modal())
+ enter(1);walk.set(-30,2.32,-20);yaw=0;walkView();cam.updateMatrixWorld();assert(!cabinets.some(c=>c[0]===aimed()))
+ delete globalThis.arcadeGames;opened=keepOpen;setMode('Drive')}
