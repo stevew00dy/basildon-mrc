@@ -38,12 +38,16 @@ $('pause').onclick();tick(11);assert.equal(ledger.minute,before)
 $('pause').onclick();assert.equal(ledger.shows,0);assert.equal(ledger.event.note,'A steady trickle of visitors')
 // Visitors walk the aisles without crossing a table, and the hall empties after closing.
 let peak=0,walked=0
+function inHall(p){
+ let k=roomScale(p.room)
+ assert(Math.abs(p.x)<37*k&&Math.abs(p.z)<26*k&&Number.isFinite(p.h))
+ for(let q of tables)if(hallFor(q.num)===p.room)assert(Math.abs(p.x-q.g.position.x)>q.hx+.5||Math.abs(p.z-q.g.position.z)>q.hz+.5,'visitor inside table '+q.num)
+}
 for(let i=0;i<2400;i++){
  tick(.05);stepCrowd(.05);peak=Math.max(peak,crowd.length)
  if(i===600){assert(ledger.cash>25&&ledger.cash<25+plan.gross);assert.equal(ledger.shows,0)}
  for(let p of crowd){
-  assert(Math.abs(p.x)<37&&Math.abs(p.z)<26&&Number.isFinite(p.h))
-  for(let q of tables)if(hallFor(q.num)===p.room)assert(Math.abs(p.x-q.g.position.x)>12.5||Math.abs(p.z-q.g.position.z)>7.5,'visitor inside table '+q.num)
+  inHall(p)
   walked++
  }
  if(i%200===0){drawCrowd();assert.equal(bodies.count,heads.count*6);assert(Array.from(bodies.instanceMatrix.array.slice(0,bodies.count*16)).every(Number.isFinite))}
@@ -109,9 +113,58 @@ tick(61);assert.equal(ledger.event,null);assert(ledger.cash>cashNow)
 // A booking waiting to open in a save from an older version opens at once.
 ledger.event=parseLedger({...ledger,event:{type:0,at:ledger.minute+500,lead:1440}}).event
 tick(1);assert(ledger.event.open&&ledger.event.at<=ledger.minute);while(ledger.event)tick(11)
+// The second hall is larger and so are its tables, with room to walk round them.
+let big=tables.find(q=>q.num===5)
+assert.deepEqual([t.hx,t.hz,big.hx,big.hz],[12,7,16,9])
+for(let a of tables){
+ let k=roomScale(hallFor(a.num))
+ assert(Math.abs(a.g.position.x)+a.hx+4<37*k&&Math.abs(a.g.position.z)+a.hz+4<25.52*k)
+ for(let b of tables)if(a!==b&&hallFor(a.num)===hallFor(b.num))assert(Math.abs(a.g.position.x-b.g.position.x)>=a.hx+b.hx+5||Math.abs(a.g.position.z-b.g.position.z)>=a.hz+b.hz+5)
+}
+setMode('Hall');enter(2);assert.equal(walk.z,23.8*1.2);loop(last+16);assert.equal(warehouse.scale.x,1.2);assert.equal(pads.children.length,0)
+keys={w:true};for(let i=0;i<400;i++)move(.05);keys={};assert(walk.z<-25.52&&walk.z>-25.52*1.2)
+enter(1);loop(last+16);assert.equal(warehouse.scale.x,1)
+select(tables.indexOf(big));setMode('Build');loop(last+16);cam.updateMatrixWorld()
+assert(dist>30&&local({clientX:innerWidth/2,clientY:innerHeight/2}))
+let wide=structuredClone(big.d);wide.points[0]=[15,8];wide.items.push(['Tree',15,0,.65],['Tree',1,1,.65]);fitBoard(wide,1)
+assert(wide.points.every(([x,z])=>Math.abs(x)<=11.4&&Math.abs(z)<=6.4));assert.equal(wide.items.filter(o=>o[0]==='Tree').length,1)
+select(0);chance=()=>.5;book(2);let far=0
+for(let i=0;i<3200;i++){tick(.05);stepCrowd(.05);for(let p of crowd){inHall(p);far+=p.room===2}}
+assert(far>500&&!ledger.event,'second hall crowd '+far)
+// A model shows the ground it will cover before it is placed.
+let f=footprint('House',.65);assert(f[2]-f[0]>1.5&&f[2]-f[0]<2.3&&f[3]-f[1]>1&&f[3]-f[1]<2)
+assert(footprint('Eiffel Tower',1.1)[2]>footprint('Eiffel Tower',.2)[2]*2)
+setMode('Build');loop(last+16);tool='House';cam.updateMatrixWorld()
+let spot=t.g.position.clone().project(cam),over={clientX:(spot.x+1)*innerWidth/2,clientY:(1-spot.y)*innerHeight/2}
+preview(over);assert(ghost.visible&&ghost.position.distanceTo(t.g.position)<1&&ghostFill.scale.x>1.5)
+tool='Track';preview(over);assert(!ghost.visible)
+// A junction lays a branch between two nodes. The train takes it once it is clear, without jumping.
+tool='Junction'
+let [ax,az]=t.d.points[2],[bx,bz]=t.d.points[5],score=rating(t.d)
+junction({x:ax,z:az});assert.deepEqual(draft,{a:2,pts:[]})
+junction({x:(ax+bx)/2,z:(az+bz)/2-1.5});junction({x:bx,z:bz})
+assert.equal(draft,null);assert.deepEqual([t.d.branches[0].a,t.d.branches[0].b,t.d.branches[0].pts.length],[2,5,1])
+build(t);markers();save()
+assert(validBoard(t.d)&&t.set==='1'&&t.rail!==t.path&&Math.abs(t.railLen-t.len)>.01);assert.equal(rating(t.d),Math.min(5,score+.25))
+assert.equal(parseClub(JSON.parse(localStorage[clubKey])).tables[0].branches.length,1)
+assert(!validBoard({...t.d,branches:[{a:2,b:2,pts:[[0,0]]}]}))
+assert(!validBoard({...t.d,branches:[{a:2,b:5,pts:[[0,0]]},{a:4,b:7,pts:[[0,0]]}]}))
+assert(!validBoard({...t.d,branches:[{a:2,b:5,pts:[]}]}))
+junction({x:t.d.points[3][0],z:t.d.points[3][1]});assert.equal(draft,null)
+setMode('Drive')
+for(let want of ['0','1']){
+ t.d.branches[0].on=want==='1';let jump=-1
+ for(let i=0;i<4000&&jump<0;i++){
+  advance(t,.05);let was=onTrack(t,t.distance).clone();setPoints(t)
+  if(t.set===want)jump=was.distanceTo(onTrack(t,t.distance))
+ }
+ assert(jump>=0&&jump<.06,'points '+want+' moved the train '+jump)
+ assert.equal(Math.abs(t.railLen-t.len)<1e-6,want==='0')
+ for(let n=0;n<120;n++){t.distance=n/120*t.railLen;runTrain(t);assert(t.cars.every(car=>car.position.toArray().every(Number.isFinite)))}
+}
 for(let q of tables)runTrain(q)
 scene.updateMatrixWorld();scene.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('matrix')})
-console.log('Presets, gauges, engine views, editing, backup, migration and validation passed')
+console.log('Presets, gauges, engine views, editing, backup, migration, validation, large tables, outlines and junctions passed')
 let total=0,tris=0,count=0
 scene.traverse(o=>{
  if(!o.isMesh)return
