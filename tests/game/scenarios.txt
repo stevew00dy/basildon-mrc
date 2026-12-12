@@ -852,3 +852,20 @@ console.log('Website facts, staff rooms, staff walking and badges passed')
  sun.castShadow=true;Object.assign(gov,keep)
  Object.assign(ledger.cafe,keepCafe);opened=keepOpen;rebuildHall();enter(1)}
 console.log('Drawing only what is seen passed')
+
+// Driving at a table, the hall round it is the hall it stands in, with its doorways open, and there is always a way out.
+{setMode('Hall');select(0);changeView('Follow');loop(last+16);assert.equal(mode,'Drive');assert(hallShown);assert.equal(room,hallFor(t.num))
+ assert(exits(room).length>0&&exits(room).every(([w])=>!plugs[w]?.visible),'doorways are open while driving')
+ assert(hallSets.find(h=>h.r===room).doors.visible&&!hallSets.find(h=>h.r===room).pads.visible)
+ // From far above the table is shown on its own, as before.
+ changeView('Orbit');loop(last+16);assert(!hallShown&&!warehouse.visible)
+ // Moving in the free view stays at the table until the player walks away from it. Then they are on foot in the same hall, where they had got to.
+ changeView('Explore');loop(last+16);let z0=free.z;keys={s:true};loop(last+16);assert.equal(mode,'Drive');assert(free.z>z0)
+ for(let i=0;i<400&&mode==='Drive';i++){keys={s:true};loop(last+16)}
+ assert.equal(mode,'Hall');assert.equal(room,hallFor(t.num));assert(Math.abs(walk.z-Math.min(t.g.position.z+t.hz+5,25.52*roomScale(room)-.2))<.3,'walked to '+walk.z);assert.equal(walk.y,2.32)
+ assert(/walked away from the table/.test($('notice').textContent));keys={}
+ // Every room has a way out that can be walked: straight back from where a room is entered leads to the room it opens off.
+ let keepOpen=opened,keepMinute=ledger.minute;opened=[2,3,4,5];ledger.minute=officeOpens+10;rebuildHall()
+ for(let r of [2,3,4,5,6,7,8]){enter(r);yaw=pi;keys={w:true};for(let i=0;i<300&&room===r;i++)move(.05);assert.equal(room,hallPlan[r].from,'way out of room '+r)}
+ keys={};opened=keepOpen;ledger.minute=keepMinute;rebuildHall();enter(1)}
+console.log('Driving in the real hall and a way out of every room passed')
