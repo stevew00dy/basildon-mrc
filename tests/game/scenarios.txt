@@ -42,7 +42,8 @@ $('pause').onclick();assert.equal(ledger.shows,0);assert.equal(ledger.event.note
 let peak=0,walked=0
 function inHall(p){
  let k=roomScale(p.room)
- assert(Math.abs(p.x)<37*k&&Math.abs(p.z)<26*k&&Number.isFinite(p.h))
+ // Only the doorway between the halls lets a visitor past the end of a hall.
+ assert(Math.abs(p.x)<37*k&&(Math.abs(p.z)<26*k||extended&&Math.abs(p.x)<2&&Math.abs(p.z)<28.21*k&&(p.room===1?p.z<0:p.z>0))&&Number.isFinite(p.h),'visitor outside hall '+[p.room,p.x,p.z])
  for(let q of tables)if(hallFor(q.num)===p.room)assert(Math.abs(p.x-q.g.position.x)>q.hx+.5||Math.abs(p.z-q.g.position.z)>q.hz+.5,'visitor inside table '+q.num)
 }
 for(let i=0;i<2400;i++){
@@ -74,7 +75,7 @@ for(let n of [4,3,9,8,6,7,5]){
  if(n!==9){$('theme').value=n-1;$('theme').onchange();$('newGauge').value=Object.keys(gauges)[n-2]}
  $('accept').onclick();loop(last+16)
  if(n!==9)assert.equal(t.num,n)
- else assert(extended&&room===2)
+ else assert(extended&&room===1)
 }
 assert.equal(tables.length,8)
 assert(milestones().every(([,v,m])=>v>=m)||ledger.shows<10)
@@ -133,6 +134,18 @@ assert(wide.points.every(([x,z])=>Math.abs(x)<=11.4&&Math.abs(z)<=6.4));assert.e
 select(0);chance=()=>.5;book(2);let far=0
 for(let i=0;i<3200;i++){tick(.05);stepCrowd(.05);for(let p of crowd){inHall(p);far+=p.room===2}}
 assert(far>500&&!ledger.event,'second hall crowd '+far);assert(ledger.donations>0&&ledger.donations<400)
+// With Hall 2 open the door between the halls stands open: the player walks through and the wall still stops them either side.
+setMode('Hall');enter(1);assert.equal(farPads.children.length+pads.children.length,0);assert(farDoors.children.length&&aimed()!=='rear')
+walk.set(0,2.32,-24);yaw=0;keys={w:true};for(let i=0;i<40&&room===1;i++)move(.05)
+assert.equal(room,2);assert(walk.z>32&&walk.z<33.84,'arrived at '+walk.z);loop(last+16);assert.equal(warehouse.scale.x,1.2)
+assert(!plugs[0].visible&&plugs[1].visible)
+keys={s:true};for(let i=0;i<40&&room===2;i++)move(.05)
+assert.equal(room,1);assert(walk.z<-26.5&&walk.z>-28.2)
+walk.set(10,2.32,-24);keys={w:true};for(let i=0;i<40;i++)move(.05);assert(room===1&&walk.z>-25.52);keys={}
+// Visitors for Hall 2 come in at the entrance of Hall 1 and cross through the same door.
+crowd.length=0;let every=data;data=data.filter(d=>d.bay>4);admit("adults");data=every
+assert(crowd[0].room===1&&crowd[0].z>25);for(let i=0;i<400&&crowd[0]?.room===1;i++)stepCrowd(.05)
+assert(crowd[0].room===2&&crowd[0].z>30);crowd.length=0
 // A ticket shows its price over the visitor who paid it, and a family of four comes in on one ticket.
 crowd.length=0;admit('families');assert.deepEqual(crowd.map(p=>p.fee),[20,undefined,undefined,undefined]);assert(new Set(crowd.map(p=>p.room)).size===1)
 admit('kids');admit('adults');assert.deepEqual(crowd.slice(4).map(p=>p.fee),[5,8])

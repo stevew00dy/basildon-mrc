@@ -8,7 +8,7 @@ try{render=new T.WebGLRenderer({antialias:true})}catch(error){
 const scene=new T.Scene,cam=new T.PerspectiveCamera(40,1,.055,210)
 document.body.prepend(render.domElement)
 function resize(){render.setPixelRatio(Math.min(devicePixelRatio,1.6));render.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}window.onresize=resize;resize()
-scene.background=new T.Color(0x9fbaca);scene.fog=new T.FogExp2(0xb7c3b5,.024)
+render.autoClear=false;render.setClearColor(0x9fbaca);scene.fog=new T.FogExp2(0xb7c3b5,.024)
 let sky=new T.HemisphereLight(0xfff8e6,0xa2aabb,1.75),sun=new T.DirectionalLight(0xffefd2,2.24)
 sun.position.set(-11,18,9);scene.add(sun.target);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-15,right:15,bottom:-15,top:15,far:55});sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.005;sun.shadow.bias=-.000095;render.shadowMap.enabled=true;render.shadowMap.type=T.PCFSoftShadowMap;scene.add(sky,sun)
 const shapes=[new T.BoxGeometry(),new T.CylinderGeometry(.5,.5,1,16),new T.ConeGeometry(.5,1,9),new T.DodecahedronGeometry(.5)], mat=new T.MeshStandardMaterial({roughness:.78,flatShading:true}),dummy=new T.Object3D
@@ -22,14 +22,23 @@ function sign(txt,x,y,z,w,h,bg='#123262',fg='#fff',ang=0){let c=document.createE
 const charcoal=0x243137,ivory=0xffedd0,glass=0x325468,oak=0x885737,steel=0x808b90
 function line(a,b,y,w,h,c){let x=b.x-a.x,z=b.z-a.z;box(a.x+x/2,y,a.z+z/2,Math.hypot(x,z)+.012,h,w,c,-Math.atan2(z,x))}
 begin(scene);box(0,-3.22,0,80,.32,60,0x717776)
-for(let j of [-1,1]){box(0,5,j*28,77,17,.4,0x52606a);box(j*38,5,0,.4,17,56,0x58636a)
-for(let x=-36;x<=36;x+=6){box(x,5,27.6*j,.32,17,.55,charcoal);box(x,10,0,.25,.36,56,charcoal);for(let k=0;k<4;k++)box(x+.69+k*1.36,6,j*27.7,1.23,4.6,.36,0xd1e7ed)}
+for(let j of [-1,1]){for(let s of [-1,1])box(s*21.05,5,j*28,34.9,17,.4,0x52606a);box(0,8.65,j*28,7.2,9.7,.4,0x52606a);box(j*38,5,0,.4,17,56,0x58636a)
+for(let x=-36;x<=36;x+=6){if(x)box(x,5,27.6*j,.32,17,.55,charcoal);else box(0,8.85,27.6*j,.32,9.3,.55,charcoal);box(x,10,0,.25,.36,56,charcoal);for(let k=0;k<4;k++)box(x+.69+k*1.36,6,j*27.7,1.23,4.6,.36,0xd1e7ed)}
 for(let z=-26;z<28;z+=6){box(37.6*j,5,z,.5,17,.36,charcoal);box(0,11,z,76,.4,.25,steel);for(let x=-30;x<=30;x+=10){box(x,9.5,z,5,.23,.64,charcoal);box(x,9.35,z,4.85,.1,.52,0xfff9db)}}}
 box(0,13,0,80,.5,60,0x525b63)
 for(let x=-35;x<35;x+=2)for(let z of [-2,2])box(x,-3.05,z,1.3,.02,.095,0xffc455)
 hallArt()
 const warehouse=root,signFaces=root.children.filter(o=>!o.isInstancedMesh)
-finish();root.traverse(m=>{m.castShadow=false})
+finish()
+// Each end wall has a doorway. A plug fills it wherever the door is still shut.
+const plugs=[1,-1].map(j=>{
+ let g=begin(warehouse)
+ box(0,.15,j*28,7.2,7.3,.4,0x52606a);box(0,.35,27.6*j,.32,7.7,.55,charcoal)
+ box(0,-1.91,j*27.28,7.2,2.26,.21,0x183c40);box(0,-.69,j*27.18,7.2,.135,.13,0xeec465);box(0,2.6,j*27.1,7.2,.21,.214,0x2d4042)
+ for(let i=-3;i<=3;i++)box(i,1.1,j*27.48,.06,6.2,.06,0x728089)
+ finish();return g
+})
+warehouse.traverse(m=>{m.castShadow=false})
 function circuit(i){
  const z=4.926, r=5.14-i*.25
  let a=[[-5,z],[-2.5,z],[0,z],[2.5,z],[5,z]]
@@ -414,9 +423,9 @@ function clubSign(x,y,z){
 function hallArt(){
  clubSign(0,6.71,.132)
  for(let s of [-1,1]){
-  box(0,-1.91,s*27.28,75,2.26,.21,0x183c40);box(0,-.69,s*27.18,75,.135,.13,0xeec465)
-  for(let j=-37;j<=37;j++)box(j,5,s*27.48,.06,14,.06,0x728089)
-  for(let i=-2;i<=2;i++)box(i*12,2.6,s*27.1,11.64,.21,.214,0x2d4042)
+  for(let e of [-1,1]){box(e*20.55,-1.91,s*27.28,33.9,2.26,.21,0x183c40);box(e*20.55,-.69,s*27.18,33.9,.135,.13,0xeec465);box(e*4.71,2.6,s*27.1,2.22,.21,.214,0x2d4042)}
+  for(let j=-37;j<=37;j++)if(Math.abs(j)>3)box(j,5,s*27.48,.06,14,.06,0x728089);else box(j,8.1,s*27.48,.06,7.8,.06,0x728089)
+  for(let i=-2;i<=2;i++)if(i)box(i*12,2.6,s*27.1,11.64,.21,.214,0x2d4042)
  }
  for(let i=0;i<4;i++){
   let x=i%2?15:-15,z=i<2?-11:11
@@ -623,8 +632,11 @@ function createTable(d){
  let [hx,hz]=halfSize(d.bay)
  return {g,d,num:d.bay,hx,hz,cars:[],distance:6.94,speed:1.19,target:1.19,dir:1}
 }
-const pads=new T.Group,doors=new T.Group,carpark=new T.Group
-scene.add(pads,doors,carpark)
+const pads=new T.Group,doors=new T.Group,carpark=new T.Group,farPads=new T.Group,farDoors=new T.Group
+scene.add(pads,doors,carpark,farPads,farDoors)
+// Hall 2 stands behind Hall 1 and shares its rear wall. Each hall keeps its own coordinates, this far apart.
+const hallGap=62.04,linked=()=>extended&&room>0
+const sight=new T.Frustum,sightMatrix=new T.Matrix4,doorwayBox=[new T.Box3(new V(-3.1,-3.05,-28.3),new V(3.1,3.5,-26.5)),new T.Box3(new V(-3.1,-3.05,32),new V(3.1,3.5,33.9))]
 const hallPrice=800
 // The donations box stands beside the entrance of Hall 1 and shows what is waiting to be collected.
 const pot=new T.Group,potFace=document.createElement('canvas'),potMap=new T.CanvasTexture(potFace)
@@ -646,6 +658,15 @@ function potSign(){
  potShown=ledger.donations
  let c=potFace.getContext('2d');c.fillStyle='#0d3434';c.fillRect(0,0,512,256);c.strokeStyle=c.fillStyle='#ffe1a0';c.lineWidth=8;c.strokeRect(10,10,492,236)
  c.textAlign='center';c.font='bold 62px Arial';c.fillText('DONATIONS',256,92,460);c.font='900 110px Arial';c.fillText(money(potShown),256,208,460);potMap.needsUpdate=true
+}
+// An open doorway through the wall between the halls, with a deep frame that hides the cut wall.
+function doorway(r){
+ let k=roomScale(r),dir=r===1?1:-1,face=-dir*28.2*k,inner=-dir*(26.8*k-.2),mid=(face+inner)/2,deep=Math.abs(face-inner)
+ for(let s of [-1,1])box(s*3.82,.23,mid,1.58,7.44,deep,0x143d3d)
+ box(0,3.71,mid,9.22,.48,deep,0x143d3d)
+ for(let s of [-1,1])box(s*3.17,.25,inner,.28,6.7,.1,0xe3cf9f)
+ box(0,3.64,inner,6.61,.33,.1,0xe3cf9f)
+ sign(r===1?'HALL 2':'HALL 1',0,4.61,inner+.08*dir,7.7,1.34,'#0d3434','#ffe1a0',dir<0?pi:0)
 }
 function door(z,label,exterior=false){
  let dir=z<0?1:-1
@@ -711,21 +732,26 @@ function floorTag(label,price){
  let m=new T.Mesh(new T.PlaneGeometry(8.4,4.2),new T.MeshBasicMaterial({map,transparent:true,opacity:.42,depthWrite:false}))
  m.rotation.x=-pi/2;m.position.y=-3.03;root.add(m)
 }
-function rebuildHall(){
- clear(pads);clear(doors);hover=null
- if(room===0)return
- begin(doors)
- door(doorZ(room),room===1?'EXIT   /   CAR PARK':'RETURN   /   HALL 1')
- door(-doorZ(room),room===1?(extended?'ENTER   /   HALL 2':'HALL 2   /   '+money(hallPrice)):'END OF EXHIBITION')
+function hallParts(r,doorSet,padSet){
+ begin(doorSet)
+ if(r===1){door(doorZ(1),'EXIT   /   CAR PARK');if(extended)doorway(1);else door(-doorZ(1),'HALL 2   /   '+money(hallPrice))}
+ else{doorway(2);door(-doorZ(2),'END OF EXHIBITION')}
  finish()
- for(let n=room*4-3;n<=room*4;n++){
+ for(let n=r*4-3;n<=r*4;n++){
   if(data.some(d=>d.bay===n))continue
-  let p=positionFor(n),grp=begin(pads,p.x,0,p.z),[hx,hz]=halfSize(n)
+  let p=positionFor(n),grp=begin(padSet,p.x,0,p.z),[hx,hz]=halfSize(n)
   grp.userData.bay=n
   box(0,-3.05,0,2*hx-.16,.014,2*hz-.13,padColour)
   floorTag('TABLE 0'+n,money(prices[n-1]))
   finish()
  }
+}
+function rebuildHall(){
+ for(let g of [pads,doors,farPads,farDoors])clear(g)
+ hover=null
+ if(room===0)return
+ hallParts(room,doors,pads)
+ if(linked())hallParts(3-room,farDoors,farPads)
 }
 function enter(r,back=false){
  room=r;cv.style.cursor='';walk.set(0,2.32,(back?-22.4:23.8)*roomScale(r));yaw=back?pi:0;pitch=.19;keys={}
@@ -743,8 +769,10 @@ function move(dt){
  let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt),wide=roomScale(room)
  for(let axis of ['x','z']){
   let next=walk.clone();next[axis]+=offset[axis]
-  if(Math.abs(next.x)<(room?37*wide:35.5)&&Math.abs(next.z)<25.52*wide&&(!room||!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<hx+.37&&Math.abs(g.position.z-next.z)<hz+.39)))walk.copy(next)
+  if(Math.abs(next.x)<(room?37*wide:35.5)&&(Math.abs(next.z)<25.52*wide||linked()&&Math.abs(next.x)<2.6&&(room===1?next.z<0:next.z>0))&&(!room||!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<hx+.37&&Math.abs(g.position.z-next.z)<hz+.39)))walk.copy(next)
  }
+ // Past the middle of the shared wall the player is in the other hall.
+ if(linked()&&(room===1?walk.z<-28.2:walk.z>33.84)){walk.z+=room===1?hallGap:-hallGap;room=3-room;rebuildHall();updateHud()}
 }
 function aimed(e){
  ray.setFromCamera(e?{x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2}:{x:0,y:0},cam)
@@ -754,8 +782,7 @@ function aimed(e){
   if(p&&p.distanceTo(walk)<best){best=p.distanceTo(walk);result=key}
  }
  if(room){
-  test(0,doorZ(room)-.07,4,5.28,.4,'front')
-  if(room===1){test(0,.07-doorZ(1),4,5.28,.4,'rear');test(4.75,26.7,1.2,1.5,.5,'pot')}
+  if(room===1){test(0,doorZ(1)-.07,4,5.28,.4,'front');if(!extended)test(0,.07-doorZ(1),4,5.28,.4,'rear');test(4.75,26.7,1.2,1.5,.5,'pot')}
   for(let n=room*4-3;n<=room*4;n++){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
@@ -785,8 +812,8 @@ function act(key){
   ledger.cash+=sum;ledger.earned+=sum;ledger.donations=0;save();updateHud()
   return notice('Collected '+money(sum)+' from the donations box')
  }
- if(key==='rear'&&room===1)return extended?enter(2):offer(9)
- if(key==='front')return room===0?enter(1):room===1?enter(0,true):enter(1,true)
+ if(key==='rear'&&room===1&&!extended)return offer(9)
+ if(key==='front'&&room<2)return room?enter(0,true):enter(1)
 }
 function updateExpansion(){
  $('expand').textContent=tables.length===8?'8 tables':'+ Table'
@@ -828,7 +855,7 @@ $('accept').onclick=()=>{
  let n=choice,k=+$('theme').value,price=n===9?hallPrice:prices[n-1]
  if(!$('addBoard').open||ledger.cash<price||!price||(n===9?extended:data.some(d=>d.bay===n)))return
  $('addBoard').close();ledger.cash-=price
- if(n===9){extended=true;setMode('Hall');enter(2);save();notice('Achievement · Second hall');return}
+ if(n===9){extended=true;if(mode==='Hall')rebuildHall();else setMode('Hall');save();notice('Hall 2 is open · Walk through the door');return}
  let d=fitBoard(k>=100?structuredClone(archived[k-100]):newBoard(k),n)
  Object.assign(d,{bay:n,name:$('boardName').value.trim()||$('boardName').placeholder,gauge:$('newGauge').value})
  data.push(d);let q=createTable(d);tables.push(q);build(q);select(tables.length-1)
@@ -1559,10 +1586,12 @@ function newVisitor(child,room){
 }
 // One ticket lets in one visitor, or a family of four who walk in together.
 function admit(kind){
- let group=kind==='families'?[false,false,true,true]:[kind==='kids'],room=pick(data.map(d=>hallFor(d.bay))),x=(Math.random()-.5)*(4-group.length)
+ let group=kind==='families'?[false,false,true,true]:[kind==='kids'],room=pick(data.map(d=>hallFor(d.bay))),far=room===2&&extended,x=(Math.random()-.5)*(4-group.length)
  group.forEach((child,i)=>{
   if(crowd.length>=crowdCap)return
-  let p=newVisitor(child,room);p.x=x+(i-(group.length-1)/2)*.9
+  let p=newVisitor(child,far?1:room);p.x=x+(i-(group.length-1)/2)*.9
+  // Visitors bound for Hall 2 walk the length of Hall 1 and through the open door.
+  if(far){p.path=[{x:p.x*.6,z:-25.4},{x:p.x*.6,z:-28.2,hop:2}];p.stay+=14}
   if(!i){p.fee=ticket[kind];p.feeTime=3}
   crowd.push(p)
  })
@@ -1578,7 +1607,10 @@ function visit(p,bay){
 }
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
- p.path.push({x:(Math.random()-.5)*3,z:25.4*roomScale(p.room)});p.leaving=true;p.u=null
+ let x=(Math.random()-.5)*3
+ if(p.room===2&&extended)p.path.push({x:x*.6,z:30.5},{x:x*.6,z:33.84,hop:1},{x:x*.6,z:-25.4},{x,z:25.4})
+ else p.path.push({x,z:25.4*roomScale(p.room)})
+ p.leaving=true;p.u=null
  // Some visitors drop a few pounds in the donations box on the way out.
  if(Math.random()<.3)ledger.donations=Math.min(9999,ledger.donations+pick([1,1,2,2,5]))
 }
@@ -1613,17 +1645,23 @@ function stepCrowd(dt){
   let dx=goal.x-p.x,dz=goal.z-p.z,far=Math.hypot(dx,dz),step=p.speed*dt
   // Slow down behind anyone walking the same way, so the aisles move in single file.
   if(far&&crowd.some(q=>q!==p&&q.room===p.room&&q.path.length&&Math.hypot(q.x-p.x,q.z-p.z)<1.6&&(q.x-p.x)*dx+(q.z-p.z)*dz>0&&Math.sin(q.h)*dx+Math.cos(q.h)*dz>far*.3))step*=.3
-  if(far<=step){p.x=goal.x;p.z=goal.z;p.path.shift();if(!p.path.length)p.wait=3+Math.random()*7;continue}
+  if(far<=step){
+   p.x=goal.x;p.z=goal.z;p.path.shift()
+   if(goal.hop){p.room=goal.hop;p.z+=goal.hop===2?hallGap:-hallGap;if(goal.hop===2)p.path=[{x:p.x,z:30.5,pass:true}]}
+   else if(goal.pass)p.wait=0
+   else if(!p.path.length)p.wait=3+Math.random()*7
+   continue
+  }
   p.x+=dx/far*step;p.z+=dz/far*step;p.stride+=step*1.25
   let turn=Math.atan2(dx,dz)-p.h
   p.h+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*9)
  }
 }
-function drawCrowd(){
+function drawCrowd(r=room){
  let n=0,b=0,shown=0
  for(let p of crowd){
   // Driving shows only the people gathered round the table in view.
-  let seen=mode==='Hall'?p.room===room&&Math.hypot(p.x-walk.x,p.z-walk.z)>1.5:mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<t.hx+2.1&&Math.abs(p.z-t.g.position.z)<t.hz+2.1
+  let seen=mode==='Hall'?p.room===r&&(r!==room||Math.hypot(p.x-walk.x,p.z-walk.z)>1.5):mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<t.hx+2.1&&Math.abs(p.z-t.g.position.z)<t.hz+2.1
   if(!seen||n>=crowdCap)continue
   let s=p.s,sin=Math.sin(p.h),cos=Math.cos(p.h),swing=p.path.length?Math.sin(p.stride)*.55:0
   // A part hangs from a pivot at (x, y) by half its length and swings about the shoulder or hip.
@@ -1794,18 +1832,16 @@ let last=performance.now()
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
 if(!modal()){cameraMove(dt);tick(dt)}
 let outside=mode==='Hall'&&room===0
-carpark.visible=outside;pot.visible=mode==='Hall'&&room===1;potSign();doors.visible=pads.visible=mode==='Hall'&&!outside
+carpark.visible=outside;potSign()
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
-let wide=roomScale(room);warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
+let both=mode==='Hall'&&linked()
 for(let q of tables){
- q.g.visible=mode==='Hall'?hallFor(q.num)===room:q===t
  if(!paused){advance(q,dt);setPoints(q)}
- if(q.g.visible){runTrain(q);puff(q,paused?0:dt)}
+ if(mode==='Hall'?both||hallFor(q.num)===room:q===t){runTrain(q);puff(q,paused?0:dt)}
 }
 if(!paused)stepCrowd(dt)
-drawCrowd()
 sun.target.position.copy(mode==="Hall"?walk:t.g.position)
 sun.position.copy(sun.target.position).add(new V(7,16,8))
 let pos=t.g.position.clone(),car=t.cars[0]
@@ -1824,7 +1860,27 @@ else{
  cam.position.setFromSphericalCoords(rad,pi/2-pitch,angle).add(pos);cam.lookAt(pos)
 }
 shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
-render.render(scene,cam);requestAnimationFrame(loop)}
+render.clear()
+// The hall next door is drawn first, in its own coordinates, and the two share one depth buffer.
+// It is skipped whenever the doorway is out of sight.
+if(both){cam.updateMatrixWorld();sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));both=sight.intersectsBox(doorwayBox[room-1])}
+if(both){
+ let shift=room===1?hallGap:-hallGap
+ stage(3-room);for(let o of [cam,sun,sun.target])o.position.z+=shift
+ render.render(scene,cam)
+ for(let o of [cam,sun,sun.target])o.position.z-=shift
+}
+stage(room);render.render(scene,cam);requestAnimationFrame(loop)}
+// Shows one hall's walls, tables, doors and visitors.
+function stage(r){
+ let here=r===room,hall=mode==='Hall',wide=roomScale(r)
+ warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
+ plugs[0].visible=!hall||r<2;plugs[1].visible=!hall||r>1||!extended
+ pot.visible=hall&&r===1
+ doors.visible=pads.visible=hall&&here&&r>0;farDoors.visible=farPads.visible=hall&&!here
+ for(let q of tables)q.g.visible=hall?hallFor(q.num)===r:q===t
+ drawCrowd(r)
+}
 list();setMode('Hall')
 if(saveError)notice('Previous save unavailable. Use Saves to restore a backup.')
 else if(!ledger.shows&&!ledger.event)notice('Welcome · Open Events to hold your first open day')
