@@ -28,7 +28,7 @@ for(let z=-26;z<28;z+=6){box(37.6*j,5,z,.5,17,.36,charcoal);box(0,11,z,76,.4,.25
 box(0,13,0,80,.5,60,0x525b63)
 for(let x=-35;x<35;x+=2)for(let z of [-2,2])box(x,-3.05,z,1.3,.02,.095,0xffc455)
 hallArt()
-const warehouse=root
+const warehouse=root,signFaces=root.children.filter(o=>!o.isInstancedMesh)
 finish();root.traverse(m=>{m.castShadow=false})
 function circuit(i){
  const z=4.926, r=5.14-i*.25
@@ -63,9 +63,9 @@ for(let i of [1,2,4,5]){
 }
 function waterway(t){
  const water=0x427f88
- box(-5.29,.006,0,2.47,.034,13.965,water)
+ box(-5.29,.006,0,2.47,.034,2*HZ-.035,water)
  for(let j=0;j<106;j++){
-  let z=rnd()*13.76-6.88
+  let z=rnd()*(2*HZ-.24)-(HZ-.12)
   box(-6.26+rnd()*1.852,.024,z,.04+.242*rnd(),.003,.009+rnd()*.019,j%2?0x72a8a7:0x3c7178,rnd()*.33)
   if(Math.abs(z)<1.85){
    for(let a of sides){
@@ -154,6 +154,7 @@ function rating(d){
  let stars=1+Math.min(1,d.items.length/10)+d.count/12
  if(!d.blank)stars+=1.5+(d.water?.25:0)+(d.tunnel?.25:0)
  if(d.items.some(o=>landmarks.includes(o[0])))stars+=.5
+ if(d.branches?.length)stars+=.25
  return Math.min(5,stars)
 }
 function ratingAdvice(d){
@@ -161,8 +162,51 @@ function ratingAdvice(d){
  if(d.blank)todo.push('apply a finished layout')
  if(d.items.length<10)todo.push('place '+(10-d.items.length)+' more models')
  if(!d.items.some(o=>landmarks.includes(o[0])))todo.push('add a landmark')
+ if(!d.branches?.length)todo.push('add a junction')
  if(d.count<6)todo.push('add trailing vehicles under Engines in Drive')
  return 'Visitor appeal ★ '+rating(d).toFixed(1)+' of 5. '+(todo.length&&rating(d)<5?'To raise it, '+todo.join(', ')+'.':'This table is at its best.')
+}
+const mod=(a,n)=>(a%n+n)%n
+// A branch leaves the main loop at point a and rejoins it at point b, in place of the points between them.
+const covered=(br,n)=>Array.from({length:mod(br.b-br.a,n)+1},(_,k)=>(br.a+k)%n)
+function validBranches(d){
+ let list=d.branches,n=d.points.length,seen=new Set
+ if(list==null)return true
+ return Array.isArray(list)&&list.length<=3&&list.every(br=>br&&[br.a,br.b].every(i=>Number.isInteger(i)&&i>=0&&i<n)&&br.a!==br.b&&mod(br.b-br.a,n)<=n-2
+  &&Array.isArray(br.pts)&&br.pts.length>=1&&br.pts.length<=20&&br.pts.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<24))
+  &&(br.on==null||typeof br.on==='boolean')&&covered(br,n).every(i=>!seen.has(i)&&seen.add(i)))
+}
+// The closed circuit a train follows when the given branches are switched in.
+function routePoints(d,use){
+ let n=d.points.length,out=[],start=use.length?use[0].b:0,i=start
+ do{
+  out.push(d.points[i])
+  let br=use.find(x=>x.a===i)
+  if(br){out.push(...br.pts);i=br.b}else i=(i+1)%n
+ }while(i!==start&&out.length<400)
+ return out
+}
+function curve(pts){let c=new T.CatmullRomCurve3(pts.map(([x,z])=>new V(x,0,z)),true);c.arcLengthDivisions=1600;return c}
+const pointsKey=d=>(d.branches||[]).map(br=>+!!br.on).join('')
+function setRoute(t){
+ let list=t.d.branches||[]
+ if(t.set==null||t.set.length!==list.length)t.set=pointsKey(t.d)
+ let use=list.filter((br,i)=>t.set[i]==='1')
+ t.rail=use.length?curve(routePoints(t.d,use)):t.path;t.railLen=t.rail.getLength();t.want=null
+}
+// Points change only once the whole train is on track shared by the old and new routes.
+function setPoints(q){
+ let key=pointsKey(q.d)
+ if(key===q.set)return
+ if(q.want?.key!==key){let c=curve(routePoints(q.d,q.d.branches.filter(br=>br.on))),len=c.getLength(),k=Math.ceil(len/.05);q.want={key,c,len,k,pts:c.getSpacedPoints(k)}}
+ let w=q.want,back=q.cars.reduce((sum,car)=>sum+car.userData.l*2+.21,0)+.6
+ const near=d=>{
+  let p=onTrack(q,d),best=1e9,at=0
+  for(let i=0;i<w.k;i++){let e=(w.pts[i].x-p.x)**2+(w.pts[i].z-p.z)**2;if(e<best){best=e;at=i}}
+  return best<.0016?at:-1
+ }
+ for(let d=q.distance+.6;d>q.distance-back;d-=.4)if(near(d)<0)return
+ q.distance=near(q.distance)/w.k*w.len;q.set=key;q.rail=w.c;q.railLen=w.len;q.want=null
 }
 const appeal=()=>data.reduce((sum,d)=>sum+rating(d),0)
 function blankLedger(){return {cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,receipt:'Hold your first open day to earn ticket income.',paused:false}}
@@ -276,7 +320,7 @@ function newBoard(style,name){
  return board
 }
 function validBoard(d){
- return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))
+ return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)
 }
 function parseClub(state){
  if(!state||![1,2].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
@@ -306,7 +350,7 @@ function save(){
  $('saves').title=saveError?'Export a backup to keep your changes':'Saved in this browser · export or restore'
 }
 let staging=null
-function modal(){return $('addBoard').open||$('saveBox').open||$('eventsBox').open}
+function modal(){return $('addBoard').open||$('saveBox').open||$('eventsBox').open||$('settingsBox').open}
 $('saves').onclick=()=>{
  keys={};staging=null;$('restoreInput').value='';$('restoreConfirm').hidden=true
  $('saveReport').textContent=saveError?'Local storage unavailable. Download a backup before leaving.':'This browser saves your tables, names and scenery automatically.'
@@ -338,7 +382,7 @@ $('restoreConfirm').onclick=()=>{
 function advance(q,dt){
  q.speed+=Math.max(-dt*1.4,Math.min(dt*.69,q.target-q.speed))
  const travel=q.dir*q.speed*dt
- q.distance=((q.distance+travel)%q.len+q.len)%q.len
+ q.distance=mod(q.distance+travel,q.railLen)
  q.travel+=travel
 }
 // Club enamel sign. The roundel and wordmark share a single high resolution face.
@@ -380,18 +424,18 @@ function hallArt(){
  }
 }
 function boardRim(d,num){
- const walnut=0x5b3e2c
+ const walnut=0x5b3e2c,slats=Math.floor((HX-.14)/.228)
  for(let s of sides){
-  for(let j=-12;j<12;j++)box(j+.5,-.262,s*7.002,1.002,.501,.046,walnut)
-  for(let j=-12;j<12;j++)box(j+.5,-.059,s*7.031,1.003,.063,.036,0xbc8653)
-  box(0,-.497,s*7.023,24,.043,.039,0x2a2521)
-  box(0,-1.735,s*6.85,23.92,2.369,.066,0x123234)
-  for(let j=-52;j<=52;j++)box(j*.228,-1.735,s*6.91,.113,2.369,.082,0x17393b)
-  box(s*11.87,-1.735,0,.061,2.369,13.68,0x17393b)
-  for(let i=-11;i<12;i++)box(i,-.273,s*7.038,.049,.05,.05,brass,0,1,pi/2)
+  for(let j=-HX;j<HX;j++)box(j+.5,-.262,s*(HZ+.002),1.002,.501,.046,walnut)
+  for(let j=-HX;j<HX;j++)box(j+.5,-.059,s*(HZ+.031),1.003,.063,.036,0xbc8653)
+  box(0,-.497,s*(HZ+.023),2*HX,.043,.039,0x2a2521)
+  box(0,-1.735,s*(HZ-.15),2*HX-.08,2.369,.066,0x123234)
+  for(let j=-slats;j<=slats;j++)box(j*.228,-1.735,s*(HZ-.09),.113,2.369,.082,0x17393b)
+  box(s*(HX-.13),-1.735,0,.061,2.369,2*HZ-.32,0x17393b)
+  for(let i=1-HX;i<HX;i++)box(i,-.273,s*(HZ+.038),.049,.05,.05,brass,0,1,pi/2)
  }
- sign('0'+num+'    '+d.name,0,-.287,7.056,3.271,.39,'#102e31','#fbd88e')
- sign('Basildon Model Railway Club',0,-1.662,6.999,7.19,1.056,'#112c30','#fceacf')
+ sign('0'+num+'    '+d.name,0,-.287,HZ+.056,3.271,.39,'#102e31','#fbd88e')
+ sign('Basildon Model Railway Club',0,-1.662,HZ-.001,7.19,1.056,'#112c30','#fceacf')
 }
 function bloom(x,z){
  box(x,.058,z,.404,.098,.159,0x915331)
@@ -415,10 +459,11 @@ function fence(x,z,length,angle=0){
  for(let h of [.103,.252])box(x,h,z,length,.033,.027,0xb18d5f,angle)
 }
 function scenicFinish(wet){
+ let panels=Math.floor((2*HX-3)/5.2)
  for(let x of [-1.69,-.44,2.48,3.59])bloom(x,3.882)
  for(let x of [-2.957,4.94])lamp(x,4.01)
  for(let s of sides){
-  for(let x of [-7.8,-2.6,2.6,7.8])fence(x,s*6.738,5.2)
+  for(let i=0;i<panels;i++)fence((i-(panels-1)/2)*5.2,s*(HZ-.262),5.2)
   for(let x of [-1.39,3.39])box(x,0.889,3.746,.055,1.141,.062,0x383d3a)
  
  }
@@ -430,8 +475,8 @@ function scenicFinish(wet){
  }
  for(let x of [-2.996,5])for(let j=0;j<5;j++)box(x,.045+j*.053,3.5,.84-j*.149,.074,1.14,0xbab0a0)
  // Grass tufts, flocks of foliage and gravel along the verge
- for(let j=0;j<270;j++){
-  let x=rnd()*21-10.5,z=(5.54+rnd()*1.35)*(j%2?1:-1)
+ for(let j=0;j<Math.round(22.5*HX);j++){
+  let x=rnd()*(2*HX-3)-(HX-1.5),z=(HZ-1.46+rnd()*1.35)*(j%2?1:-1)
   if(wet&&Math.abs(x+5.29)<1.29)continue;for(let i=-1;i<=1;i++)box(x+i*.026,.022,z,.019,.036+.067*rnd(),.021,[0x929f41,0x6c853b,0xb6b953][i+1],rnd()*pi,2,i*.34)
   if(j%7===0)box(x,.061,z,.031,.028,.032,j%3?0xffdf70:0xfff5eb,0,3)
   if(j%5===0)box(x,.02,z+.034,.129,.062,.09,0x938777,rnd(),3)
@@ -439,7 +484,7 @@ function scenicFinish(wet){
  for(let i=0;i<57;i++){
   let x=rnd()*18-9
   if(Math.abs(x)<3.6||wet&&Math.abs(x+5.29)<1.56)continue
-  let z=6.21+rnd()*.431
+  let z=HZ-.79+rnd()*.431
   box(x,.084,z,.41+rnd()*.35,.19+rnd()*.198,.36,i%2?0x517823:0x667e35,rnd(),3)
  }
 }
@@ -528,15 +573,52 @@ function addProp(kind,x,z,size){
  if(kind==='Planter')bloom(x,z)
  if(kind==='Hedge')for(let j=-3;j<=3;j++)box(x+j*.19,.183,z,.361,.456,.345,j%2?0x47713d:0x547d41,j,3)
 }
+function prop(kind,x,z,h,name){
+ addProp(kind,x,z,h)
+ if(kind==='Tree')tree(x,z)
+ if(kind==='House')house(x,z)
+ if(kind==='Station'){box(x,.55,z,2,1.1,1.1,0xbe8158);box(x,1.15,z,2.25,.12,1.38,charcoal);if(name)sign(name,x,.89,z+.57,1.8,.32)}
+}
+// The ground a model covers, measured once from its own parts.
+const footprints=new Map
+function footprint(kind,size){
+ let key=kind+size
+ if(!footprints.has(key)){
+  let keep=[root,batch,seed],f=[9,9,-9,-9],c=new V
+  begin(new T.Group);prop(kind,0,0,size)
+  for(let parts of batch)for(let [m] of parts)for(let i=0;i<8;i++){
+   c.set(i&1?.5:-.5,i&4?.5:-.5,i&2?.5:-.5).applyMatrix4(m)
+   f=[Math.min(f[0],c.x),Math.min(f[1],c.z),Math.max(f[2],c.x),Math.max(f[3],c.z)]
+  }
+  ;[root,batch,seed]=keep
+  footprints.set(key,f)
+ }
+ return footprints.get(key)
+}
 const hallFor=n=>n<=4?1:2
+// The second hall is a fifth larger, and its tables are 32 by 18 instead of 24 by 14.
+const roomScale=r=>r===2?1.2:1,doorZ=r=>28*roomScale(r)-1.31
+const halfSize=n=>n<=4?[12,7]:[16,9]
+// Half the width and depth of the table being built.
+let HX=12,HZ=7
 function positionFor(n){
- let i=(n-1)%4
- return new V(i%2?15:-15,0,i<2?-11:11)
+ let i=(n-1)%4,[x,z]=n<=4?[15,11]:[20,14]
+ return new V(i%2?x:-x,0,i<2?-z:z)
+}
+// Keep a layout made for a larger table on the board it is placed on.
+function fitBoard(d,n){
+ let [hx,hz]=halfSize(n),inside=(x,z)=>Math.abs(x)<=hx-.2&&Math.abs(z)<=hz-.2
+ const pin=([x,z])=>[clamp(x,.6-hx,hx-.6),clamp(z,.6-hz,hz-.6)]
+ d.points=d.points.map(pin)
+ for(let br of d.branches||[])br.pts=br.pts.map(pin)
+ d.items=d.items.filter(o=>inside(o[1],o[2])&&(!['road','rail'].includes(o[0])||inside(o[3],o[4])))
+ return d
 }
 function createTable(d){
  d.gauge=exists(gauges,d.gauge)?d.gauge:'OO'
  const g=new T.Group;scene.add(g);g.position.copy(positionFor(d.bay))
- return {g,d,num:d.bay,cars:[],distance:6.94,speed:1.19,target:1.19,dir:1}
+ let [hx,hz]=halfSize(d.bay)
+ return {g,d,num:d.bay,hx,hz,cars:[],distance:6.94,speed:1.19,target:1.19,dir:1}
 }
 const pads=new T.Group,doors=new T.Group,carpark=new T.Group
 scene.add(pads,doors,carpark)
@@ -609,20 +691,20 @@ function rebuildHall(){
  clear(pads);clear(doors);hover=null
  if(room===0)return
  begin(doors)
- door(26.69,room===1?'EXIT   /   CAR PARK':'RETURN   /   HALL 1')
- door(-26.69,room===1?(extended?'ENTER   /   HALL 2':'HALL 2   /   '+money(hallPrice)):'END OF EXHIBITION')
+ door(doorZ(room),room===1?'EXIT   /   CAR PARK':'RETURN   /   HALL 1')
+ door(-doorZ(room),room===1?(extended?'ENTER   /   HALL 2':'HALL 2   /   '+money(hallPrice)):'END OF EXHIBITION')
  finish()
  for(let n=room*4-3;n<=room*4;n++){
   if(data.some(d=>d.bay===n))continue
-  let p=positionFor(n),grp=begin(pads,p.x,0,p.z)
+  let p=positionFor(n),grp=begin(pads,p.x,0,p.z),[hx,hz]=halfSize(n)
   grp.userData.bay=n
-  box(0,-3.05,0,23.84,.014,13.87,padColour)
+  box(0,-3.05,0,2*hx-.16,.014,2*hz-.13,padColour)
   floorTag('TABLE 0'+n,money(prices[n-1]))
   finish()
  }
 }
 function enter(r,back=false){
- room=r;cv.style.cursor='';walk.set(0,2.32,back?-22.4:23.8);yaw=back?pi:0;pitch=.19;keys={}
+ room=r;cv.style.cursor='';walk.set(0,2.32,(back?-22.4:23.8)*roomScale(r));yaw=back?pi:0;pitch=.19;keys={}
  $('farDoor').textContent=r!==1?'Hall 1':extended?'Hall 2':'Hall 2 · '+money(hallPrice)
  rebuildHall();updateHud()
 }
@@ -636,10 +718,10 @@ function hallMode(){
 }
 function move(dt){
  let x=Number(!!keys.d)-Number(!!keys.a),z=Number(!!keys.s)-Number(!!keys.w)
- let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt)
+ let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt),wide=roomScale(room)
  for(let axis of ['x','z']){
   let next=walk.clone();next[axis]+=offset[axis]
-  if(Math.abs(next.x)<(room?37:35.5)&&Math.abs(next.z)<25.52&&(!room||!tables.some(({g,num})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<12.37&&Math.abs(g.position.z-next.z)<7.39)))walk.copy(next)
+  if(Math.abs(next.x)<(room?37*wide:35.5)&&Math.abs(next.z)<25.52*wide&&(!room||!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<hx+.37&&Math.abs(g.position.z-next.z)<hz+.39)))walk.copy(next)
  }
 }
 function aimed(e){
@@ -650,11 +732,11 @@ function aimed(e){
   if(p&&p.distanceTo(walk)<best){best=p.distanceTo(walk);result=key}
  }
  if(room){
-  test(0,26.62,4,5.28,.4,'front')
-  if(room===1)test(0,-26.62,4,5.28,.4,'rear')
+  test(0,doorZ(room)-.07,4,5.28,.4,'front')
+  if(room===1)test(0,.07-doorZ(1),4,5.28,.4,'rear')
   for(let n=room*4-3;n<=room*4;n++){
-   let p=positionFor(n),owned=data.some(d=>d.bay===n)
-   test(p.x,p.z,12,owned?.35:-2.97,7,n)
+   let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
+   test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
   }
  }else test(0,-26.21,4,5.3,.42,'front')
  return result
@@ -692,7 +774,7 @@ function offer(n){
  if(n!==9&&(n>4&&!extended||data.some(d=>d.bay===n)))return
  choice=n;keys={}
  const cost=n===9?hallPrice:prices[n-1],can=ledger.cash>=cost
- $('slot').textContent=n===9?'CLUB EXPANSION':'HALL '+hallFor(n)+'   /   TABLE 0'+n
+ $('slot').textContent=n===9?'CLUB EXPANSION':'HALL '+hallFor(n)+'   /   TABLE 0'+n+'   /   '+halfSize(n).map(v=>v*2).join(' × ')
  $('level').textContent=money(ledger.cash)+' available'
  $('buyTitle').textContent=n===9?'Open a second hall':'Buy table 0'+n
  $('buyFields').hidden=n===9
@@ -706,7 +788,7 @@ function offer(n){
   $('boardName').placeholder=d?.name||'Table 0'+n
   $('newGauge').value=d?.gauge||'OO'
  })()
- $('quote').textContent=(n===9?'Unlock space for four more tables. ':'')+(can?'Balance after purchase · '+money(ledger.cash-cost):'Earn another '+money(cost-ledger.cash)+' from events.')
+ $('quote').textContent=(n===9?'Unlock a larger hall with space for four 32 by 18 tables. ':n>4?'A large table, 32 by 18 against 24 by 14 in Hall 1. ':'')+(can?'Balance after purchase · '+money(ledger.cash-cost):'Earn another '+money(cost-ledger.cash)+' from events.')
  $('accept').textContent=(n===9?'Unlock':'Buy')+' · '+money(cost)
  $('accept').disabled=!can
  $('addBoard').showModal()
@@ -718,7 +800,7 @@ $('accept').onclick=()=>{
  if(!$('addBoard').open||ledger.cash<price||!price||(n===9?extended:data.some(d=>d.bay===n)))return
  $('addBoard').close();ledger.cash-=price
  if(n===9){extended=true;setMode('Hall');enter(2);save();notice('Achievement · Second hall');return}
- let d=k>=100?structuredClone(archived[k-100]):newBoard(k)
+ let d=fitBoard(k>=100?structuredClone(archived[k-100]):newBoard(k),n)
  Object.assign(d,{bay:n,name:$('boardName').value.trim()||$('boardName').placeholder,gauge:$('newGauge').value})
  data.push(d);let q=createTable(d);tables.push(q);build(q);select(tables.length-1)
  if(d.blank)setMode('Build')
@@ -741,11 +823,11 @@ function cameraMove(dt){
   let direction=new V(dx,0,dz).applyAxisAngle(unitY,yaw)
   free.addScaledVector(direction,(keys.shift?8:3.9)*dt)
   free.y=clamp(free.y+(Number(!!keys.e)-Number(!!keys.q))*dt*2,.23,11)
-  free.x=clamp(free.x,t.g.position.x-16,t.g.position.x+16)
-  free.z=clamp(free.z,t.g.position.z-12,t.g.position.z+12)
+  free.x=clamp(free.x,t.g.position.x-t.hx-4,t.g.position.x+t.hx+4)
+  free.z=clamp(free.z,t.g.position.z-t.hz-5,t.g.position.z+t.hz+5)
  }else if(view==='Orbit'){
   focus.addScaledVector(new V(dx,0,dz).applyAxisAngle(unitY,yaw),dt*dist*.416)
-  focus.x=clamp(focus.x,-12,12);focus.z=clamp(focus.z,-7,7)
+  focus.x=clamp(focus.x,-t.hx,t.hx);focus.z=clamp(focus.z,-t.hz,t.hz)
  }
 }
 function walkView(){
@@ -754,10 +836,10 @@ function walkView(){
 }
 
 function changeView(v){
- view=v;dist=v==='Orbit'?28:v==='Detail'?4.4:5.93
+ view=v;dist=v==='Orbit'?28*t.hx/12:v==='Detail'?4.4:5.93
  pitch=v==='Orbit'?.79:v==='Detail'?.24:.328
  yaw=v==='Orbit'?-.32:v==='Detail'?.37:.874;focus.set(0,0,0)
- if(view==='Explore'){free.copy(t.g.position).add(new V(0,1.78,8.42));pitch=.211;yaw=0}
+ if(view==='Explore'){free.copy(t.g.position).add(new V(0,1.78,t.hz+1.42));pitch=.211;yaw=0}
 }
 function workshopPanel(){
  return `<small>TABLE 0${t.num} &nbsp; · &nbsp; FREE BUILD</small>
@@ -767,7 +849,7 @@ function workshopPanel(){
  <details><summary>Change layout</summary><select id=template></select><button id=applyScene>Replace scenery and track</button><p>Undo restores your previous layout.</p></details>
  <label for=brush>Tool or model</label>
  <select id=brush>
- <optgroup label="Build"><option>Track</option><option>Move</option><option>Erase</option></optgroup>
+ <optgroup label="Build"><option>Track</option><option>Junction</option><option>Move</option><option>Erase</option></optgroup>
  <optgroup label="Scenery"><option>Tree</option><option>House</option><option>Station</option><option>Hedge</option><option>Lamp</option><option>Planter</option><option>Fence</option></optgroup>
  <optgroup label="Landmarks"><option>Eiffel Tower</option><option>Elizabeth Tower</option><option>Brooke House</option></optgroup>
  </select><div id=scaleRow hidden><label>Model size<input id=propSize type=range min=.2 max=1.1 step=.05 value=".65"></label></div>
@@ -779,7 +861,8 @@ function workshopPanel(){
  <details><summary>Save and manage layout</summary><p>Changes save in this browser. Export a copy to keep it across devices.</p><button id=export>Export layout</button><p>Load layout</p><input type=file id=load accept=".json"><button id=empty>Clear scenery</button> <button id=reset>Restore preset</button></details>`
 }
 function fit(){
- yaw=0;pitch=1.36;dist=Math.max(25,35/Math.max(.53,cam.aspect)*1.31);focus.set(innerWidth>850?Math.min(6,17*345/innerWidth):0,0,0)
+ let k=t.hx/12
+ yaw=0;pitch=1.36;dist=Math.max(25,35/Math.max(.53,cam.aspect)*1.31)*k;focus.set(innerWidth>850?Math.min(6,17*345/innerWidth)*k:0,0,0)
 }
 
 const tables=data.map(createTable),free=new V()
@@ -1159,7 +1242,7 @@ function stock(t){
  }
 }
 const linkMat=new T.MeshStandardMaterial({color:0x1c2225,roughness:.9})
-function onTrack(q,d){return q.path.getPointAt(T.MathUtils.euclideanModulo(d,q.len)/q.len)}
+function onTrack(q,d){return q.rail.getPointAt(mod(d,q.railLen)/q.railLen)}
 function pose(q,d,car){
  let {axle,l}=car.userData,a=onTrack(q,d-axle),b=onTrack(q,d+axle)
  let fix=(2*axle-a.distanceTo(b))*.55
@@ -1188,7 +1271,7 @@ function runTrain(q){
   }
   car.position.copy(p.centre);car.position.y=railTop;car.rotation.y=p.angle
   trucks.forEach((truck,j)=>{
-   let v=q.path.getTangentAt(T.MathUtils.euclideanModulo(d+sides[j]*p.arm,q.len)/q.len)
+   let v=q.rail.getTangentAt(mod(d+sides[j]*p.arm,q.railLen)/q.railLen)
    truck.rotation.y=-Math.atan2(v.z,v.x)-p.angle
    truck.position.x=sides[j]*p.ends[0].distanceTo(p.ends[1])*.5/q.size
   })
@@ -1219,18 +1302,16 @@ function terrainTexture(kind){
 const turf=new T.MeshStandardMaterial({map:terrainTexture(false),roughness:1}),ballast=new T.MeshStandardMaterial({map:terrainTexture(true),roughness:1})
 function soil(style){
  if(style===2)return
- let m=new T.Mesh(new T.PlaneGeometry(23.95,13.95,48,28),turf);m.rotation.x=-pi/2;m.position.y=.002;m.userData.ground=true;m.receiveShadow=true;root.add(m)
+ let m=new T.Mesh(new T.PlaneGeometry(2*HX-.05,2*HZ-.05,4*HX,4*HZ),turf);m.rotation.x=-pi/2;m.position.y=.002;m.userData.ground=true;m.receiveShadow=true;root.add(m)
 }
-function track(t){
- let path=t.path=new T.CatmullRomCurve3(t.d.points.map(([x,z])=>new V(x,0,z)),true)
- path.arcLengthDivisions=1600
- let length=t.len=path.getLength(),n=Math.ceil(length/.144),last=[],pp=[],uv=[],ii=[]
- t.travel??=0
+// Sleepers, rails and ballast along a run of [point, tangent] pairs spaced a sleeper apart.
+function lay(t,run,lift){
+ let last=[],pp=[],uv=[],ii=[],n=run.length-1
  for(let j=0;j<=n;j++){
-  let p=path.getPointAt(j/n),v=path.getTangentAt(j/n),ang=-Math.atan2(v.z,v.x)
+  let [p,v]=run[j],ang=-Math.atan2(v.z,v.x)
   if(j<n)box(p.x,.051,p.z,.064,.042,.567*t.width/S,[0x68513f,0x5d4839,0x58483a,0x766150][j%4],ang)
   for(let [w,y] of [[-.418,.003],[-.31,.043],[.31,.043],[.418,.003]]){
-   pp.push(p.x-v.z*w,y,p.z+v.x*w);uv.push(length*j/n/1.8,w/1.8)
+   pp.push(p.x-v.z*w,y+lift,p.z+v.x*w);uv.push(j*.08,w/1.8)
   }
   if(j&&(t.d.blank||!t.d.water||Math.abs(p.x+5.29)>1.28))for(let u=0;u<3;u++){let k=j*4+u;ii.push(k-4,k-3,k,k,k-3,k+1)}
   for(let k of [1,-1]){
@@ -1242,6 +1323,23 @@ function track(t){
  }
  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pp,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ii);g.computeVertexNormals()
  let m=new T.Mesh(g,ballast);m.receiveShadow=true;m.userData.ground=true;root.add(m)
+}
+function track(t){
+ let path=t.path=curve(t.d.points),n=Math.ceil((t.len=path.getLength())/.144)
+ t.travel??=0
+ lay(t,Array.from({length:n+1},(_,j)=>[path.getPointAt(j/n),path.getTangentAt(j/n)]),0)
+ for(let br of t.d.branches||[]){
+  // A branch is laid from the point before it leaves to the point after it rejoins, which is where its curve differs from the main line.
+  let pts=routePoints(t.d,[br]),c=curve(pts),N=pts.length,m=br.pts.length,from=(N-m-2)/N,span=(m+3)/N,steps=(m+3)*48,run=[],gone=1,prev
+  for(let k=0;k<=steps;k++){
+   let u=(from+span*k/steps)%1,p=c.getPoint(u)
+   if(prev)gone+=prev.distanceTo(p)
+   if(gone>=.144){run.push([p,c.getTangent(u)]);gone=0}
+   prev=p
+  }
+  lay(t,run,.004)
+ }
+ setRoute(t)
 }
 function station(name){
  let blue=0x1d4851,brick=0x995d40
@@ -1297,8 +1395,8 @@ function station(name){
   if(i%3===0)box(x+.063,.412,z,.042,.069,.099,oak)
  }
 }
-function build(t){dimensions(t);let {g,d}=t;if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,24,.59,14,oak);box(0,-.068,0,23.96,.12,13.96,d.style===2?0xc0b377:0x91b855)
-for(let a of [-1,1])for(let b of [-1,1])box(a*11,-1.8,b*6,.4,2.5,.4,oak)
+function build(t){dimensions(t);HX=t.hx;HZ=t.hz;let {g,d}=t;if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,2*HX,.59,2*HZ,oak);box(0,-.068,0,2*HX-.04,.12,2*HZ-.04,d.style===2?0xc0b377:0x91b855)
+for(let a of [-1,1])for(let b of [-1,1])box(a*(HX-1),-1.8,b*(HZ-1),.4,2.5,.4,oak)
 boardRim(d,t.num)
 soil(d.style);track(t);wireRun(t)
 if(!d.blank&&d.water)waterway(t)
@@ -1319,9 +1417,9 @@ for(let side of sides)for(let j=0;j<12;j++){
  let x=side*(6.83+.699*rnd()),z=2.95*rnd()-.96
  if(d.water&&Math.abs(x+5.29)<1.8)continue;tree(x,z,1.11+rnd()*1.445)
 }
-for(let j=0;j<105;j++){let x=rnd()*23-11.5,z=rnd()*13-6.5;if(d.water&&Math.abs(x+5.29)<1.78)continue;if(Math.abs(z)>6.23||Math.abs(x)>10.84||(Math.abs(x)>6.95&&Math.abs(x)<7.45&&Math.abs(z)<2)||d.style===1&&Math.abs(z)<1.6&&Math.abs(x)<7)tree(x,z,Math.abs(x)>10.84||Math.abs(z)>6.23?.18+rnd()*.27:.88+rnd()*1.8)}
+for(let j=0;j<Math.round(1.25*HX*HZ);j++){let x=rnd()*(2*HX-1)-(HX-.5),z=rnd()*(2*HZ-1)-(HZ-.5),edge=Math.abs(x)>HX-1.16||Math.abs(z)>HZ-.77;if(d.water&&Math.abs(x+5.29)<1.78)continue;if(edge||(Math.abs(x)>6.95&&Math.abs(x)<7.45&&Math.abs(z)<2)||d.style===1&&Math.abs(z)<1.6&&Math.abs(x)<7)tree(x,z,edge?.18+rnd()*.27:.88+rnd()*1.8)}
 }
-for(let o of d.items){let [kind,x,z,h,w,l]=o;addProp(kind,x,z,h);if(kind==='Tree')tree(x,z);if(kind==='House')house(x,z);if(kind==='Station'){box(x,.55,z,2,1.1,1.1,0xbe8158);box(x,1.15,z,2.25,.12,1.38,charcoal);sign(d.name,x,.89,z+.57,1.8,.32)}
+for(let o of d.items){let [kind,x,z,h,w,l]=o;prop(kind,x,z,h,d.name)
 if(kind==='block')box(x,h/2,z,w,h,l,0xc2aa87)
 if(kind==='road'||kind==='rail')line(new V(x,0,z),new V(h,0,w),.023,kind==='road'?.18:.084,.025,kind==='road'?0x656e74:0x493631)}
 finish()
@@ -1402,7 +1500,7 @@ const pick=list=>list[Math.floor(Math.random()*list.length)]
 const tint=list=>new T.Color(pick(list))
 // Each visitor keeps to a lane around a table. Lane corners are numbered 0 to 3
 // anticlockwise from the low x, low z corner, and u is a corner plus a share of the next side.
-const laneOf=(p,bay)=>{let c=positionFor(bay);return [c,12+p.lane,7+p.lane]}
+const laneOf=(p,bay)=>{let c=positionFor(bay),[hx,hz]=halfSize(bay);return [c,hx+p.lane,hz+p.lane]}
 const innerCorner=bay=>{let c=positionFor(bay);return c.x<0?(c.z<0?2:1):(c.z<0?3:0)}
 function lanePoint(c,A,B,u){
  let i=Math.floor(u)%4,f=u-Math.floor(u),at=[[-A,-B],[A,-B],[A,B],[-A,B]],a=at[i],b=at[(i+1)%4]
@@ -1416,7 +1514,8 @@ function laneRoute(c,A,B,from,to){
 }
 function newVisitor(ev){
  let halls=data.map(d=>hallFor(d.bay)),child=Math.random()<(ev.kids+ev.families*2)/Math.max(1,tally(ev).visitors)
- return {room:pick(halls),bay:0,u:null,x:(Math.random()-.5)*3,z:25.3,h:pi,look:pi,path:[],wait:0,leaving:false,stride:Math.random()*TAU,
+ let room=pick(halls)
+ return {room,bay:0,u:null,x:(Math.random()-.5)*3,z:25.3*roomScale(room),h:pi,look:pi,path:[],wait:0,leaving:false,stride:Math.random()*TAU,
   lane:.9+Math.random(),s:child?.6+Math.random()*.16:.9+Math.random()*.16,speed:(child?4.6:3.6)+Math.random(),stay:26+Math.random()*34,
   top:tint([0xc33921,0xe1aa48,0x236684,0x3e4657,0x5c5945,0x2f6b4f,0x8a4a6b,0xd9d2c0]),legs:tint([0x2b3440,0x3d3a36,0x4a5568,0x6b5a45]),skin:tint([0xd6a572,0x9a633e,0xd59162,0xf0c8a0]),hair:tint([0x392c25,0x4f3321,0x1f1b18,0xb9b2a6,0xa9743a])}
 }
@@ -1431,7 +1530,7 @@ function visit(p,bay){
 }
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
- p.path.push({x:(Math.random()-.5)*3,z:25.4});p.leaving=true;p.u=null
+ p.path.push({x:(Math.random()-.5)*3,z:25.4*roomScale(p.room)});p.leaving=true;p.u=null
 }
 function nextStop(p,open){
  let bays=data.filter(d=>hallFor(d.bay)===p.room).map(d=>d.bay)
@@ -1470,7 +1569,7 @@ function drawCrowd(){
  let n=0,b=0
  for(let p of crowd){
   // Driving shows only the people gathered round the table in view.
-  let seen=mode==='Hall'?p.room===room&&Math.hypot(p.x-walk.x,p.z-walk.z)>1.5:mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<14.1&&Math.abs(p.z-t.g.position.z)<9.1
+  let seen=mode==='Hall'?p.room===room&&Math.hypot(p.x-walk.x,p.z-walk.z)>1.5:mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<t.hx+2.1&&Math.abs(p.z-t.g.position.z)<t.hz+2.1
   if(!seen||n>=crowdCap)continue
   let s=p.s,sin=Math.sin(p.h),cos=Math.cos(p.h),swing=p.path.length?Math.sin(p.stride)*.55:0
   // A part hangs from a pivot at (x, y) by half its length and swings about the shoulder or hip.
@@ -1494,19 +1593,59 @@ function drawCrowd(){
 
 tables.forEach(build)
 makeOutside()
-let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='Follow',yaw=-.48,pitch=.39,dist=9.5,focus=new V,walk=new V(0,1.15,0),keys={},paused=ledger.paused,tool='Tree',drag=null,history=[],picking=-1
+let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='Follow',yaw=-.48,pitch=.39,dist=9.5,focus=new V,walk=new V(0,1.15,0),keys={},paused=ledger.paused,tool='Tree',drag=null,history=[],picking=-1,draft=null
+// A gold outline of the ground a model will cover, shown under the pointer in the workshop.
+const ghost=new T.Group,ghostFill=new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0xffca53,transparent:true,opacity:.2,depthTest:false,depthWrite:false}))
+const ghostEdge=new T.MeshBasicMaterial({color:0xffca53,transparent:true,opacity:.95,depthTest:false,depthWrite:false}),ghostBars=[0,1,2,3].map(()=>new T.Mesh(shapes[0],ghostEdge))
+ghost.add(ghostFill,...ghostBars);ghost.traverse(o=>{o.renderOrder=9;o.castShadow=false});ghost.visible=false;scene.add(ghost)
+function preview(e){
+ let moving=picking>=0&&tool==='Move',kind=moving?t.d.items[picking][0]:tool
+ let p=mode==='Build'&&(moving||!drag)&&!['Track','Junction','Move','Erase','block','road','rail'].includes(kind)?local(e):null
+ ghost.visible=!!p
+ if(!p)return
+ let [x0,z0,x1,z1]=footprint(kind,moving?t.d.items[picking][3]:+$('propSize').value||.65),w=x1-x0+.16,l=z1-z0+.16
+ ghost.position.set(t.g.position.x+p.x+(x0+x1)/2,.06,t.g.position.z+p.z+(z0+z1)/2)
+ ghostFill.scale.set(w,.01,l)
+ ghostBars.forEach((bar,i)=>{
+  bar.scale.set(i<2?w+.08:.08,.02,i<2?.08:l+.08)
+  bar.position.set(i<2?0:(i-2.5)*w,0,i<2?(i-.5)*l:0)
+ })
+}
+// The Junction tool starts a branch on a gold node, lays it across the table and ends it on another node.
+function junction(p){
+ let d=t.d,n=d.points.length,list=d.branches??=[],k=nearest(d.points,p,.9)
+ const taken=i=>list.some(br=>covered(br,n).includes(i))
+ if(!draft){
+  if(list.length>=3)return notice('A table can hold three junctions')
+  if(k<0)return notice('Start the branch on a gold node of the track')
+  if(taken(k))return notice('That stretch of track already has a junction')
+  draft={a:k,pts:[]};return
+ }
+ if(k<0||!draft.pts.length){if(k<0&&draft.pts.length<20)draft.pts.push([p.x,p.z]);return}
+ let {a,pts}=draft,b=k
+ if(a===b)return notice('Rejoin the track at a different node')
+ if(mod(b-a,n)>n/2){[a,b]=[b,a];pts=[...pts].reverse()}
+ let br={a,b,pts,on:true}
+ if(covered(br,n).some(taken))return notice('Junctions cannot overlap')
+ list.push(br);draft=null;t.set=null
+ notice('Junction built · Set the points in Drive')
+}
 function list(){updateExpansion();$('layout').replaceChildren(...data.map((d,i)=>new Option('0'+d.bay+'   '+d.name,i)));$('layout').value=idx;$('credit').innerHTML=data.some(d=>d.osm)?'<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>':''}
 function select(i){if(mode==="Build"){build(t);mode="Drive"}idx=+i;t=tables[idx];currentBay=t.num;history=[];list();setMode('Drive');save()}
 $('layout').onchange=e=>select(e.target.value)
 $('pause').onclick=()=>{paused=ledger.paused=!paused;updateHud();save()}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-function setMode(m){room=hallFor(t.num);cv.style.cursor='';$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
+function setMode(m){room=hallFor(t.num);cv.style.cursor='';ghost.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
  $('modes').innerHTML=['Drive','Build','Hall'].map(a=>'<button class="'+(a===m?'on':'')+'">'+a+'</button>').join('')
  for(let b of $('modes').children)b.onclick=()=>setMode(b.textContent)
  let dock=$('dock');dock.innerHTML=''
  if(m==='Hall'){hallMode();return}
  if(m==='Build'){view='Orbit';fit();editor();return}
- dock.innerHTML='<div class=panel><select id=view><option>Follow</option><option>Detail</option><option>Orbit</option><option>Explore</option><option>Cab</option></select><button id=stock><small>ENGINES</small><span id=model></span></button></div><div class=panel><span id=speed></span><small>KM/H</small><label>Throttle <input id=power type=range min=0 max=5 step=.01 value="'+t.target+'"></label><button id=reverse>'+(t.dir>0?'Forward':'Reverse')+'</button><button id=brake>Stop</button></div>'
+ dock.innerHTML='<div class=panel><select id=view><option>Follow</option><option>Detail</option><option>Orbit</option><option>Explore</option><option>Cab</option></select><button id=stock><small>ENGINES</small><span id=model></span></button></div><div class=panel><span id=speed></span><small>KM/H</small><label>Throttle <input id=power type=range min=0 max=5 step=.01 value="'+t.target+'"></label><button id=reverse>'+(t.dir>0?'Forward':'Reverse')+'</button><button id=brake>Stop</button></div>'+(t.d.branches?.length?'<div class=panel id=points>'+t.d.branches.map(()=>'<button></button>').join('')+'</div>':'')
+ for(let [i,b] of Array.from($('points')?.children||[]).entries()){
+  let br=t.d.branches[i]
+  ;(b.onclick=e=>{if(e){br.on=!br.on;save()}b.textContent='Points '+(i+1)+' · '+(br.on?'Branch':'Main');b.title='Changes once the train is clear of the junction'})()
+ }
  $('model').textContent=spec[t.d.stock][2]
  $('view').onchange=e=>changeView(e.target.value)
  $('power').oninput=e=>t.target=+e.target.value;$('brake').onclick=()=>{t.target=t.speed=0;$('power').value=0}
@@ -1514,7 +1653,7 @@ function setMode(m){room=hallFor(t.num);cv.style.cursor='';$('tools').scrollTop=
  $('stock').onclick=()=>{let el=$('tools');if(!el.hidden){el.hidden=true;return}el.hidden=false;el.innerHTML='<h2>Engine shed</h2><select id=kind><option>Electric</option><option>Diesel</option><option>Steam</option><option>Freight</option></select><p>Body colour</p><input id=paint type=color><p>Trailing vehicles</p><input type=range id=count min=0 max=6>'
  for(let [key,id] of [['stock','kind'],['paint','paint'],['count','count']]){$(id).value=t.d[key];$(id).oninput=e=>{t.d[key]=key==='count'?+e.target.value:e.target.value;build(t);$('model').textContent=spec[t.d.stock][2];save();updateHud()}}}}
 function snapshot(){history.push(structuredClone(t.d));if(history.length>30)history.shift()}
-function replace(d){d.bay=t.num;d.gauge=exists(gauges,d.gauge)?d.gauge:'OO';data[idx]=t.d=d;build(t);list();save();updateHud()}
+function replace(d){fitBoard(d,t.num);t.set=draft=null;d.bay=t.num;d.gauge=exists(gauges,d.gauge)?d.gauge:'OO';data[idx]=t.d=d;build(t);list();save();updateHud()}
 function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel();updateHud()
  $('fit').onclick=fit
  $('gauge').value=t.d.gauge||'OO'
@@ -1524,8 +1663,8 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  $('applyScene').onclick=()=>{snapshot();replace(newBoard(+$('template').value));editor()}
  $('place').onchange=e=>$('coords').value=e.target.value
  $('name').value=t.d.name;$('name').onchange=e=>{t.d.name=e.target.value.trim()||'Untitled';build(t);list();save()}
- $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;$('scaleRow').hidden=!['Brooke House','Eiffel Tower','Elizabeth Tower'].includes(tool)
- $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
+ $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=false;$('scaleRow').hidden=!['Brooke House','Eiffel Tower','Elizabeth Tower'].includes(tool)
+ $('help').textContent=tool==='Track'?'Drag a gold node or click the line to insert one.':tool==='Junction'?'Click a gold node where the branch leaves the track, click the table to lay it, then click another gold node to rejoin. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Erase'?'Click a placed model or imported feature to remove it.':'Click the table to place this model. WASD moves the view.';build(t);markers()})()
  $('undo').onclick=()=>{if(history.length){replace(history.pop());editor()}}
  $('empty').onclick=()=>{snapshot();replace({...t.d,items:[],blank:true,osm:false});editor()}
  $('reset').onclick=()=>{snapshot();replace(structuredClone(defaults[t.d.preset??t.d.style]||defaults[0]));editor()}
@@ -1545,24 +1684,41 @@ if(tag('building')){let x=pts.map(p=>p[0]),z=pts.map(p=>p[1]),a=Math.min(...x),b
 else if(tag('railway')||tag('highway'))for(let i=1;i<pts.length;i++){let p=pts[i-1],q=pts[i];if([p,q].every(([x,z])=>Math.abs(x)<11.6&&Math.abs(z)<6.8))items.push([tag('railway')?'rail':'road',...p,...q])}}
 if(!items.length)return $('status').textContent='No usable buildings or roads found.'
 snapshot();replace({...t.d,blank:true,osm:true,items:items.slice(0,4000)});markers();$('status').textContent=t.d.items.length+' map features and segments imported.'}
-function markers(){if(mode==='Build'&&tool==='Track'){begin(t.g);for(let [x,z] of t.d.points)box(x,.23,z,.63,.32,.63,0xffb527,0,1);finish()}}
+function markers(){
+ if(mode!=='Build'||tool!=='Track'&&tool!=='Junction')return
+ const blue=0x4aa3d8
+ begin(t.g)
+ for(let [x,z] of t.d.points)box(x,.23,z,.63,.32,.63,0xffb527,0,1)
+ if(tool==='Junction'){
+  for(let br of t.d.branches||[])for(let [x,z] of br.pts)box(x,.23,z,.5,.32,.5,blue,0,1)
+  if(draft){
+   let prev=new V(t.d.points[draft.a][0],0,t.d.points[draft.a][1])
+   box(prev.x,.3,prev.z,.8,.42,.8,blue,0,1)
+   for(let [x,z] of draft.pts){let q=new V(x,0,z);line(prev,q,.2,.12,.05,blue);box(x,.23,z,.5,.32,.5,blue,0,1);prev=q}
+  }
+ }
+ finish()
+}
 const cv=render.domElement,ray=new T.Raycaster,ground=new T.Plane(new V(0,1,0),0)
 function hit(e){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);return ray.ray.intersectPlane(ground,new V)}
-function local(e){let p=hit(e);if(p){p.sub(t.g.position);if(Math.abs(p.x)<11.5&&Math.abs(p.z)<6.6)return p}}
+function local(e){let p=hit(e);if(p){p.sub(t.g.position);if(Math.abs(p.x)<t.hx-.5&&Math.abs(p.z)<t.hz-.4)return p}}
 function nearest(items,p,max,offset=0){let i=-1;items.forEach((o,j)=>{let d=Math.hypot(o[offset]-p.x,o[offset+1]-p.z);if(d<max){i=j;max=d}});return i}
-cv.onpointerdown=e=>{if(mode==='Drive'&&view==='Cab'){changeView('Explore');$('view').value='Explore'}drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId);if(mode==='Build'&&(tool==='Track'||tool==='Move')){let p=local(e);if(p){
- picking=tool==='Track'?nearest(t.d.points,p,.74):nearest(t.d.items,p,.964,1)
+cv.onpointerdown=e=>{if(mode==='Drive'&&view==='Cab'){changeView('Explore');$('view').value='Explore'}drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId);if(mode==='Build'&&(tool==='Track'||tool==='Move'||tool==='Junction'&&!draft)){let p=local(e);if(p){
+ picking=tool==='Track'?nearest(t.d.points,p,.74):tool==='Move'?nearest(t.d.items,p,.964,1):-1
+ if(tool==='Junction')for(let [i,br] of (t.d.branches||[]).entries()){let j=nearest(br.pts,p,.6);if(j>=0){picking=i*100+j;break}}
  if(picking>=0&&tool==='Move'&&['road','rail'].includes(t.d.items[picking][0]))picking=-1
  if(picking>=0)snapshot()
  }}}
-cv.onpointermove=e=>{if(!drag){if(mode==='Hall')highlight(aimed(e));return};if(picking>=0){let p=local(e);if(p){if(tool==='Move')t.d.items[picking].splice(1,2,p.x,p.z);else t.d.points[picking]=[p.x,p.z];build(t);markers()}return}
+cv.onpointermove=e=>{if(!drag){if(mode==='Hall')highlight(aimed(e));else preview(e);return};if(picking>=0){let p=local(e);if(p){if(tool==='Move')t.d.items[picking].splice(1,2,p.x,p.z);else if(tool==='Junction')t.d.branches[Math.floor(picking/100)].pts[picking%100]=[p.x,p.z];else t.d.points[picking]=[p.x,p.z];build(t);markers()}preview(e);return}
+ghost.visible=false
 yaw=drag[2]-(e.clientX-drag[0])*.006;pitch=clamp(drag[3]+(e.clientY-drag[1])*.006,mode==='Hall'||view==='Explore'?-1.41:.09,1.54)}
-cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;save();return}if(!click){if(mode==='Hall')highlight(null);return}
+cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;ghost.visible=false;save();return}if(!click){if(mode==='Hall')highlight(null);return}
 if(mode==='Hall'){act(aimed(e));return}
-if(mode!=='Build')return;let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&tool!=='Erase'&&tool!=='Track')return notice('Scenery limit reached');snapshot()
-if(tool==='Erase'){let i=nearest(a,p,1,1);if(i>=0)a.splice(i,1)}
-else if(tool==='Track'){let best=1.2,ix=-1;for(let i=0;i<500;i++){let d=t.path.getPoint(i/500).distanceTo(p);if(d<best){best=d;ix=Math.floor(i*t.d.points.length/500)}}if(ix>=0&&t.d.points.length<100)t.d.points.splice(ix+1,0,[p.x,p.z])}
-else a.push([tool,p.x,p.z,+$('propSize').value||.65]);build(t);markers();save();updateHud()}
+if(mode!=='Build')return;let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&!['Erase','Track','Junction'].includes(tool))return notice('Scenery limit reached');snapshot()
+if(tool==='Erase'){let i=nearest(a,p,1,1),j=(t.d.branches||[]).findIndex(br=>nearest(br.pts,p,.8)>=0);if(j>=0){t.d.branches.splice(j,1);t.set=null}else if(i>=0)a.splice(i,1)}
+else if(tool==='Junction')junction(p)
+else if(tool==='Track'){let best=1.2,ix=-1;for(let i=0;i<500;i++){let d=t.path.getPoint(i/500).distanceTo(p);if(d<best){best=d;ix=Math.floor(i*t.d.points.length/500)}}if(ix>=0&&t.d.points.length<100){t.d.points.splice(ix+1,0,[p.x,p.z]);for(let br of t.d.branches||[]){if(br.a>ix)br.a++;if(br.b>ix)br.b++}}}
+else a.push([tool,p.x,p.z,+$('propSize').value||.65]);build(t);markers();save();updateHud();preview(e)}
 cv.onwheel=e=>{if(view==='Explore')free.y=clamp(free.y+e.deltaY*.006,.23,11);else dist=clamp(dist*Math.exp(e.deltaY*.001),2.35,100)}
 window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='range')return
  if(mode==='Hall'&&e.key.toLowerCase()==='e'&&!e.repeat){act(aimed());return}
@@ -1572,7 +1728,7 @@ window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='ra
  keys[e.key.toLowerCase()]=true};window.onkeyup=e=>keys[e.key.toLowerCase()]=false;window.onblur=()=>keys={}
 cv.style??={}
 cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}
-cv.onpointerleave=()=>{if(mode==='Hall'&&!drag)highlight(null)}
+cv.onpointerleave=()=>{ghost.visible=false;if(mode==='Hall'&&!drag)highlight(null)}
 const shade=document.createElement('div');shade.className='lens';document.body.append(shade)
 let last=performance.now()
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
@@ -1582,9 +1738,10 @@ carpark.visible=outside;doors.visible=pads.visible=mode==='Hall'&&!outside
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
+let wide=roomScale(room);warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
 for(let q of tables){
  q.g.visible=mode==='Hall'?hallFor(q.num)===room:q===t
- if(!paused)advance(q,dt)
+ if(!paused){advance(q,dt);setPoints(q)}
  if(q.g.visible){runTrain(q);puff(q,paused?0:dt)}
 }
 if(!paused)stepCrowd(dt)
