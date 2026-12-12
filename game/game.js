@@ -34,19 +34,125 @@ function resize(){let list=grades();gov.grade=Math.min(gov.grade,list.length-1);
 render.autoClear=false;render.setClearColor(0x9fbaca);scene.fog=new T.FogExp2(0xb7c3b5,.024)
 let sky=new T.HemisphereLight(0xfff8e6,0xa2aabb,1.75),sun=new T.DirectionalLight(0xffefd2,2.24)
 sun.position.set(-11,18,9);scene.add(sun.target);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-15,right:15,bottom:-15,top:15,far:55});sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.005;sun.shadow.bias=-.000095;render.shadowMap.enabled=true;render.shadowMap.type=T.PCFSoftShadowMap;scene.add(sky,sun)
-const shapes=[new T.BoxGeometry(),new T.CylinderGeometry(.5,.5,1,16),new T.ConeGeometry(.5,1,9),new T.DodecahedronGeometry(.5)], mat=new T.MeshStandardMaterial({roughness:.78,flatShading:true}),dummy=new T.Object3D
+// A lumpy ball for foliage and rocks on a table, shaded smoothly. The coarse one is for scrub, which is small and plentiful.
+function clumpShape(detail){
+ let g=new T.IcosahedronGeometry(.5,detail),p=g.attributes.position,v=new T.Vector3,n=[]
+ for(let i=0;i<p.count;i++){
+  v.fromBufferAttribute(p,i);let u=v.clone().normalize()
+  // The same point on the ball always moves the same way, so the faces that share it stay joined.
+  let k=1+.2*Math.sin(u.x*9.1+u.y*5.3)*Math.cos(u.z*7.7-u.y*3.1)
+  p.setXYZ(i,v.x*k,v.y*k,v.z*k);n.push(u.x,u.y,u.z)
+ }
+ g.setAttribute('normal',new T.Float32BufferAttribute(n,3));return g
+}
+const shapes=[new T.BoxGeometry(),new T.CylinderGeometry(.5,.5,1,16),new T.ConeGeometry(.5,1,9),new T.DodecahedronGeometry(.5),clumpShape(1),clumpShape(0)], mat=new T.MeshStandardMaterial({roughness:.78,flatShading:true}),dummy=new T.Object3D
 let batch,root,seed=1
+// Scenery on a table is drawn more like a real model than the room round it. While scenic is set, every part goes through
+// a skin: a material that lays a fine detail picture over the part's own colour, sized in table units so it never stretches.
+// skin names the picture for the next parts, or is left null for it to be chosen from the part's shape and colour.
+let scenic=false,skin=null,batch2={}
+const PLAIN=0,LEAF=1,BRICK=2,STONE=3,ROOF=4,BARK=5,WATER=6
+// How many table units one repeat of each picture covers, across and up.
+const skinSize=[[1.1,1.1],[.7,.7],[.54,.38],[1,.75],[.6,.42],[.35,.9],[1.6,1.6]]
+function skinPicture(kind){
+ let c=document.createElement('canvas'),S=256;c.width=c.height=S
+ let b=c.getContext('2d'),keep=seed;seed=4201+kind*77
+ const grey=(v,a=1)=>'rgba('+[v,v,v].map(Math.round).join()+','+a+')'
+ // Mid grey leaves a part's colour as it is. Lighter and darker marks lift and soil it.
+ b.fillStyle=grey(128);b.fillRect(0,0,S,S)
+ const dabs=(n,size,spread,a)=>{for(let i=0;i<n;i++){b.fillStyle=grey(128+(rnd()*2-1)*spread,a);let w=size*(.4+rnd()),h=size*(.4+rnd());b.fillRect(rnd()*S-w/2,rnd()*S-h/2,w,h)}}
+ if(kind===PLAIN){dabs(60,60,26,.3);dabs(5000,2.5,34,.5)}
+ if(kind===LEAF){dabs(60,30,40,.3);dabs(3200,6,85,.6);dabs(6000,2.6,110,.55)}
+ if(kind===BRICK){
+  b.fillStyle=grey(176);b.fillRect(0,0,S,S)
+  for(let row=0;row<16;row++)for(let i=-1;i<8;i++){b.fillStyle=grey(104+rnd()*44);b.fillRect((i+(row%2)/2)*32+1.5,row*16+1.5,29,13)}
+  dabs(40,50,30,.22);dabs(2500,2.2,30,.35)
+ }
+ if(kind===STONE){
+  dabs(70,60,34,.35)
+  for(let row=0;row<4;row++){b.fillStyle=grey(92,.5);b.fillRect(0,row*64,S,2);for(let i=0;i<3;i++){b.fillRect((i+(row%2)/2)*86,row*64,2,64)}}
+  dabs(4000,2.5,30,.45)
+  // Rain streaks run down the face.
+  for(let i=0;i<26;i++){b.fillStyle=grey(84,.16);b.fillRect(rnd()*S,rnd()*S,2+rnd()*5,40+rnd()*90)}
+ }
+ if(kind===ROOF){
+  for(let row=0;row<8;row++){
+   for(let i=-1;i<6;i++){b.fillStyle=grey(108+rnd()*46);b.fillRect((i+(row%2)/2)*43,row*32,42,32)}
+   b.fillStyle=grey(60,.75);b.fillRect(0,row*32,S,3)
+   for(let i=0;i<7;i++){b.fillStyle=grey(70,.6);b.fillRect((i+(row%2)/2)*43,row*32,1.5,32)}
+  }
+  dabs(3000,2.4,28,.4)
+ }
+ if(kind===BARK){for(let i=0;i<420;i++){b.fillStyle=grey(128+(rnd()*2-1)*70,.5);b.fillRect(rnd()*S,rnd()*S,1.5+rnd()*4,30+rnd()*120)}}
+ // Still water: long soft ripples across a dark surface.
+ if(kind===WATER)for(let i=0;i<260;i++){b.fillStyle=grey(128+(rnd()*2-1)*46,.35);b.fillRect(rnd()*S,rnd()*S,20+rnd()*70,1.5+rnd()*3)}
+ seed=keep
+ let tx=new T.CanvasTexture(c);tx.colorSpace=T.NoColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=4
+ return tx
+}
+const skins=new Map
+function skinMat(kind,boxy){
+ let key=kind*2+ +boxy
+ if(!skins.has(key)){
+  let m=new T.MeshStandardMaterial(kind===WATER?{roughness:.16,metalness:.25}:{roughness:kind===LEAF?.96:.86}),detail=skinPicture(kind),[sx,sy]=skinSize[kind]
+  if(boxy)m.defines={BOXY:''}
+  m.onBeforeCompile=sh=>{
+   sh.uniforms.detail={value:detail};sh.uniforms.detailScale={value:new T.Vector2(1/sx,1/sy)}
+   // A box takes the picture flat on each face, with courses level across boxes stacked on each other.
+   // Round shapes take it on a slant, so it has no seam.
+   sh.vertexShader='varying vec2 vDetail;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+#ifdef USE_INSTANCING
+ mat3 skinM=mat3(instanceMatrix);vec3 lp=position*vec3(length(skinM[0]),length(skinM[1]),length(skinM[2])),at=instanceMatrix[3].xyz;
+ #ifdef BOXY
+ vec3 an=abs(normal);
+ vDetail=an.y>.7?lp.xz+at.xz:an.x>an.z?vec2(lp.z+at.z,lp.y+at.y):vec2(lp.x+at.x,lp.y+at.y);
+ #else
+ vDetail=vec2(lp.x+lp.y*.6+at.x,lp.z+lp.y*.8+at.z);
+ #endif
+#else
+ vDetail=position.xz;
+#endif`)
+   sh.fragmentShader='uniform sampler2D detail;uniform vec2 detailScale;varying vec2 vDetail;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb*=texture2D(detail,vDetail*detailScale).rgb*2.;')
+  }
+  m.customProgramCacheKey=()=>'skin'+ +boxy
+  skins.set(key,m)
+ }
+ return skins.get(key)
+}
+const toned=new T.Color,hsl={}
+// The picture for a part that was not given one: leaves on green lumps, brick or stone on walls, slates on sloping slabs.
+function guessSkin(type,w,h,d,rx,rz){
+ let {h:hue,s:sat,l}=hsl
+ if(hue>.16&&hue<.46&&sat>.18&&Math.min(w,h,d)>=.1&&(type>1||h>.1))return LEAF
+ if(type)return PLAIN
+ if((rx||rz)&&Math.min(w,h,d)<.16&&Math.max(w,d)>.5&&l<.5)return ROOF
+ if(!rx&&!rz&&h>=.4&&Math.max(w,d)>=.6&&Math.min(w,d)>=.25){
+  if((hue<.1||hue>.97)&&sat>.25&&sat<.72&&l>.28&&l<.62)return BRICK
+  if(sat<.5&&l>.5)return STONE
+ }
+ return PLAIN
+}
 // On a table larger than the first hall's, the station and its furniture move out with the track. lift is that distance,
 // applied to anything built in the station's strip of the table while it is set.
 let lift=0
 const lifted=(x,z)=>lift&&z>1.9&&z<4.75&&Math.abs(x)<6.6?z+lift:z
 function rnd(){return (seed=seed*16807%2147483647)/2147483647}
-function begin(parent,x=0,y=0,z=0){root=new T.Group;parent.add(root);root.position.set(x,y,z);batch=shapes.map(()=>[]);return root}
+function begin(parent,x=0,y=0,z=0){root=new T.Group;parent.add(root);root.position.set(x,y,z);batch=shapes.map(()=>[]);batch2={};return root}
 // While a placed model is drawn, turn holds its centre, its angle and its scale, and every part is drawn through it.
 let turn=null
 function spun(x,z){let dx=(x-turn.x)*turn.k,dz=(z-turn.z)*turn.k;return [turn.x+dx*turn.c+dz*turn.s,turn.z-dx*turn.s+dz*turn.c]}
-function box(x,y,z,w,h,d,c,ry=0,type=0,rx=0,rz=0){if(turn){[x,z]=spun(x,z);y*=turn.k;w*=turn.k;h*=turn.k;d*=turn.k;ry+=turn.a}z=lifted(x,z);dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix();batch[type].push([dummy.matrix.clone(),new T.Color(c)])}
-function finish(){batch.forEach((arr,i)=>{if(!arr.length)return;let m=new T.InstancedMesh(shapes[i],mat,arr.length);arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=m.castShadow=true;root.add(m)})}
+function box(x,y,z,w,h,d,c,ry=0,type=0,rx=0,rz=0){if(turn){[x,z]=spun(x,z);y*=turn.k;w*=turn.k;h*=turn.k;d*=turn.k;ry+=turn.a}z=lifted(x,z);dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix()
+ if(!scenic){batch[type].push([dummy.matrix.clone(),new T.Color(c)]);return}
+ // On a table the bright colours of the room are toned down, greens most of all, and faceted lumps become smooth ones, fine for large and coarse for small.
+ toned.set(c).getHSL(hsl);let green=hsl.h>.16&&hsl.h<.46
+ let kind=skin??guessSkin(type,w,h,d,rx,rz),key=(type===3?Math.max(w,h,d)>.8?4:5:type)+':'+kind
+ ;(batch2[key]??=[]).push([dummy.matrix.clone(),new T.Color().setHSL(hsl.h,hsl.s*(green?.72:.84),hsl.l*(green?.86:.95))])}
+function finish(){batch.forEach((arr,i)=>{if(!arr.length)return;let m=new T.InstancedMesh(shapes[i],mat,arr.length);arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=m.castShadow=true;root.add(m)})
+ for(let key in batch2){
+  let arr=batch2[key],[type,kind]=key.split(':').map(Number),m=new T.InstancedMesh(shapes[type],skinMat(kind,type===0),arr.length)
+  arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=m.castShadow=true;root.add(m)
+ }
+}
 function clear(g){g.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.userData.mist){o.material.dispose()}else if(o.userData.part||o.userData.ground){o.geometry.dispose()}else if(o.material?.map){o.material.map.dispose();o.material.dispose();o.geometry.dispose()}});g.clear()}
 function sign(txt,x,y,z,w,h,bg='#123262',fg='#fff',ang=0){if(turn){[x,z]=spun(x,z);y*=turn.k;w*=turn.k;h*=turn.k;ang+=turn.a}z=lifted(x,z);let c=document.createElement('canvas');c.width=768;c.height=144;let ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,768,144);ctx.strokeStyle=fg;ctx.lineWidth=4;ctx.strokeRect(7,7,754,130);ctx.fillStyle=fg;ctx.font='bold '+(txt.length>22?55:92)+'px Arial';ctx.textAlign='center';ctx.fillText(txt,384,txt.length>22?93:106,710);let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,side:T.DoubleSide}));root.add(m);m.position.set(x,y,z);m.rotation.y=ang}
 const wallTurn={rear:0,front:Math.PI,left:Math.PI/2,right:-Math.PI/2}
@@ -128,8 +234,8 @@ for(let i of [1,2,4,5]){
  defaults[i]=d
 }
 function waterway(t){
- const water=0x427f88
- box(-5.29,.006,0,2.47,.034,2*HZ-.035,water)
+ const water=0x3d6468
+ skin=WATER;box(-5.29,.006,0,2.47,.034,2*HZ-.035,water);skin=null
  for(let j=0;j<106;j++){
   let z=rnd()*(2*HZ-.24)-(HZ-.12)
   box(-6.26+rnd()*1.852,.024,z,.04+.242*rnd(),.003,.009+rnd()*.019,j%2?0x72a8a7:0x3c7178,rnd()*.33)
@@ -1069,11 +1175,11 @@ function prop(kind,x,z,h,name,rot=0,k=1){
   for(let a of [-1,1])for(let b of [-1,1])box(x+a*.3,.5,z+b*.3,.07,1,.07,iron)
   box(x,1.25,z,.95,.6,.95,0x6b4a2c,0,1);box(x,1.58,z,1,.06,1,charcoal,0,1);box(x+.6,.95,z,.5,.06,.06,iron)
  }
- if(kind==='Pine'){box(x,.2,z,.1,.4,.1,oak);for(let i=0;i<4;i++)box(x,.5+i*.3,z,.8-i*.17,.5,.8-i*.17,0x2e5d47,i,2)}
- if(kind==='Bush')for(let i=0;i<3;i++)box(x+.18*Math.sin(i*2.1),.18,z+.18*Math.cos(i*2.1),.42,.36,.42,[0x47713d,0x547d41,0x3f6b3a][i],i,3)
+ if(kind==='Pine'){box(x,.25,z,.09,.5,.09,barkShades[1],0,1);for(let i=0;i<5;i++)box(x,.42+i*.25,z,.85-i*.15,.48-i*.03,.85-i*.15,new T.Color(0x35522f).multiplyScalar(.7+i*.09).getHex(),i*1.3,2)}
+ if(kind==='Bush')for(let i=0;i<4;i++)box(x+.17*Math.sin(i*1.7),.17+(i%2)*.06,z+.17*Math.cos(i*1.7),.4,.34,.4,leafShades[i],i,4)
  if(kind==='Flower bed'){box(x,.03,z,1,.06,.6,0x6b4a2c);for(let i=0;i<10;i++)box(x-.4+(i%5)*.2,.1,z-.15+Math.floor(i/5)*.3,.1,.1,.1,[0xdd432f,0xffdd72,0xd9d2c0,0x8a4a6b][i%4],0,3)}
  if(kind==='Rock'){box(x,.16,z,.6,.36,.5,0x8c8f8a,.4,3);box(x+.3,.1,z+.15,.34,.22,.3,0x7b7f7a,1,3)}
- if(kind==='Pond'){box(x,.012,z,2.2,.02,1.5,0x439ca9,0,1);for(let i=0;i<4;i++)box(x+.9*Math.cos(i*1.7),.14,z+.6*Math.sin(i*1.7),.05,.28,.05,0x66883b)}
+ if(kind==='Pond'){let was=skin;skin=WATER;box(x,.012,z,2.2,.02,1.5,0x3d6468,0,1);skin=was;for(let i=0;i<4;i++)box(x+.9*Math.cos(i*1.7),.14,z+.6*Math.sin(i*1.7),.05,.28,.05,0x66883b)}
  if(kind==='Signal'){
   box(x,.6,z,.05,1.2,.05,ivory,0,1);box(x,1.1,z+.04,.16,.36,.08,charcoal);box(x,.5,z-.07,.1,1,.02,iron)
   box(x,1.2,z+.09,.07,.07,.02,0xc6271d,0,1,pi/2);box(x,1.02,z+.09,.07,.07,.02,0x3fae5a,0,1,pi/2)
@@ -2086,9 +2192,32 @@ function fit(){
 // A large table saved before layouts grew, and still on its stock track, grows now.
 for(let d of data)if(d.bay>4&&d.lift==null&&!d.branches?.length&&JSON.stringify(d.points)===JSON.stringify(defaults[d.preset??d.style]?.points))growBoard(d,d.bay)
 const tables=data.map(createTable),free=new V()
-function tree(x,z,h=1.6){box(x,h*.18,z,.13,h*.39,.13,oak);let col=[0x427549,0x2e6852,0x66883b,0x769931][Math.floor(rnd()*4)]
-if(rnd()<.45)for(let i=0;i<3;i++)box(x,h*(.45+i*.16),z,h*(.61-i*.11),h*.59,h*(.61-i*.11),col,i,2)
-else for(let i=0;i<5;i++)box(x+.21*Math.sin(i*3),h*(.55+rnd()*.27),z+.24*Math.cos(i*3),h*.57,h*.55,h*.58,col,i,3)}
+// A tree as a modeller makes one: a tapering trunk with a couple of boughs and a crown of foliage clumps, darker underneath.
+// Small ones are scrub. About two in five are conifers.
+const leafShades=[0x4a6a34,0x3d5c30,0x587338,0x66793a,0x35522f],barkShades=[0x5a4a3c,0x4c4036,0x6a5a48]
+function tree(x,z,h=1.6){
+ let was=skin,bark=barkShades[Math.floor(rnd()*3)],col=new T.Color(leafShades[Math.floor(rnd()*5)])
+ const shade=k=>col.clone().multiplyScalar(k).getHex()
+ if(h<.6){
+  skin=LEAF;for(let i=0;i<2;i++)box(x+(rnd()-.5)*h*.5,h*(.28+i*.12),z+(rnd()-.5)*h*.5,h*(.9-i*.25),h*(.6+rnd()*.25),h*(.9-i*.25),shade(.85+rnd()*.3),rnd()*6,5)
+  skin=was;return
+ }
+ if(rnd()<.4){
+  skin=BARK;box(x,h*.3,z,h*.07,h*.6,h*.07,bark,0,1)
+  skin=LEAF;for(let i=0;i<5;i++)box(x,h*(.3+i*.15),z,h*(.62-i*.11),h*(.42-i*.03),h*(.62-i*.11),shade(.62+i*.09),rnd()*6,2)
+  skin=was;return
+ }
+ skin=BARK;box(x,h*.24,z,h*.085,h*.48,h*.085,bark,0,1)
+ for(let i=0;i<3;i++){let a=i*2.1+rnd(),lean=.55+rnd()*.25;box(x+Math.sin(a)*h*.1,h*.5,z+Math.cos(a)*h*.1,h*.035,h*.3,h*.035,bark,a,0,lean)}
+ skin=LEAF
+ box(x,h*.74,z,h*.62,h*.5,h*.62,shade(1),rnd()*6,4)
+ for(let i=0;i<5;i++){
+  let a=i*1.257+rnd()*.6,r=h*(.2+rnd()*.1),y=h*(.56+rnd()*.2),size=h*(.4+rnd()*.14)
+  box(x+Math.sin(a)*r,y,z+Math.cos(a)*r,size,size*(.75+rnd()*.2),size,shade(.72+(y/h-.56)*1.6+rnd()*.12),rnd()*6,4)
+ }
+ box(x+(rnd()-.5)*h*.12,h*.96,z+(rnd()-.5)*h*.12,h*.36,h*.3,h*.36,shade(1.16),rnd()*6,4)
+ skin=was
+}
 function house(x,z,f=1,w=1.65,d=1.2){let h=.85*f;box(x,h/2,z,w,h,d,[0xb46748,0xe1bd86,0xf6e3c1][Math.floor(rnd()*3)])
 for(let a of [-1,1]){box(x,h+.18,z+a*d*.25,w+.14,.09,d*.64,0x934733,0,0,a*.53)
 for(let j=0;j<f;j++)for(let s of [-1,1]){box(x+s*w*.27,.48+j*.85,z+a*d*.505,.32,.4,.045,ivory);box(x+s*w*.27,.48+j*.85,z+a*d*.52,.26,.34,.04,glass)}}
@@ -2508,23 +2637,32 @@ function runTrain(q){
 function terrainTexture(kind){
  let canvas=document.createElement('canvas');canvas.width=canvas.height=512
  let b=canvas.getContext('2d')
- b.fillStyle=kind?'#888174':'#94ae54';b.fillRect(0,0,512,512)
- for(let i=0;i<65536;i++){
-  let x=rnd()*512,y=rnd()*512
-  if(i<768){
-   b.fillStyle=i%2?'#c4b3510a':'#365b2210';b.fillRect(x,y,50*rnd(),50*rnd())
+ b.fillStyle=kind===2?'#b9aa80':kind?'#7d766b':'#6f8246';b.fillRect(0,0,512,512)
+ if(kind===2){
+  // Dry ground: pale sand with darker damp patches, grit and a few tufts.
+  for(let i=0;i<300;i++){b.fillStyle=['#a3946c22','#c9bb9020','#8f85621c','#7f84501a'][i%4];let w=30+rnd()*90,h=24+rnd()*70;b.fillRect(rnd()*512-w/2,rnd()*512-h/2,w,h)}
+  for(let i=0;i<40000;i++){b.fillStyle=['#8d7f5e50','#d6c9a048','#6f664e40','#a89a7240','#66703c30'][i%5];b.fillRect(rnd()*512,rnd()*512,1+rnd()*1.6,1+rnd()*1.6)}
+ }else if(!kind){
+  // Static grass is never one green: darker and lusher patches, dry straw and a little bare earth, then the fibres.
+  for(let i=0;i<340;i++){
+   b.fillStyle=['#4f6a3324','#5f7a3a26','#8c8a4d20','#7a6c4a1c','#3f5a2c20','#93a05218'][i%6]
+   let w=30+rnd()*90,h=24+rnd()*70;b.fillRect(rnd()*512-w/2,rnd()*512-h/2,w,h)
   }
-  b.fillStyle=(kind?['#6459489b','#beb5a2b2','#5b504cb3','#918579','#a6a29c']:['#afbf5d32','#426c2145','#f9ed8548','#2d5c2423','#9c9e4229'])[i%5]
-  b.fillRect(x,y,kind?rnd()*6:1.6,kind?rnd()*6:rnd()*5)
+  for(let i=0;i<52000;i++){
+   b.fillStyle=['#8fa0503a','#3c5a2650','#b7b06a34','#2f4d2430','#77803c38','#5e7a3440'][i%6]
+   b.fillRect(rnd()*512,rnd()*512,1.4,1+rnd()*4)
+  }
+ }else for(let i=0;i<65536;i++){
+  b.fillStyle=['#5c5245a0','#aca394a8','#4f4642b3','#857a6e','#989389'][i%5]
+  b.fillRect(rnd()*512,rnd()*512,rnd()*6,rnd()*6)
  }
  let tx=new T.CanvasTexture(canvas);tx.colorSpace=T.SRGBColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=8
- if(!kind)tx.repeat.set(5,3)
+ if(kind!==true&&kind!==1)tx.repeat.set(5,3)
  return tx
 }
-const turf=new T.MeshStandardMaterial({map:terrainTexture(false),roughness:1}),ballast=new T.MeshStandardMaterial({map:terrainTexture(true),roughness:1})
+const turf=new T.MeshStandardMaterial({map:terrainTexture(false),roughness:1}),sand=new T.MeshStandardMaterial({map:terrainTexture(2),roughness:1}),ballast=new T.MeshStandardMaterial({map:terrainTexture(true),roughness:1})
 function soil(style){
- if(style===2)return
- let m=new T.Mesh(new T.PlaneGeometry(2*HX-.05,2*HZ-.05,4*HX,4*HZ),turf);m.rotation.x=-pi/2;m.position.y=.002;m.userData.ground=true;m.receiveShadow=true;root.add(m)
+ let m=new T.Mesh(new T.PlaneGeometry(2*HX-.05,2*HZ-.05,4*HX,4*HZ),style===2?sand:turf);m.rotation.x=-pi/2;m.position.y=.002;m.userData.ground=true;m.receiveShadow=true;root.add(m)
 }
 // Sleepers, rails and ballast along a run of [point, tangent] pairs spaced a sleeper apart.
 function lay(t,run,lift){
@@ -2617,7 +2755,7 @@ function station(name){
   if(i%3===0)box(x+.063,.412,z,.042,.069,.099,oak)
  }
 }
-function build(t){dimensions(t);HX=t.hx;HZ=t.hz;let {g,d}=t;t.haz=t.report=null;if(t.mark)g.remove(t.mark);if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,2*HX,.59,2*HZ,oak);box(0,-.068,0,2*HX-.04,.12,2*HZ-.04,d.style===2?0xc0b377:0x91b855)
+function build(t){dimensions(t);HX=t.hx;HZ=t.hz;let {g,d}=t;t.haz=t.report=null;if(t.mark)g.remove(t.mark);if(t.fleet)g.remove(t.fleet);clear(g);seed=287+d.style;begin(g);box(0,-.32,0,2*HX,.59,2*HZ,oak);box(0,-.068,0,2*HX-.04,.12,2*HZ-.04,d.style===2?0xb3a67a:0x6f8246)
 for(let a of [-1,1])for(let b of [-1,1])box(a*(HX-1),-1.8,b*(HZ-1),.4,2.5,.4,oak)
 // The control box on the front of the table: click it in the hall to drive the train.
 {let x=ctlX(HX),z=HZ+.42
@@ -2626,6 +2764,7 @@ for(let a of [-1,1])for(let b of [-1,1])box(a*(HX-1),-1.8,b*(HZ-1),.4,2.5,.4,oak
  box(x+.62,.1,z-.15,.14,.08,.14,0x58c96b,0,1);box(x+.62,.1,z+.15,.14,.08,.14,0xffc455,0,1)
  sign('DRIVE',x,-.22,z+.41,1.5,.3,'#102e31','#fbd88e')}
 boardRim(d,t.num)
+scenic=true
 soil(d.style);track(t);wireRun(t)
 if(!d.blank&&d.water)waterway(t)
 if(!d.blank&&d.tunnel)ridge(t)
@@ -2638,10 +2777,10 @@ lift=0
 if(!d.style){brooke(0,-1.25,1)
 box(0,.018,1,14,.035,1.64,0x62676b)
 for(let i=-6;i<=6;i++)box(i,.04,1,.44,.02,.04,ivory)
-box(-3,.51,1.29,1.64,.93,.56,0xc5201c);for(let i=0;i<5;i++)for(let y of [.36,.78])box(-3.6+i*.3,y,1.58,.23,.22,.035,glass)
+skin=PLAIN;box(-3,.51,1.29,1.64,.93,.56,0xc5201c);skin=null;for(let i=0;i<5;i++)for(let y of [.36,.78])box(-3.6+i*.3,y,1.58,.23,.22,.035,glass)
 for(let x of [-3.55,-2.45])box(x,.14,1.58,.29,.09,.29,charcoal,0,1,pi/2)}
-if(d.style===2&&!d.water)box(0,.01,-1.2,10,.04,4,0x439ca9,0,1)
-if(d.style===3)for(let i=-3;i<=3;i++)box(i*1.65,.4,-1,1.55,.8,.85,i%2?0x934627:0x286589)
+if(d.style===2&&!d.water){skin=WATER;box(0,.01,-1.2,10,.04,4,0x3d6468,0,1);skin=null}
+if(d.style===3){skin=PLAIN;for(let i=-3;i<=3;i++)box(i*1.65,.4,-1,1.55,.8,.85,i%2?0x934627:0x286589);skin=null}
 for(let x of [-6,-4,4,6])if(d.style===0)house(x,-2,2)
 for(let side of sides)for(let j=0;j<12;j++){
  let x=side*(6.83+.699*rnd()),z=2.95*rnd()-.96
@@ -2652,7 +2791,7 @@ for(let j=0;j<Math.round(1.25*HX*HZ);j++){let x=rnd()*(2*HX-1)-(HX-.5),z=rnd()*(
 for(let o of d.items){let [kind,x,z,h,w,l]=o;if(!flat.includes(kind))prop(kind,x,z,h,d.name,w||0,clamp(l||1,.4,2.5))
 if(kind==='block')box(x,h/2,z,w,h,l,0xc2aa87)
 if(kind==='road'||kind==='rail')line(new V(x,0,z),new V(h,0,w),.023,kind==='road'?.18:.084,.025,kind==='road'?0x656e74:0x493631)}
-finish()
+finish();scenic=false
  const fingerprint=[d.gauge,d.paint,d.count,d.stock].join()
  if(t.fleetKey!==fingerprint){
   if(t.fleet)clear(t.fleet)
