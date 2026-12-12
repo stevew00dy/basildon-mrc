@@ -130,7 +130,18 @@ let wide=structuredClone(big.d);wide.points[0]=[15,8];wide.items.push(['Tree',15
 assert(wide.points.every(([x,z])=>Math.abs(x)<=11.4&&Math.abs(z)<=6.4));assert.equal(wide.items.filter(o=>o[0]==='Tree').length,1)
 select(0);chance=()=>.5;book(2);let far=0
 for(let i=0;i<3200;i++){tick(.05);stepCrowd(.05);for(let p of crowd){inHall(p);far+=p.room===2}}
-assert(far>500&&!ledger.event,'second hall crowd '+far)
+assert(far>500&&!ledger.event,'second hall crowd '+far);assert(ledger.donations>0&&ledger.donations<400)
+// A ticket shows its price over the visitor who paid it, and a family of four comes in on one ticket.
+crowd.length=0;admit('families');assert.deepEqual(crowd.map(p=>p.fee),[20,undefined,undefined,undefined]);assert(new Set(crowd.map(p=>p.room)).size===1)
+admit('kids');admit('adults');assert.deepEqual(crowd.slice(4).map(p=>p.fee),[5,8])
+setMode('Hall');enter(crowd[5].room);walk.set(0,2.32,0);drawCrowd()
+assert(labels.some(m=>m.visible&&m.material.map===labelMap('+£8')&&m.position.y>2))
+stepCrowd(3.1);drawCrowd();assert(labels.every(m=>!m.visible));crowd.length=0
+// Donations wait in the box in Hall 1 until it is clicked.
+enter(1);ledger.donations=0;let funds=ledger.cash;act('pot');assert.equal(ledger.cash,funds)
+ledger.donations=7;loop(last+16);assert(pot.visible&&potShown===7);act('pot');assert.deepEqual([ledger.cash,ledger.donations],[funds+7,0])
+walk.set(9,2.32,-20);yaw=0;pitch=.25;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'pot')
+assert.equal(parseLedger({...ledger,donations:undefined}).donations,0);assert.equal(parseLedger({...ledger,donations:12.5}).donations,12)
 // A model shows the ground it will cover before it is placed.
 let f=footprint('House',.65);assert(f[2]-f[0]>1.5&&f[2]-f[0]<2.3&&f[3]-f[1]>1&&f[3]-f[1]<2)
 assert(footprint('Eiffel Tower',1.1)[2]>footprint('Eiffel Tower',.2)[2]*2)
@@ -164,7 +175,7 @@ for(let want of ['0','1']){
 }
 for(let q of tables)runTrain(q)
 scene.updateMatrixWorld();scene.traverse(o=>{if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('matrix')})
-console.log('Presets, gauges, engine views, editing, backup, migration, validation, large tables, outlines and junctions passed')
+console.log('Presets, gauges, engine views, editing, backup, migration, validation, large tables, tickets, donations, outlines and junctions passed')
 let total=0,tris=0,count=0
 scene.traverse(o=>{
  if(!o.isMesh)return

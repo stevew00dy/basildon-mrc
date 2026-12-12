@@ -209,7 +209,7 @@ function setPoints(q){
  q.distance=near(q.distance)/w.k*w.len;q.set=key;q.rail=w.c;q.railLen=w.len;q.want=null
 }
 const appeal=()=>data.reduce((sum,d)=>sum+rating(d),0)
-function blankLedger(){return {cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,receipt:'Hold your first open day to earn ticket income.',paused:false}}
+function blankLedger(){return {cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 function parseLedger(v){
  if(v==null)return blankLedger()
@@ -223,7 +223,7 @@ function parseLedger(v){
    Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80)})
   }
  }
- return {...blankLedger(),...v,event,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ return {...blankLedger(),...v,event,donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
@@ -248,10 +248,11 @@ function turnout(type,luck=1){
  let bonus=Math.min(10,ledger.shows)+(new Set(data.map(d=>d.gauge)).size-1)*(type===2?3:1)
  return tally({adults:Math.floor((5+4*n+bonus)*a*draw),kids:Math.floor((2+n)*k*draw),families:Math.floor((1+n)*f*draw)})
 }
+const ticket={adults:8,kids:5,families:20}
 // Tickets and takings once the given share of an event's visitors has arrived.
 function tally(ev,share=1){
  let adults=Math.floor(ev.adults*share),kids=Math.floor(ev.kids*share),families=Math.floor(ev.families*share)
- return {adults,kids,families,visitors:adults+kids+families*4,gross:8*adults+5*kids+20*families}
+ return {adults,kids,families,visitors:adults+kids+families*4,gross:ticket.adults*adults+ticket.kids*kids+ticket.families*families}
 }
 // Visitors arrive over the first three quarters of the opening hours.
 function arrivedShare(ev){let u=clamp((ledger.minute-ev.at)/((ev.end-ev.at)*.75),0,1);return u*u*(3-2*u)}
@@ -623,6 +624,27 @@ function createTable(d){
 const pads=new T.Group,doors=new T.Group,carpark=new T.Group
 scene.add(pads,doors,carpark)
 const hallPrice=800
+// The donations box stands by the far wall of Hall 1 and shows what is waiting to be collected.
+const pot=new T.Group,potFace=document.createElement('canvas'),potMap=new T.CanvasTexture(potFace)
+potFace.width=512;potFace.height=256;potMap.colorSpace=T.SRGBColorSpace;scene.add(pot)
+let potShown=-1
+function makePot(){
+ begin(pot)
+ box(9,-.78,-27.1,2.3,4.56,.16,0x143d3d)
+ box(9,-.6,-26.65,1.5,1.7,.7,0xa8322a)
+ box(9,.3,-26.65,1.62,.14,.82,0xe3cf9f)
+ box(9,.39,-26.65,.8,.05,.12,0x1a1a1a)
+ box(9,-.6,-26.29,.55,.55,.03,0xeec465,0,1,pi/2)
+ box(9,-2.25,-26.65,.3,1.62,.3,charcoal)
+ finish()
+ let m=new T.Mesh(new T.PlaneGeometry(2.1,1.05),new T.MeshBasicMaterial({map:potMap}));m.position.set(9,.98,-27.01);pot.add(m)
+}
+function potSign(){
+ if(potShown===ledger.donations)return
+ potShown=ledger.donations
+ let c=potFace.getContext('2d');c.fillStyle='#0d3434';c.fillRect(0,0,512,256);c.strokeStyle=c.fillStyle='#ffe1a0';c.lineWidth=8;c.strokeRect(10,10,492,236)
+ c.textAlign='center';c.font='bold 62px Arial';c.fillText('DONATIONS',256,92,460);c.font='900 110px Arial';c.fillText(money(potShown),256,208,460);potMap.needsUpdate=true
+}
 function door(z,label,exterior=false){
  let dir=z<0?1:-1
  if(exterior)dir=1
@@ -731,7 +753,7 @@ function aimed(e){
  }
  if(room){
   test(0,doorZ(room)-.07,4,5.28,.4,'front')
-  if(room===1)test(0,.07-doorZ(1),4,5.28,.4,'rear')
+  if(room===1){test(0,.07-doorZ(1),4,5.28,.4,'rear');test(9,-26.7,1.2,1.5,.5,'pot')}
   for(let n=room*4-3;n<=room*4;n++){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
@@ -754,6 +776,12 @@ function act(key){
  if(typeof key==='number'){
   let i=data.findIndex(d=>d.bay===key)
   return i<0?offer(key):select(i)
+ }
+ if(key==='pot'){
+  let sum=ledger.donations
+  if(!sum)return notice('The donations box is empty')
+  ledger.cash+=sum;ledger.earned+=sum;ledger.donations=0;save();updateHud()
+  return notice('Collected '+money(sum)+' from the donations box')
  }
  if(key==='rear'&&room===1)return extended?enter(2):offer(9)
  if(key==='front')return room===0?enter(1):room===1?enter(0,true):enter(1,true)
@@ -1493,7 +1521,18 @@ for(let m of [bodies,heads]){
  for(let i=0;i<m.count;i++)m.setColorAt(i,new T.Color(0xffffff))
  m.count=0;m.frustumCulled=false;m.castShadow=true;scene.add(m)
 }
-let spawnKey=null,spawned=0,spawnWait=0
+let spawnKey=null,sold=null,arrivals=[],spawnWait=0
+// The price of a ticket floats above the visitor who has just paid it.
+const labelMaps=new Map
+function labelMap(text){
+ if(!labelMaps.has(text)){
+  let c=document.createElement('canvas');c.width=256;c.height=128
+  let ctx=c.getContext('2d');ctx.font='900 92px Arial';ctx.textAlign='center';ctx.lineJoin='round';ctx.lineWidth=16;ctx.strokeStyle='#0d2a2b';ctx.strokeText?.(text,128,98);ctx.fillStyle='#ffd56b';ctx.fillText(text,128,98)
+  let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;labelMaps.set(text,map)
+ }
+ return labelMaps.get(text)
+}
+const labels=Array.from({length:10},()=>{let m=new T.Sprite(new T.SpriteMaterial({transparent:true,depthTest:false}));m.visible=false;m.renderOrder=8;m.scale.set(3,1.5,1);scene.add(m);return m})
 const pick=list=>list[Math.floor(Math.random()*list.length)]
 const tint=list=>new T.Color(pick(list))
 // Each visitor keeps to a lane around a table. Lane corners are numbered 0 to 3
@@ -1510,12 +1549,20 @@ function laneRoute(c,A,B,from,to){
  while(done<need-1e-6){out.push(lanePoint(c,A,B,(k%4+4)%4));k+=dir;done++}
  out.push(lanePoint(c,A,B,to));return out
 }
-function newVisitor(ev){
- let halls=data.map(d=>hallFor(d.bay)),child=Math.random()<(ev.kids+ev.families*2)/Math.max(1,tally(ev).visitors)
- let room=pick(halls)
+function newVisitor(child,room){
  return {room,bay:0,u:null,x:(Math.random()-.5)*3,z:25.3*roomScale(room),h:pi,look:pi,path:[],wait:0,leaving:false,stride:Math.random()*TAU,
   lane:.9+Math.random(),s:child?.6+Math.random()*.16:.9+Math.random()*.16,speed:(child?4.6:3.6)+Math.random(),stay:26+Math.random()*34,
   top:tint([0xc33921,0xe1aa48,0x236684,0x3e4657,0x5c5945,0x2f6b4f,0x8a4a6b,0xd9d2c0]),legs:tint([0x2b3440,0x3d3a36,0x4a5568,0x6b5a45]),skin:tint([0xd6a572,0x9a633e,0xd59162,0xf0c8a0]),hair:tint([0x392c25,0x4f3321,0x1f1b18,0xb9b2a6,0xa9743a])}
+}
+// One ticket lets in one visitor, or a family of four who walk in together.
+function admit(kind){
+ let group=kind==='families'?[false,false,true,true]:[kind==='kids'],room=pick(data.map(d=>hallFor(d.bay))),x=(Math.random()-.5)*(4-group.length)
+ group.forEach((child,i)=>{
+  if(crowd.length>=crowdCap)return
+  let p=newVisitor(child,room);p.x=x+(i-(group.length-1)/2)*.9
+  if(!i){p.fee=ticket[kind];p.feeTime=3}
+  crowd.push(p)
+ })
 }
 function visit(p,bay){
  let [c,A,B]=laneOf(p,bay),u=Math.floor(Math.random()*4)+.1+Math.random()*.8,inner=innerCorner(bay)
@@ -1529,6 +1576,8 @@ function visit(p,bay){
 function leave(p){
  p.path=p.u==null?[]:laneRoute(...laneOf(p,p.bay),p.u,innerCorner(p.bay))
  p.path.push({x:(Math.random()-.5)*3,z:25.4*roomScale(p.room)});p.leaving=true;p.u=null
+ // Some visitors drop a few pounds in the donations box on the way out.
+ if(Math.random()<.3)ledger.donations=Math.min(9999,ledger.donations+pick([1,1,2,2,5]))
 }
 function nextStop(p,open){
  let bays=data.filter(d=>hallFor(d.bay)===p.room).map(d=>d.bay)
@@ -1538,13 +1587,17 @@ function nextStop(p,open){
 function stepCrowd(dt){
  let ev=ledger.event,open=!!ev?.open
  if(open){
-  if(spawnKey!==ev.at){spawnKey=ev.at;spawned=0}
+  let now=tally(ev,arrivedShare(ev))
+  // Tickets sold before this page was opened are not replayed.
+  if(spawnKey!==ev.at){spawnKey=ev.at;arrivals=[];sold=ledger.minute-ev.at<2?{adults:0,kids:0,families:0}:{...now}}
+  for(let k in ticket)for(;sold[k]<now[k];sold[k]++)if(arrivals.length<30)arrivals.splice(Math.floor(Math.random()*(arrivals.length+1)),0,k)
   spawnWait-=dt
-  if(spawnWait<=0&&crowd.length<crowdCap&&spawned<tally(ev,arrivedShare(ev)).visitors){spawnWait=.3+Math.random()*.6;spawned++;crowd.push(newVisitor(ev))}
+  if(spawnWait<=0&&arrivals.length){spawnWait=.3+Math.random()*.6;admit(arrivals.shift())}
  }
  for(let i=crowd.length-1;i>=0;i--){
   let p=crowd[i],goal=p.path[0]
   p.stay-=dt
+  if(p.feeTime>0)p.feeTime-=dt
   if(!goal){
    p.wait-=dt
    if(p.leaving){crowd.splice(i,1);continue}
@@ -1564,7 +1617,7 @@ function stepCrowd(dt){
  }
 }
 function drawCrowd(){
- let n=0,b=0
+ let n=0,b=0,shown=0
  for(let p of crowd){
   // Driving shows only the people gathered round the table in view.
   let seen=mode==='Hall'?p.room===room&&Math.hypot(p.x-walk.x,p.z-walk.z)>1.5:mode==='Drive'&&warehouse.visible&&p.bay===t.num&&Math.abs(p.x-t.g.position.x)<t.hx+2.1&&Math.abs(p.z-t.g.position.z)<t.hz+2.1
@@ -1584,13 +1637,19 @@ function drawCrowd(){
   part(bodies,b++,0,4.6,1.16,2.05,.62,p.top)
   part(bodies,b++,0,5.62,.84,.3,.86,p.hair)
   part(heads,n++,0,5.5,.92,.92,.92,p.skin)
+  if(p.feeTime>0&&shown<labels.length){
+   let tag=labels[shown++],map=labelMap('+'+money(p.fee))
+   if(tag.material.map!==map){tag.material.map=map;tag.material.needsUpdate=true}
+   tag.position.set(p.x,floorY+6.3*s+1+(3-p.feeTime)*.7,p.z);tag.material.opacity=Math.min(1,p.feeTime);tag.visible=true
+  }
  }
  bodies.count=b;heads.count=n
+ for(let i=shown;i<labels.length;i++)labels[i].visible=false
  for(let m of [bodies,heads]){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
 }
 
 tables.forEach(build)
-makeOutside()
+makeOutside();makePot()
 let idx=data.findIndex(d=>d.bay===currentBay),t=tables[idx],mode='Drive',view='Follow',yaw=-.48,pitch=.39,dist=9.5,focus=new V,walk=new V(0,1.15,0),keys={},paused=ledger.paused,tool='Tree',drag=null,history=[],picking=-1,draft=null
 // A gold outline of the ground a model will cover, shown under the pointer in the workshop.
 const ghost=new T.Group,ghostFill=new T.Mesh(shapes[0],new T.MeshBasicMaterial({color:0xffca53,transparent:true,opacity:.2,depthTest:false,depthWrite:false}))
@@ -1732,7 +1791,7 @@ let last=performance.now()
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
 if(!modal()){cameraMove(dt);tick(dt)}
 let outside=mode==='Hall'&&room===0
-carpark.visible=outside;doors.visible=pads.visible=mode==='Hall'&&!outside
+carpark.visible=outside;pot.visible=mode==='Hall'&&room===1;potSign();doors.visible=pads.visible=mode==='Hall'&&!outside
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
