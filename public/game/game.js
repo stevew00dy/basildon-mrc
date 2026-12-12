@@ -665,11 +665,11 @@ const menu={tea:{batch:10,cost:2,price:1,one:'a tea',made:'Brewed an urn of tea'
 // The club dog. Its bowls hold up to four portions each, and the sack holds scoops of food still to be served.
 // fed and wet run from 1, just had a meal or a drink, down to 0, starving or parched.
 const dogDeal={price:60,name:'Buffer',bowl:4,bag:8,cost:4,most:16}
-const blankDog=()=>({owned:false,food:0,water:0,sack:0,fed:1,wet:1})
+const blankDog=()=>({owned:false,follow:false,food:0,water:0,sack:0,fed:1,wet:1})
 function parseDog(v){
  let d=blankDog()
  if(v&&typeof v==='object'){
-  d.owned=!!v.owned
+  d.owned=!!v.owned;d.follow=v.follow===true
   for(let [k,most] of [['food',dogDeal.bowl],['water',dogDeal.bowl],['sack',dogDeal.most]])if(Number.isFinite(v[k])&&v[k]>0)d[k]=Math.min(most,Math.floor(v[k]))
   for(let k of ['fed','wet'])if(Number.isFinite(v[k]))d[k]=clamp(v[k],0,1)
  }
@@ -1011,7 +1011,7 @@ function save(){
  $('settings').title=saveError?'Save failed · Open Settings to download a backup':'Settings'
 }
 let staging=null
-function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open}
+function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open||$('dogBox').open}
 $('settings').onclick=()=>{
  keys={};staging=null;$('restoreInput').value='';$('restoreConfirm').hidden=true
  $('saveReport').textContent=saveError?'Local storage unavailable. Download a backup before leaving.':'This browser saves your tables, names and scenery automatically.'
@@ -1656,10 +1656,55 @@ function dogSpot(r){
 }
 // A content dog wanders on its own: it trots to a spot picked at random, has a look round, and picks another.
 // Now and then the spot is a doorway, and it carries on into the room beyond. A hungry or thirsty dog stays on its bed.
+// Told to follow, the dog keeps a few steps from the player and goes through doorways after them. It waits in Hall 1
+// while the player is out in the car park.
+function heel(dt){
+ let a=dogAt,here=room===a.room
+ a.goal=null;a.rest=0
+ if(!room&&a.room===1){a.moving=false;return}
+ let aim=walk
+ if(!here){
+  let next=route(a.room,room||1)[1],way=exits(a.room).find(e=>e[1]===next)
+  if(!way){a.moving=false;return}
+  aim=doorPoint(a.room,way[0],1.2)
+  if(Math.hypot(aim.x-a.x,aim.z-a.z)<.6){
+   let p=doorPoint(next,exits(next).find(e=>e[1]===a.room)[0],2.6)
+   a.room=next;a.x=p.x;a.z=p.z;a.stuck=0;return
+  }
+ }
+ let dx=aim.x-a.x,dz=aim.z-a.z,far=Math.hypot(dx,dz)
+ // It stops a little way off, and does not set off again until the player has moved away.
+ if(here&&far<(a.moving?2.6:3.6)){a.moving=false;a.stuck=0;if(far>.1){let turn=Math.atan2(dx,dz)-a.h;a.h+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*6)}return}
+ let go=Math.min(far,(far>9?13:7)*dt),was=[a.x,a.z]
+ for(let [axis,part] of [['x',dx],['z',dz]]){
+  let next={x:a.x,z:a.z};next[axis]+=part/far*go
+  if(dogClear(a.room,next.x,next.z))a[axis]=next[axis]
+ }
+ a.moving=true;a.step+=dt*14;a.h=Math.atan2(dx,dz)
+ // Held up by a table for a while, it comes round to the player's side.
+ if(Math.hypot(a.x-was[0],a.z-was[1])<go*.5){
+  if((a.stuck+=dt)>1.5&&here)for(let [ox,oz] of [[2,0],[-2,0],[0,2],[0,-2]])if(dogClear(a.room,walk.x+ox,walk.z+oz)){a.x=walk.x+ox;a.z=walk.z+oz;a.stuck=0;break}
+ }else a.stuck=0
+}
+// A click on the dog asks whether it should follow the player or roam the halls.
+function dogMenu(){
+ let d=ledger.dog,need=dogNeed()
+ keys={}
+ $('dogName').textContent=dogDeal.name
+ $('dogNote').textContent=need?dogDeal.name+' is '+need+' and is staying on the bed. Fill the bowls by the dog bed in the workshop.':d.follow?dogDeal.name+' is following you.':dogDeal.name+' is roaming the halls.'
+ $('dogFollow').className=d.follow?'on':'';$('dogRoam').className=d.follow?'':'on'
+ $('dogBox').showModal()
+}
+function dogTold(follow){
+ ledger.dog.follow=follow;$('dogBox').close();save()
+ notice(dogDeal.name+(follow?' will follow you'+(dogNeed()?' once fed and watered':'')+' · Click '+dogDeal.name+' to change that':' is free to roam the halls'))
+}
+$('dogFollow').onclick=()=>dogTold(true);$('dogRoam').onclick=()=>dogTold(false);$('dogClose').onclick=()=>$('dogBox').close()
 function stepDog(dt,now){
  let d=ledger.dog,a=dogAt
  if(!d.owned||mode!=='Hall')return
  if(dogNeed()||a.room<1){a.room=6;a.x=bedSpot[0];a.z=bedSpot[1];a.h=pi*.8;a.moving=false;a.goal=null;a.rest=dogNeed()?0:1}
+ else if(d.follow)heel(dt)
  else if(a.rest>0){a.rest-=dt;a.moving=false}
  else if(!a.goal){
   let ways=exits(a.room)
@@ -2250,6 +2295,7 @@ function aimed(e){
   for(let [x,z,w,h,l,key] of dens[room]?.clicks||[])test(x,z,w,h,l,key)
   if(room===3)for(let [key,,,x] of cabinets)test(x,arcadeZ,1.1,3.05,1,key)
   staff.forEach((p,i)=>{if(p.room===room)test(p.x,p.z,.65,floorY+6*p.s,.65,'staff'+i,.3)})
+  if(ledger.dog.owned&&dogAt.room===room)test(dogAt.x,dogAt.z,.9,floorY+1.9,.9,'dog',.4)
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
@@ -2290,6 +2336,7 @@ function act(key){
  if(key==='front'&&room<2)return room?enter(0,true):enter(1)
  // The workbench in the workshop opens the selected table for building. The computer in the office books events.
  if(cabinets.some(c=>c[0]===key))return globalThis.arcadeGames?globalThis.arcadeGames.open(key):notice('This machine is out of order')
+ if(key==='dog')return dogMenu()
  if(key==='bed'){
   let d=ledger.dog
   if(!d.owned)return offer(201)

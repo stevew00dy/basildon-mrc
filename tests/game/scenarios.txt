@@ -595,7 +595,7 @@ setMode('Drive')
  $('dog').onclick();assert.equal(room,6);act('dogwater');assert.equal(dogNeed(),'hungry');act('dogfood');assert.equal(dogNeed(),'');updateHud();assert($('dog').hidden)
  // A save keeps the dog, and a damaged one is put right.
  assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).dog,ledger.dog)
- assert.deepEqual(parseDog({owned:1,food:99,water:-3,sack:'x',fed:7,wet:NaN}),{owned:true,food:dogDeal.bowl,water:0,sack:0,fed:1,wet:1});assert.deepEqual(parseLedger({...blankLedger(),dog:undefined}).dog,blankDog())
+ assert.deepEqual(parseDog({owned:1,follow:"yes",food:99,water:-3,sack:'x',fed:7,wet:NaN}),{owned:true,follow:false,food:dogDeal.bowl,water:0,sack:0,fed:1,wet:1});assert.deepEqual(parseLedger({...blankLedger(),dog:undefined}).dog,blankDog())
  ledger=keepL;dogAt.room=-1;setMode('Drive');updateHud();save()}
 // Outside: traffic keeps to the road, visitors' cars park in a free bay before the group walks in, and leave afterwards.
 {let keepEv=ledger.event,keepCrowd=crowd.splice(0),through=cars.filter(c=>c.mode==='road')
@@ -923,3 +923,23 @@ console.log('Driving in the real hall and a way out of every room passed')
  q.d.fault=[0,0,'worn'];contestPick=1;office();assert(/Repair its track/.test($('enter').textContent));delete q.d.fault
  $('eventsBox').close();ledger=parseLedger(JSON.parse(keep));chance=lucky;crowd.length=0;updateHud()}
 console.log('Calendar, rests between events and competitions passed')
+
+// A click on the dog asks whether it should follow the player or roam. Following, it stays near the player, through doorways too.
+{let keep=JSON.stringify(ledger.dog),keepOpen=opened,at=[dogAt.room,dogAt.x,dogAt.z];opened=[2,3];setMode('Hall')
+ Object.assign(ledger.dog,{owned:true,follow:false,fed:1,wet:1});enter(1);walk.set(0,2.32,10);Object.assign(dogAt,{room:1,x:0,z:3,goal:null,rest:9,moving:false})
+ yaw=0;pitch=.57;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'dog');act(aimed());assert($('dogBox').open&&modal());assert(/roaming/.test($('dogNote').textContent));assert.equal($('dogRoam').className,'on')
+ $('dogFollow').onclick();assert(ledger.dog.follow&&!$('dogBox').open);assert(/will follow you/.test($('notice').textContent));assert(parseDog(JSON.parse(JSON.stringify(ledger.dog))).follow)
+ // It comes to the player and stops a few steps off, clear of the tables all the way.
+ walk.set(20,2.32,18);const run=n=>{for(let i=0;i<n;i++){stepDog(.05,i);assert(dogClear(dogAt.room,dogAt.x,dogAt.z,.5))}};run(400)
+ let gap=()=>Math.hypot(dogAt.x-walk.x,dogAt.z-walk.z);assert.equal(dogAt.room,1);assert(gap()<3.7&&gap()>1,'dog is '+gap()+' away');assert(!dogAt.moving)
+ walk.set(-20,2.32,18);run(400);assert(gap()<3.7)
+ // The player goes two rooms away and the dog comes after them. It waits indoors while they are in the car park.
+ enter(3);run(1500);assert.equal(dogAt.room,3);assert(gap()<3.7,'dog is '+gap()+' away in Hall 3')
+ enter(7);ledger.minute=Math.max(ledger.minute,officeOpens+1);run(1500);assert.equal(dogAt.room,7);assert(gap()<3.7)
+ enter(0);run(600);assert.equal(dogAt.room,1)
+ // A hungry dog goes to its bed whatever it was told. Told to roam, it stops coming after the player.
+ enter(1);ledger.dog.fed=0;stepDog(.05,0);assert.equal(dogAt.room,6);assert.deepEqual([dogAt.x,dogAt.z],bedSpot);ledger.dog.fed=1
+ enter(6);walk.set(bedSpot[0],2.32,bedSpot[1]+5);yaw=0;pitch=.73;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'dog');act('dog');assert(/following you/.test($('dogNote').textContent));$('dogRoam').onclick();assert(!ledger.dog.follow)
+ enter(1);walk.set(30,2.32,20);let near=0;for(let i=0;i<3000;i++){stepDog(.05,i);if(dogAt.room===1&&gap()<3.7)near++};assert(near<1500,'a roaming dog does not keep to heel')
+ ledger.dog=parseDog(JSON.parse(keep));opened=keepOpen;Object.assign(dogAt,{room:at[0],x:at[1],z:at[2],goal:null});enter(1)}
+console.log('Dog follows or roams passed')
