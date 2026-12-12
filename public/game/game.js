@@ -3144,7 +3144,7 @@ function junction(p){
  let br={a,b,pts,on:true}
  if(covered(br,n).some(taken))return notice('Junctions cannot overlap')
  list.push(br);draft=null;t.set=null
- notice('Junction built · Set the points in Drive')
+ notice('Junction built · The new track is edited with the Track tool · Set the points in Drive')
 }
 // The table list is a button that opens a menu drawn in the game's own style. A red dot marks every table with a fault,
 // and the button carries one too while any table has a fault, so the problem shows before the menu is opened.
@@ -3234,7 +3234,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  dials()
  $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=ghostModel.visible=false;$('scaleRow').hidden=!landmarks.includes(tool);$('modelRow').hidden=!isModel(tool);$('trackRow').hidden=tool!=='Track'&&tool!=='Junction'
  for(let b of buttons)b.className=b.dataset.tool===tool?'on':''
- $('help').textContent=tool==='Track'?'Drag a gold node to reshape the line, or click the line to add a node. Erase removes a node. A red square marks a tight corner, which has a speed limit and can wear out. A dark red square marks a corner too sharp for any train.':tool==='Junction'?'Click a gold node to add a junction, then click the table to lay track in sections. Scroll the mouse wheel to bend the next section. Click another gold node to rejoin, or press Esc to cancel. Drag a blue node to reshape a branch. Erase removes one.':tool==='Move'?'Drag a model you placed to move it.':tool==='Turn'?'Click a model to turn it an eighth of a turn. Hold Shift to turn it back.':tool==='Erase'?'Click a model, a map feature, a gold track node or a blue branch node to remove it.':spans.includes(tool)?'This model is built for a line running left to right through its middle. Press R or use Turn to line it up with the track, then click to place it over the line.':'Click the table to place this model. Press R to turn it. WASD moves the view.';build(t);markers()})()
+ $('help').textContent=tool==='Track'?'All track is edited the same way, the main loop and track laid from a junction alike. Drag a gold node to reshape the line, or click the line to add a node. Erase removes a node. A red square marks a tight corner, which has a speed limit and can wear out. A dark red square marks a corner too sharp for any train.':tool==='Junction'?'Click a gold node to add a junction, then click the table to lay track in sections. Scroll the mouse wheel to bend the next section. Click another gold node to rejoin, or press Esc to cancel. A junction is only where two tracks meet, ringed in blue. The new track is ordinary track: reshape it with the Track tool.':tool==='Move'?'Drag a model you placed to move it.':tool==='Turn'?'Click a model to turn it an eighth of a turn. Hold Shift to turn it back.':tool==='Erase'?'Click a model, a map feature, or a gold track node to remove it. Erasing a blue-ringed junction point removes the junction and its track.':spans.includes(tool)?'This model is built for a line running left to right through its middle. Press R or use Turn to line it up with the track, then click to place it over the line.':'Click the table to place this model. Press R to turn it. WASD moves the view.';build(t);markers()})()
  $('layPlan').onclick=()=>{snapshot();t.d.points=planPoints($('plan').value,t);t.d.branches=[];t.set=null;build(t);markers();save();updateHud();notice($('plan').value+' laid · Junctions were removed')}
  $('ease').onclick=()=>{
   if(!trackTest(t).spots.some(h=>h.kind==='tight'))return notice('No tight corners to ease')
@@ -3268,12 +3268,14 @@ function markers(){
  if(mode!=='Build')return
  const blue=0x4aa3d8,nodes=['Track','Junction','Erase'].includes(tool)
  begin(t.g)
- if(nodes)for(let [x,z] of t.d.points)box(x,.23,z,.63,.32,.63,0xffb527,0,1)
+ // Every track node is gold, on the main loop and on track laid from a junction alike. A blue ring marks each junction point.
+ if(nodes){
+  for(let [x,z] of [...t.d.points,...(t.d.branches||[]).flatMap(br=>br.pts)])box(x,.23,z,.63,.32,.63,0xffb527,0,1)
+  for(let br of t.d.branches||[])for(let k of [br.a,br.b])box(t.d.points[k][0],.12,t.d.points[k][1],1.05,.1,1.05,blue,0,1)
+ }
  // Weak spots show whatever tool is in hand. A corner no train can take is larger and darker.
  for(let h of trackTest(t).spots)box(h.x,h.sharp?.16:.13,h.z,h.sharp?1.5:1.1,h.sharp?.12:.06,h.sharp?1.5:1.1,h.sharp?0x8f1410:0xe2301f,0,1)
- if(tool==='Erase')for(let br of t.d.branches||[])for(let [x,z] of br.pts)box(x,.23,z,.5,.32,.5,blue,0,1)
  if(tool==='Junction'){
-  for(let br of t.d.branches||[])for(let [x,z] of br.pts)box(x,.23,z,.5,.32,.5,blue,0,1)
   if(draft){
    let prev=new V(t.d.points[draft.a][0],0,t.d.points[draft.a][1])
    box(prev.x,.3,prev.z,.8,.42,.8,blue,0,1)
@@ -3297,11 +3299,12 @@ function local(e){let p=hit(e);if(p){p.sub(t.g.position);if(Math.abs(p.x)<t.hx-.
 function nearest(items,p,max,offset=0){let i=-1;items.forEach((o,j)=>{let d=Math.hypot(o[offset]-p.x,o[offset+1]-p.z);if(d<max){i=j;max=d}});return i}
 cv.onpointerdown=e=>{if(mode==='Drive'&&view==='Cab'){changeView('Explore');$('view').value='Explore'}drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId);if(mode==='Build'&&(tool==='Track'||tool==='Move'||tool==='Junction'&&!draft)){let p=local(e);if(p){
  picking=tool==='Track'?nearest(t.d.points,p,.74):tool==='Move'?nearest(t.d.items,p,.964,1):-1
- if(tool==='Junction')for(let [i,br] of (t.d.branches||[]).entries()){let j=nearest(br.pts,p,.6);if(j>=0){picking=i*100+j;break}}
+ // Track laid from a junction is track like any other: its nodes drag the same way. They are numbered from 1000.
+ if(tool!=='Move'&&picking<0)for(let [i,br] of (t.d.branches||[]).entries()){let j=nearest(br.pts,p,.74);if(j>=0){picking=1000+i*100+j;break}}
  if(picking>=0&&tool==='Move'&&['road','rail'].includes(t.d.items[picking][0]))picking=-1
  if(picking>=0)snapshot()
  }}}
-cv.onpointermove=e=>{if(!drag){if(mode==='Hall')highlight(aimed(e));else{preview(e);showSection(mode==='Build'?local(e):null)}return};if(picking>=0){let p=local(e);if(p){if(tool==='Move')t.d.items[picking].splice(1,2,p.x,p.z);else if(tool==='Junction')t.d.branches[Math.floor(picking/100)].pts[picking%100]=[p.x,p.z];else t.d.points[picking]=[p.x,p.z];build(t);markers()}preview(e);return}
+cv.onpointermove=e=>{if(!drag){if(mode==='Hall')highlight(aimed(e));else{preview(e);showSection(mode==='Build'?local(e):null)}return};if(picking>=0){let p=local(e);if(p){if(tool==='Move')t.d.items[picking].splice(1,2,p.x,p.z);else if(picking>=1000)t.d.branches[Math.floor((picking-1000)/100)].pts[picking%100]=[p.x,p.z];else t.d.points[picking]=[p.x,p.z];build(t);markers()}preview(e);return}
 ghost.visible=ghostModel.visible=false
 yaw=drag[2]-(e.clientX-drag[0])*.006;pitch=clamp(drag[3]+(e.clientY-drag[1])*.006,mode==='Hall'||view==='Explore'?-1.41:.09,1.54)}
 cv.onpointerup=e=>{let click=drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(picking>=0){picking=-1;ghost.visible=ghostModel.visible=false;save();return}if(!click){if(mode==='Hall')highlight(null);return}
@@ -3309,23 +3312,36 @@ if(mode==='Hall'){act(aimed(e));return}
 if(t.d.fault){let p=hit(e);if(p&&Math.hypot(p.x-t.g.position.x-t.d.fault[0],p.z-t.g.position.z-t.d.fault[1])<1.1){repair(t);return}}
 if(mode!=='Build')return
 // In Build a click on the train, or on the control box at the front of the table, drives the train. Nothing else does.
-if(onTrain(e)||onControl(e)){setMode('Drive');return}
+// A track node under the pointer comes first while a track tool is in hand, so a node the train stands on can still be worked on.
+{let p=local(e),node=p&&['Track','Junction','Erase'].includes(tool)&&nearest([...t.d.points,...(t.d.branches||[]).flatMap(br=>br.pts)],p,.74)>=0
+ if(!node&&(onTrain(e)||onControl(e))){setMode('Drive');return}}
 let p=local(e);if(!p)return;let a=t.d.items;if(a.length>=5000&&!['Erase','Track','Junction'].includes(tool))return notice('Scenery limit reached');snapshot()
 if(tool==='Erase'){let i=nearest(a,p,1,1),j=(t.d.branches||[]).findIndex(br=>nearest(br.pts,p,.8)>=0),k=nearest(t.d.points,p,.74)
  // A gold node wins over a model only when the click is nearer to it.
  if(k>=0&&i>=0&&Math.hypot(a[i][1]-p.x,a[i][2]-p.z)<Math.hypot(t.d.points[k][0]-p.x,t.d.points[k][1]-p.z))k=-1
- if(j>=0){t.d.branches.splice(j,1);t.set=null}
+ // A node of track laid from a junction goes like any other. Taking the last one takes the junction with it.
+ if(j>=0){let br=t.d.branches[j];if(br.pts.length>1)br.pts.splice(nearest(br.pts,p,.8),1);else{t.d.branches.splice(j,1);notice('Junction removed with the last of its track')}t.set=null}
  else if(k>=0){
-  let brs=t.d.branches||[]
-  if(t.d.points.length<=4)notice('A loop needs at least four nodes')
-  else if(brs.some(br=>br.a===k||br.b===k))notice('A junction joins the loop at this node · Erase the branch first')
+  let brs=t.d.branches||[],joined=brs.findIndex(br=>br.a===k||br.b===k)
+  if(joined>=0){brs.splice(joined,1);t.set=null;notice('Junction removed with its track · The loop keeps this node')}
+  else if(t.d.points.length<=4)notice('A loop needs at least four nodes')
   else{t.d.points.splice(k,1);for(let br of brs){if(br.a>k)br.a--;if(br.b>k)br.b--}t.set=null;if(!validBranches(t.d)){replace(history.pop());notice('That node is needed by a junction')}}
  }
  else if(i>=0)a.splice(i,1)}
 else if(tool==='Turn'){let i=nearest(a,p,1.2,1),o=a[i];if(o&&!flat.includes(o[0])){while(o.length<4)o.push(.65);o[3]??=.65;o[4]=mod((o[4]||0)+(e.shiftKey?-1:1)*pi/4,TAU);o[5]||=1}}
 else if(tool==='Move'){}
 else if(tool==='Junction')junction(p)
-else if(tool==='Track'){let best=1.2,ix=-1;for(let i=0;i<500;i++){let d=t.path.getPoint(i/500).distanceTo(p);if(d<best){best=d;ix=Math.floor(i*t.d.points.length/500)}}if(ix>=0&&t.d.points.length<100){t.d.points.splice(ix+1,0,[p.x,p.z]);for(let br of t.d.branches||[]){if(br.a>ix)br.a++;if(br.b>ix)br.b++}}}
+else if(tool==='Track'){let best=1.2,ix=-1,on=null;for(let i=0;i<500;i++){let d=t.path.getPoint(i/500).distanceTo(p);if(d<best){best=d;ix=Math.floor(i*t.d.points.length/500)}}
+ // A click on track laid from a junction adds the node there, when that track is nearer than the main loop.
+ for(let br of t.d.branches||[]){
+  let run=[t.d.points[br.a],...br.pts,t.d.points[br.b]]
+  for(let i=0;i<run.length-1;i++){
+   let [ax,az]=run[i],[bx,bz]=run[i+1],ux=bx-ax,uz=bz-az,f=clamp(((p.x-ax)*ux+(p.z-az)*uz)/(ux*ux+uz*uz||1),0,1),d=Math.hypot(p.x-ax-ux*f,p.z-az-uz*f)
+   if(d<best-.25){best=d+.25;on=[br,i]}
+  }
+ }
+ if(on){if(on[0].pts.length<20){on[0].pts.splice(on[1],0,[p.x,p.z]);t.set=null}else notice('That stretch of track has all the nodes it can take')}
+ else if(ix>=0&&t.d.points.length<100){t.d.points.splice(ix+1,0,[p.x,p.z]);for(let br of t.d.branches||[]){if(br.a>ix)br.a++;if(br.b>ix)br.b++}}}
 else if(isModel(tool))a.push([tool,Math.round(p.x*100)/100,Math.round(p.z*100)/100,+$('propSize').value||.65,spin,grow]);build(t);markers();save();updateHud();preview(e);showSection(p)}
 cv.onwheel=e=>{
  // While a branch is being laid the wheel bends the next section instead of zooming.
