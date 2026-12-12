@@ -1024,8 +1024,12 @@ $('accept').onclick=()=>{
  if(hall){opened.push(n-100);opened.sort();if(mode==='Hall')rebuildHall();else setMode('Hall');save();notice('Hall '+(n-100)+' is open · Walk through the door');return}
  let d=fitBoard(k>=100?structuredClone(archived[k-100]):newBoard(k),n)
  Object.assign(d,{bay:n,name:$('boardName').value.trim()||$('boardName').placeholder,gauge:$('newGauge').value})
- data.push(d);let q=createTable(d);tables.push(q);build(q);select(tables.length-1)
- if(d.blank)setMode('Build')
+ data.push(d);let q=createTable(d);tables.push(q);build(q)
+ // A table bought from the hall floor appears in its bay and the player stays where they stand.
+ if(mode==='Hall'){
+  idx=tables.length-1;t=q;currentBay=n;history=[];list();rebuildHall();hover=null;cv.style.cursor='';updateHud();save()
+  notice('Table '+tag(n)+' is ready · Click it to open it')
+ }else{select(tables.length-1);if(d.blank)setMode('Build')}
  if([2,8].includes(tables.length)||data.filter(d=>d.bay<=4).length===4&&n<=4)notice('Achievement · '+(tables.length===2?'A growing club':tables.length===8?'Grand exhibition':'Full first hall'))
 }
 

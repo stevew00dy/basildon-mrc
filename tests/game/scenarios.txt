@@ -24,7 +24,9 @@ assert.equal(warehouse.children.filter(o=>o.isMesh&&!o.isInstancedMesh).length,2
 // The club's real layouts lead the list and the first of them is suggested.
 act(3);assert.deepEqual(layoutOptions().length,choices.length);assert.equal(choices[+$('theme').value][0],'Dinas Mawddwy');assert.equal($('newGauge').value,'O')
 assert($('accept').disabled);$('accept').onclick();assert.equal(data.length,1);$('cancel').onclick()
-act(2);$('boardName').value='Steve’s line';$('accept').onclick();assert.equal(t.d.name,'Steve’s line');assert.equal(ledger.cash,25)
+// A table bought in the hall leaves the player standing where they were, still in the hall.
+{let at=walk.clone(),look=[yaw,pitch];act(2);$('boardName').value='Steve’s line';$('accept').onclick();assert.equal(t.d.name,'Steve’s line');assert.equal(ledger.cash,25)
+ assert.equal(mode,'Hall');assert.equal(room,1);assert(walk.equals(at));assert.deepEqual([yaw,pitch],look);assert.equal(padsOf(1).children.length,2);loop(last+16);assert(t.g.visible)}
 assert.equal(t.num,2);assert(t.d.tunnel)
 function book(k){
  $('events').onclick();eventPick=k;office()
