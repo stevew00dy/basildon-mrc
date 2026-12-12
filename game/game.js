@@ -326,7 +326,7 @@ function updateHud(){
  $('day').textContent=dayOf(ledger.minute).toUpperCase()
  $('clock').textContent=paused?'Paused':timeOf(ledger.minute)
  $('pause').textContent=paused?'▶ Play':'Ⅱ Pause'
- $('venue').textContent=mode==='Hall'?(room?'HALL '+room:'CAR PARK'):'TABLE '+tag(t.num)
+ $('venue').textContent=mode==='Hall'?(room?roomName(room):'CAR PARK'):'TABLE '+tag(t.num)
  $('stars')?.replaceChildren(ratingAdvice(t.d)+riskAdvice(t))
  $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table')+(data.some(d=>d.fault)?' · '+data.filter(d=>d.fault).length+' with broken track':''):t.d.fault?'Track broken · Click the red marker':(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
  $('events').textContent=ev?'Show open':'Events'
@@ -430,11 +430,14 @@ $('book').onclick=()=>{
 const limit=12,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,500,600,900,1000,1200,1400,2500,2500],tag=n=>String(n).padStart(2,'0')
 const money=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB')
 // Hall 1 leads to Hall 2 through its rear wall, and Hall 2 leads on to Halls 3, 4 and 5 through its rear, left and right walls.
-const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'A larger hall with two standard tables, one large 32 by 18 table and doors to three more halls.'},3:{from:2,wall:'rear',price:1500,name:'third',pitch:'A hall for two large 32 by 18 tables, one either side of the aisle.'},4:{from:2,wall:'left',price:2500,name:'fourth',pitch:'A hall given over to one full-size 48 by 28 table.'},5:{from:2,wall:'right',price:2500,name:'fifth',pitch:'A hall given over to one full-size 48 by 28 table.'}}
+const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'A larger hall with two standard tables, one large 32 by 18 table and doors to three more halls.'},3:{from:2,wall:'rear',price:1500,name:'third',pitch:'A hall for two large 32 by 18 tables, one either side of the aisle.'},4:{from:2,wall:'left',price:2500,name:'fourth',pitch:'A hall given over to one full-size 48 by 28 table.'},5:{from:2,wall:'right',price:2500,name:'fifth',pitch:'A hall given over to one full-size 48 by 28 table.'},
+ // Two small rooms open off the first hall. They cost nothing, hold no tables and are always open.
+ 6:{from:1,wall:'left',name:'WORKSHOP'},7:{from:1,wall:'right',name:'EXHIBITION OFFICE'}}
+const roomName=r=>hallPlan[r]?.price?'HALL '+r:hallPlan[r]?.name||'HALL '+r
 // Bay number to hall, centre and half size.
 const bayPlan=[,[1,-15,-11,12,7],[1,15,-11,12,7],[1,-15,11,12,7],[1,15,11,12,7],[2,-20,15,12,7],[2,20,15,12,7],[2,-23,-16,16,9],[2,23,-16,16,9],[3,-22,0,16,9],[3,22,0,16,9],[4,0,0,24,14],[5,0,0,24,14]]
 let preventOverwrite=false;let archived=[],opened=[],currentBay=1,saveError=false
-const has=r=>r===1||opened.includes(r)
+const has=r=>r===1||r>5||opened.includes(r)
 function newBoard(style,name){
  const board=structuredClone(defaults[style<0?0:style])
  if(style<0){board.blank=true;board.name='New layout'}
@@ -448,7 +451,7 @@ function parseClub(state){
  if(!state||![1,2,3,4].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
  // Before schema 3 the second hall held four large tables, numbered 5 to 8. They keep their size in the large bays of today's halls.
  // Schema 4 gave the second hall a fourth table, number 8, so the tables of Halls 3 to 5 moved up by one.
- let bays=new Set(),moved=state.schema<3?{5:7,6:9,7:10,8:11}:state.schema===3?{8:9,9:10,10:11,11:12}:{},halls=new Set(state.schema>=3&&Array.isArray(state.halls)?state.halls.filter(h=>hallPlan[h]):[])
+ let bays=new Set(),moved=state.schema<3?{5:7,6:9,7:10,8:11}:state.schema===3?{8:9,9:10,10:11,11:12}:{},halls=new Set(state.schema>=3&&Array.isArray(state.halls)?state.halls.filter(h=>hallPlan[h]?.price):[])
  let tables=state.tables.map((d,i)=>{
   let bay=state.schema===1?i+1:moved[d.bay]||d.bay
   if(!Number.isInteger(bay)||bay<1||bay>limit||bays.has(bay)||state.schema===2&&d.bay>8||state.schema===3&&d.bay>11)throw Error('Invalid table number')
@@ -724,7 +727,7 @@ function footprint(kind,size){
 }
 const hallFor=n=>bayPlan[n][0],baysIn=r=>bayPlan.flatMap((b,n)=>b&&b[0]===r?[n]:[])
 // Every hall after the first is a fifth larger. Tables are 24 by 14, 32 by 18 or 48 by 28.
-const roomScale=r=>r>1?1.2:1
+const roomScale=r=>r>5?.45:r>1?1.2:1
 const halfSize=n=>bayPlan[n].slice(3)
 // Half the width and depth of the table being built.
 let HX=12,HZ=7
@@ -748,7 +751,7 @@ const shut=r=>Object.keys(hallPlan).map(Number).filter(h=>hallPlan[h].from===r&&
 // Each hall keeps its own coordinates. hallMatrix places a hall in the coordinates of Hall 1, and a hall
 // joins its parent through its own front wall, so the side halls are turned a quarter.
 const hallMatrix=[,new T.Matrix4],hallAngle=[0,0]
-for(let h of [2,3,4,5]){
+for(let h of [2,3,4,5,6,7]){
  let {from,wall}=hallPlan[h],o=doorPoint(from,wall,-wallDist(h,'front'))
  hallMatrix[h]=hallMatrix[from].clone().multiply(new T.Matrix4().makeRotationY(wallTurn[wall]).setPosition(o.x,0,o.z))
  hallAngle[h]=hallAngle[from]+wallTurn[wall]
@@ -784,9 +787,76 @@ function createTable(d){
  let [hx,hz]=halfSize(d.bay)
  return {g,d,num:d.bay,hx,hz,cars:[],distance:6.94,speed:1.19,target:1.19,dir:1}
 }
-const carpark=new T.Group,hallSets=[1,2,3,4,5].map(r=>({r,doors:new T.Group,pads:new T.Group}))
+const carpark=new T.Group,hallSets=[1,2,3,4,5,6,7].map(r=>({r,doors:new T.Group,pads:new T.Group}))
 scene.add(carpark,...hallSets.flatMap(h=>[h.doors,h.pads]))
 const padsOf=r=>hallSets[r-1]?.pads
+// The workshop and the exhibition office are small rooms with their own walls, floor and furniture.
+// clicks are the things in a room that can be clicked, as [x, z, half width, top, half depth, key].
+// solid are the footprints the player cannot walk through, as [x, z, half width, half depth].
+const dens={6:{g:new T.Group,clicks:[[0,-10.7,6.2,1.9,1.7,'bench']],solid:[[0,-10.9,6.3,1.5],[-15.4,-1,1.4,6.2],[15.2,-4,1.6,4.2],[9.5,3.5,3.1,2.1]]},
+ 7:{g:new T.Group,clicks:[[0,-6.5,3.7,1.6,1.6,'desk']],solid:[[0,-6.5,3.7,1.5],[0,-9.6,1.1,1],[-15.5,-6,1.2,5.2],[15.5,-3,1.2,6.2],[-11,8.5,2.2,1.2]]}}
+function makeDens(){
+ const W=38.2*.45,D=28.2*.45,F=-3.05,wall=[,,,,,,0xd8d2c4,0xcfd9d6],floor=[,,,,,,0x8d7557,0x35585a]
+ for(let r of [6,7]){
+  let g=dens[r].g;scene.add(g);begin(g)
+  // Floor, ceiling and four walls. The front wall has the doorway back into Hall 1.
+  box(0,F-.16,0,2*W+.8,.32,2*D+.8,floor[r]);box(0,6.4,0,2*W+.8,.3,2*D+.8,0xf1efe8)
+  box(0,1.6,-D-.2,2*W+.8,9.3,.4,wall[r]);for(let s of [-1,1])box(s*(W+.2),1.6,0,.4,9.3,2*D+.8,wall[r])
+  for(let s of [-1,1])box(s*(3.6+(W-3.6)/2+.2),1.6,D+.2,W-3.6+.4,9.3,.4,wall[r]);box(0,5.02,D+.2,7.2,2.46,.4,wall[r])
+  for(let s of [-1,1]){box(s*(W-.03),F+.35,0,.06,.7,2*D,0x2f4a4c);box(0,F+.35,s*(D-.03)*-1,2*W,.7,.06,0x2f4a4c)}
+  for(let x of [-9,0,9])for(let z of [-6,6]){box(x,6.2,z,4.6,.12,.7,0xfffbe6);box(x,6.23,z,5,.1,1,0x8c9aa0)}
+  if(r===6){
+   // Floorboards.
+   for(let i=-8;i<=8;i++)box(i*2.02,F+.006,0,.05,.012,2*D,0x6f5a41)
+   // The workbench stands against the far wall: a thick top, a shelf, a vice, a lamp and a layout module being built.
+   box(0,-.2,-10.9,12.4,.3,2.8,0xb98a55);box(0,-2,-10.9,12,.16,2.4,0x8a633b)
+   for(let x of [-5.9,5.9])for(let z of [-9.7,-12.1])box(x,-1.7,z,.34,2.75,.34,0x6b4a2c)
+   box(-1.2,.05,-10.6,5.2,.2,1.9,0x7a5a3a);box(-1.2,.17,-10.6,5,.06,1.7,0x86ad52)
+   for(let i=-11;i<=11;i++)box(-1.2+i*.2,.215,-10.6,.07,.03,.62,0x4a3a2e);for(let z of [-10.82,-10.38])box(-1.2,.25,z,4.9,.04,.04,0x9aa3a8)
+   box(-2.6,.5,-10.9,.7,.6,.5,0xb46748);box(-2.6,.86,-10.9,.8,.14,.6,0x7a3b2a);box(.3,.42,-11.1,.24,.44,.24,0x427549,0,3)
+   box(4.2,.12,-10.3,1.1,.5,.7,0x4d5a60);box(4.2,.5,-10.3,.5,.3,.9,0x39444a);box(4.9,.36,-10.3,.9,.1,.1,0xb9c1c4)
+   box(2.6,.22,-10.2,1.5,.5,.8,0xb5322a);box(2.6,.52,-10.2,.5,.1,.12,0x2a2a2a)
+   box(-5.3,1,-11.7,.1,2.1,.1,0x2f3a3e);box(-5,2,-11.3,.1,.1,.9,0x2f3a3e);box(-5,1.9,-10.8,.7,.3,.7,0xffe8a3,0,2)
+   for(let x of [-4.4,-3.4])box(x,.1,-9.9,.5,.3,.3,[0xc6271d,0x174f85][x<-4?0:1])
+   // A pegboard of tools above the bench.
+   box(0,2.6,-12.42,11,3.2,.12,0xc9a36c)
+   for(let i=0;i<9;i++){let x=-4.4+i*1.1;box(x,3.1,-12.3,.14,1.2+.3*(i%3),.08,[0x9aa3a8,0x4d5a60,0xb5322a][i%3]);box(x,2.3-.2*(i%2),-12.3,.4,.4,.1,[0xe1aa48,0x236684,0x3e4657][i%3])}
+   sign('LAYOUT WORKBENCH   ·   CLICK TO BUILD',0,4.9,-12.4,9,.9,'#0d3434','#ffe1a0')
+   // Shelves of stock boxes along the left wall.
+   for(let y of [-2.2,-.6,1,2.6])box(-15.6,y,-1,2.2,.14,12,0x8a633b)
+   for(let z of [-6.9,-1,4.9])for(let s of [-1,1])box(-15.6+s*1,.2,z,.16,6.5,.16,0x4d5a60)
+   for(let y of [-2.2,-.6,1,2.6])for(let i=0;i<7;i++)box(-15.6,y+.42,-6+i*1.62,1.5,.7,1.2,[0xc33921,0x236684,0xe1aa48,0x2f6b4f,0x8a4a6b][(i+Math.round(y*2)+10)%5])
+   // Timber and a sheet of baseboard against the right wall, and a trestle with a module under repair.
+   for(let i=0;i<6;i++)box(15.9-i*.16,.6+i*.1,-4,.14,7.3+i*.2,1.1,0xc9a36c,0,0,0,-.09)
+   box(15.6,-.4,-6.8,.2,5.3,3.4,0xb98a55,0,0,0,-.1);box(15.4,-2.6,-1.5,1.6,.9,2.2,0x4d5a60)
+   box(9.5,-.6,3.5,6,.22,4,0x86ad52);box(9.5,-.76,3.5,6.1,.2,4.1,0x7a5a3a);for(let x of [7.2,11.8])for(let z of [2,5]){box(x,-1.95,z,.2,2.2,.2,0x6b4a2c)}
+   for(let i=-9;i<=9;i++)box(9.5+i*.3,-.47,3.5,.09,.03,.62,0x4a3a2e);for(let z of [3.28,3.72])box(9.5,-.43,z,5.8,.04,.04,0x9aa3a8)
+   box(10.6,-.17,4.6,1,.6,.8,0xb46748);box(10.6,.2,4.6,1.1,.16,.9,0x7a3b2a)
+  }else{
+   // A rug, then the desk with the club computer, facing the door.
+   box(0,F+.02,-5.5,13,.03,9,0x7a3b2a);box(0,F+.03,-5.5,12.2,.03,8.2,0xa8553a)
+   box(0,-.75,-6.5,7.2,.24,2.9,0x7a5a3a);for(let s of [-1,1])box(s*3.1,-1.95,-6.5,.9,2.2,2.7,0x6b4a2c);box(0,-1.6,-7.75,5.3,1.5,.12,0x6b4a2c)
+   box(0,-.5,-6.9,1.1,.1,.8,0x2a2f33);box(0,-.2,-7,.2,.6,.2,0x2a2f33);box(0,.62,-7,3,1.9,.16,0x1b2023)
+   box(0,-.56,-5.75,2,.07,.6,0x2a2f33);box(1.6,-.57,-5.7,.3,.06,.44,0x2a2f33)
+   box(-2.6,-.4,-6.1,.36,.46,.36,0xc6271d,0,1);box(2.7,-.6,-6.6,1.3,.06,1.7,0xfff6da);box(2.7,-.55,-6.6,1.2,.05,1.6,0xe3cf9f)
+   box(-2.9,.1,-7.2,.14,1.4,.14,0x2f3a3e);box(-2.6,.8,-6.9,.6,.3,.6,0xffe8a3,0,2)
+   // The office chair behind the desk.
+   box(0,-1.5,-9.6,1.7,.3,1.7,0x243137);box(0,-.2,-10.35,1.7,2.4,.3,0x243137);box(0,-2.3,-9.6,.24,1.4,.24,0x4d5a60,0,1);box(0,-2.95,-9.6,1.6,.14,1.6,0x4d5a60,0,1)
+   // Filing cabinets on the left, bookcases on the right, a seat for visitors and a plant by the door.
+   for(let i=0;i<4;i++){let z=-10+i*2.6;box(-15.6,-.9,z,2,4.3,2.4,0x6f7c82);for(let y of [-2.3,-.9,.5])box(-14.57,y,z,.06,1.2,2.1,0x8c9aa0),box(-14.52,y+.2,z,.06,.12,.8,0x2a2f33)}
+   box(15.7,.2,-3,1.8,6.5,12.2,0x6b4a2c);for(let y of [-2.2,-.6,1,2.6])for(let i=0;i<14;i++)box(15.3,y+.1,-8.4+i*.83,1,1.1+.2*(i%3),.5+.1*(i%2),[0xc33921,0x236684,0xe1aa48,0x2f6b4f,0x8a4a6b,0xd9d2c0][(i*5+Math.round(y))%6+0|0])
+   box(-11,-1.9,8.5,4.2,.5,2.2,0x35585a);box(-11,-1.2,9.45,4.2,1.9,.4,0x35585a);for(let s of [-1,1])box(-11+s*1.9,-2.6,8.5,.3,.9,2,0x243137)
+   box(11,-2.4,9.5,1.3,1.3,1.3,0xb46748,0,1);box(11,-.9,9.5,2.2,2.4,2.2,0x427549,0,3)
+   // The events calendar and the club's notices on the far wall.
+   box(-6.5,2.2,-12.42,6,3.6,.12,0xfff6da);for(let i=0;i<7;i++)for(let j=0;j<4;j++)box(-9.05+i*.85,3.1-j*.75,-12.34,.7,.6,.04,(i+j*3)%5?0xe3cf9f:0xc6271d)
+   box(6.5,2.2,-12.42,6,3.6,.12,0xa8774a);for(let i=0;i<5;i++)box(4.5+i*1,2.7-(i%2)*1.1,-12.34,.8,1,.04,[0xfff6da,0xffe1a0,0xd1e7ed][i%3])
+   sign('EVENTS CALENDAR',-6.5,4.5,-12.4,5.6,.8,'#0d3434','#ffe1a0');sign('CLUB NOTICES',6.5,4.5,-12.4,5.6,.8,'#0d3434','#ffe1a0')
+   sign('EVENTS   ·   CLICK TO BOOK',0,.62,-6.88,2.8,.52,'#103a5c','#d6f0ff');box(0,.62,-6.905,2.8,1.7,.02,0x1d4f7a)
+  }
+  finish();g.traverse(m=>{m.castShadow=false});g.visible=false
+ }
+}
+makeDens()
 const sight=new T.Frustum,sightMatrix=new T.Matrix4,doorBox=new T.Box3
 // Whether the doorway out of hall u towards hall v can be seen from the hall the player is in.
 function doorSeen(u,v){
@@ -894,8 +964,8 @@ function hallParts({r,doors,pads}){
  if(!has(r))return
  const at=(w,make)=>{begin(doors).rotation.y=wallTurn[w];make();finish()}
  const shutDoor=(w,label)=>at(w,()=>door(1.51-wallDist(r,w),label))
- if(r===1){shutDoor('front','EXIT   /   CAR PARK');shutDoor('left','WORKSHOP');shutDoor('right','EXHIBITION OFFICE')}
- for(let [w,h] of exits(r))at(w,()=>doorway(r,w,'HALL '+h))
+ if(r===1)shutDoor('front','EXIT   /   CAR PARK')
+ for(let [w,h] of exits(r))at(w,()=>doorway(r,w,roomName(h)))
  for(let h of shut(r))shutDoor(hallPlan[h].wall,'HALL '+h+'   /   '+money(hallPlan[h].price))
  for(let n of baysIn(r)){
   let p=positionFor(n),[hx,hz]=halfSize(n)
@@ -933,7 +1003,7 @@ function move(dt){
  const through=p=>ways.some(([w])=>w==='rear'?p.z<0&&Math.abs(p.x)<2.6:w==='front'?p.z>0&&Math.abs(p.x)<2.6:w==='left'?p.x<0&&Math.abs(p.z)<2.6:p.x>0&&Math.abs(p.z)<2.6)
  for(let axis of ['x','z']){
   let next=walk.clone();next[axis]+=offset[axis]
-  if((Math.abs(next.x)<(room?37*wide:35.5)&&Math.abs(next.z)<25.52*wide||through(next))&&(!room||!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<hx+.37&&Math.abs(g.position.z-next.z)<hz+.39)))walk.copy(next)
+  if((Math.abs(next.x)<(room?37*wide:35.5)&&Math.abs(next.z)<25.52*wide||through(next))&&(!room||!tables.some(({g,num,hx,hz})=>hallFor(num)===room&&Math.abs(g.position.x-next.x)<hx+.37&&Math.abs(g.position.z-next.z)<hz+.39))&&!(dens[room]?.solid||[]).some(([x,z,hx,hz])=>Math.abs(x-next.x)<hx+.37&&Math.abs(z-next.z)<hz+.39))walk.copy(next)
  }
  // Past the middle of a shared wall the player is in the next hall, in that hall's coordinates.
  for(let [w,h] of ways){
@@ -951,12 +1021,13 @@ function aimed(e){
   if(p&&p.distanceTo(walk)-lead<best){best=p.distanceTo(walk)-lead;result=key}
  }
  if(room){
-  for(let w of [...(room===1?['front','left','right']:[]),...shut(room).map(h=>hallPlan[h].wall)]){
+  for(let w of [...(room===1?['front']:[]),...shut(room).map(h=>hallPlan[h].wall)]){
    let p=doorPoint(room,w,1.58),side=sideWall(w)
    test(p.x,p.z,side?.4:4,5.28,side?4:.4,w)
   }
   // The box stands against the entrance wall, so it wins over the door behind it.
   if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot',2)
+  for(let [x,z,w,h,l,key] of dens[room]?.clicks||[])test(x,z,w,h,l,key)
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
@@ -989,9 +1060,9 @@ function act(key){
   return notice('Collected '+money(sum)+' from the donations box')
  }
  if(key==='front'&&room<2)return room?enter(0,true):enter(1)
- // The side doors of Hall 1 lead to the workshop, where the selected table is built, and to the exhibition office.
- if(room===1&&key==='left')return setMode('Build')
- if(room===1&&key==='right')return $('events').onclick()
+ // The workbench in the workshop opens the selected table for building. The computer in the office books events.
+ if(key==='bench')return setMode('Build')
+ if(key==='desk')return $('events').onclick()
  let h=shut(room).find(h=>hallPlan[h].wall===key)
  if(h)offer(100+h)
 }
@@ -2104,7 +2175,7 @@ cv.style??={}
 cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}
 cv.onpointerleave=()=>{ghost.visible=ghostModel.visible=false;showSection(null);if(mode==='Hall'&&!drag)highlight(null)}
 const shade=document.createElement('div');shade.className='lens';document.body.append(shade)
-let last=performance.now()
+let last=performance.now(),hallShown=true
 function loop(now){let dt=Math.min(.065,(now-last)/1000);last=now
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
@@ -2112,7 +2183,7 @@ let outside=mode==='Hall'&&room===0
 carpark.visible=outside;potSign()
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
-warehouse.visible=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12
+hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
 for(let q of tables){
  // Seen from the hall floor the beacon stands taller than any building on the table.
  if(q.mark){q.mark.children[2].scale.setScalar(.7+.18*Math.sin(now/140));q.mark.scale.y=mode==='Hall'?2.3:1}
@@ -2141,10 +2212,10 @@ shade.hidden=mode!=='Drive'||view==='Orbit'||view==='Cab'
 render.clear()
 // Halls seen through open doorways are drawn first, each in its own coordinates, and they all share one depth buffer.
 // A hall is skipped when a doorway on the way to it is out of sight.
-if(mode==='Hall'&&room&&opened.length){
+if(mode==='Hall'&&room){
  cam.updateMatrixWorld();sight.setFromProjectionMatrix(sightMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
  let moved=[cam,sun,sun.target],home=moved.map(o=>o.position.clone()),facing=cam.rotation.y
- for(let r of [1,...opened]){
+ for(let r of [1,...opened,6,7]){
   let way=route(room,r)
   if(r===room||!way.slice(0,-1).every((u,i)=>doorSeen(u,way[i+1])))continue
   let shift=between(room,r)
@@ -2158,6 +2229,8 @@ stage(room);render.render(scene,cam);requestAnimationFrame(loop)}
 // Shows one hall's walls, tables, doors and visitors.
 function stage(r){
  let hall=mode==='Hall',wide=roomScale(r)
+ // The two small rooms have their own walls in place of the exhibition hall's.
+ warehouse.visible=hallShown&&r<6;for(let k in dens)dens[k].g.visible=hall&&+k===r
  warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
  let open=exits(r).map(e=>e[0])
  for(let w in plugs)plugs[w].visible=!hall||!open.includes(w)
