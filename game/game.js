@@ -2256,7 +2256,8 @@ $('layout').onchange=e=>select(e.target.value)
 $('pause').onclick=()=>{paused=ledger.paused=!paused;updateHud();save()}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 function setMode(m){room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
- $('modes').innerHTML=['Drive','Build','Hall'].map(a=>'<button class="'+(a===m?'on':'')+'">'+a+'</button>').join('')
+ // Drive has no button. A table opens in Drive when it is clicked in the hall or picked from the table list.
+ $('modes').innerHTML=['Build','Hall'].map(a=>'<button class="'+(a===m?'on':'')+'">'+a+'</button>').join('')
  for(let b of $('modes').children)b.onclick=()=>setMode(b.textContent)
  let dock=$('dock');dock.innerHTML=''
  if(m==='Hall'){hallMode();return}
