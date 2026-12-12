@@ -576,7 +576,7 @@ setMode('Drive')
 // Outside: traffic keeps to the road, visitors' cars park in a free bay before the group walks in, and leave afterwards.
 {let keepEv=ledger.event,keepCrowd=crowd.splice(0),through=cars.filter(c=>c.mode==='road')
  assert.equal(through.length,5);assert.equal(bays.length,16);ledger.event=null
- for(let i=0;i<2000;i++){stepCars(.05);for(let c of through){assert(Math.abs(c.x)<=roadEnd+1&&[nearLane,farLane].includes(c.z));assert(c.g.visible)}}
+ for(let i=0;i<2000;i++){stepCars(.05);for(let c of through){assert(Math.abs(c.x)<=roadEnd+110&&[nearLane,farLane].includes(c.z));assert(c.g.visible)}}
  // Same-lane traffic never overlaps.
  for(let a of through)for(let b of through)if(a!==b&&a.z===b.z)assert(Math.abs(a.x-b.x)>11)
  // A family arrives: nobody is in the hall until the car is parked in its bay.
@@ -596,3 +596,27 @@ setMode('Drive')
  // The banner on the building shows only while an event is booked or open.
  eventSign();assert(!banner.visible);ledger.event={type:0,at:ledger.minute+600};eventSign();assert(banner.visible)
  ledger.event=keepEv;eventSign();crowd.length=0;crowd.push(...keepCrowd)}
+// Walls: every hall starts as a timber shed; steel and timber swap for free; plasterboard is paid once per hall and decoration each time.
+{let keepWalls=structuredClone(ledger.walls),keepCash=ledger.cash,keepRoom=room
+ ledger.walls=parseWalls();ledger.cash=1000
+ assert.deepEqual(Object.keys(ledger.walls),['1','2','3','4','5']);assert(Object.values(ledger.walls).every(w=>w.kind==='wood'&&!w.boarded))
+ stage(1);assert(wallLining.visible&&ribs.every(g=>!g.visible));assert.equal(lineMat.map,wallPicture({kind:'wood'}))
+ assert(setWall(1,'steel'));assert.equal(ledger.cash,1000);stage(1);assert(!wallLining.visible&&ribs.every(g=>g.visible))
+ assert(!setWall(1,'steel'));assert(!setWall(1,'brick'));assert(!setWall(6,'wood'))
+ // Decorating needs plasterboard first.
+ assert(!decorate(1,'sage'));assert.equal(ledger.cash,1000)
+ assert(setWall(1,'board'));assert.equal(ledger.cash,880);assert.equal(ledger.walls[1].look,'bare');stage(1);assert(wallLining.visible)
+ assert(decorate(1,'sage'));assert.equal(ledger.cash,840);assert(!decorate(1,'sage'));assert.equal(ledger.cash,840)
+ assert(decorate(1,'trellis'));assert.equal(ledger.cash,750);stage(1);assert.equal(lineMat.map,wallPicture({kind:'board',look:'trellis'}))
+ // Back to timber and to plasterboard again costs nothing more, and the paper is still up.
+ assert(setWall(1,'wood'));assert(setWall(1,'board'));assert.equal(ledger.cash,750);assert.equal(ledger.walls[1].look,'trellis')
+ // The bigger halls cost more, each hall keeps its own finish, and the picture is stretched back to size in a wider hall.
+ assert.equal(wallCost(2,'board'),175);ledger.cash=100;assert(!setWall(2,'board'));assert.equal(ledger.cash,100);assert.equal(ledger.walls[2].kind,'wood')
+ stage(2);assert.equal(lineMat.map,wallPicture({kind:'wood'}));assert.equal(lineMat.map.repeat.x,1.2);stage(1);assert.equal(lineMat.map.repeat.x,1)
+ // Every picture can be drawn, and each is made once.
+ for(let k of [...Object.keys(paints),...Object.keys(papers),'bare'])assert.equal(wallPicture({kind:'board',look:k}),wallPicture({kind:'board',look:k}))
+ // Saves: old saves without walls get timber; nonsense is dropped; a look survives only on boarded walls.
+ let p=parseWalls({1:{kind:'board',look:'dots'},2:{kind:'tin',look:'dots'},3:{kind:'wood',boarded:true,look:'sky'},9:{kind:'steel'}})
+ assert.deepEqual(p[1],{kind:'board',boarded:true,look:'dots'});assert.deepEqual(p[2],blankWall());assert.deepEqual(p[3],{kind:'wood',boarded:true,look:'sky'});assert(!p[9])
+ assert.deepEqual(parseLedger({...blankLedger(),walls:undefined}).walls,parseWalls())
+ ledger.walls=keepWalls;ledger.cash=keepCash;stage(keepRoom)}

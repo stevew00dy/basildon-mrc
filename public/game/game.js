@@ -26,6 +26,7 @@ function box(x,y,z,w,h,d,c,ry=0,type=0,rx=0,rz=0){if(turn){[x,z]=spun(x,z);y*=tu
 function finish(){batch.forEach((arr,i)=>{if(!arr.length)return;let m=new T.InstancedMesh(shapes[i],mat,arr.length);arr.forEach(([a,c],j)=>{m.setMatrixAt(j,a);m.setColorAt(j,c)});m.receiveShadow=m.castShadow=true;root.add(m)})}
 function clear(g){g.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.userData.mist){o.material.dispose()}else if(o.userData.part||o.userData.ground){o.geometry.dispose()}else if(o.material?.map){o.material.map.dispose();o.material.dispose();o.geometry.dispose()}});g.clear()}
 function sign(txt,x,y,z,w,h,bg='#123262',fg='#fff',ang=0){if(turn){[x,z]=spun(x,z);y*=turn.k;w*=turn.k;h*=turn.k;ang+=turn.a}z=lifted(x,z);let c=document.createElement('canvas');c.width=768;c.height=144;let ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,768,144);ctx.strokeStyle=fg;ctx.lineWidth=4;ctx.strokeRect(7,7,754,130);ctx.fillStyle=fg;ctx.font='bold '+(txt.length>22?55:92)+'px Arial';ctx.textAlign='center';ctx.fillText(txt,384,txt.length>22?93:106,710);let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,side:T.DoubleSide}));root.add(m);m.position.set(x,y,z);m.rotation.y=ang}
+const wallTurn={rear:0,front:Math.PI,left:Math.PI/2,right:-Math.PI/2}
 const charcoal=0x243137,ivory=0xffedd0,glass=0x325468,oak=0x885737,steel=0x808b90
 function line(a,b,y,w,h,c){let x=b.x-a.x,z=b.z-a.z;box(a.x+x/2,y,a.z+z/2,Math.hypot(x,z)+.012,h,w,c,-Math.atan2(z,x))}
 begin(scene);box(0,-3.22,0,80,.32,60,0x717776)
@@ -37,13 +38,33 @@ for(let x=-35;x<35;x+=2)for(let z of [-2,2])box(x,-3.05,z,1.3,.02,.095,0xffc455)
 hallArt()
 const warehouse=root,signFaces=root.children.filter(o=>!o.isInstancedMesh)
 finish()
+// The ribs of the steel cladding are drawn on their own, so a timber or plasterboard lining can cover the walls without them.
+const ribs=[begin(warehouse)]
+for(let s of [-1,1])for(let j=-37;j<=37;j++)if(Math.abs(j)>3)box(j,5,s*27.48,.06,14,.06,0x728089);else box(j,8.1,s*27.48,.06,7.8,.06,0x728089)
+finish()
+// The lining stands a hair inside each wall, behind the windows, the columns and anything hung on the wall. Its picture is chosen per hall in stage().
+const lineMat=new T.MeshStandardMaterial({roughness:.9}),wallLining=new T.Group,tile=16,lineTop=12.75,lineFloor=-3.05
+// One panel on a wall, from a to b along it and from y0 to y1. Its picture repeats every tile units and lines up with its neighbours.
+function panel(parent,w,a,b,y0,y1){
+ let g=new T.PlaneGeometry(b-a,y1-y0),uv=g.attributes.uv,flip=w==='front'||w==='left'?-1:1
+ for(let i=0;i<uv.count;i++)uv.setXY(i,(a+uv.getX(i)*(b-a))/tile,(y0-lineFloor+uv.getY(i)*(y1-y0))/tile)
+ let m=new T.Mesh(g,lineMat),mid=(a+b)/2*flip,side=w==='left'||w==='right',d=side?37.79:27.79
+ m.position.set(w==='left'?-d:w==='right'?d:mid,(y0+y1)/2,w==='rear'?-d:w==='front'?d:-mid);m.rotation.y=wallTurn[w]
+ parent.add(m)
+}
+warehouse.add(wallLining)
+for(let w of ['rear','front','left','right']){
+ let end=w==='left'||w==='right'?27.8:37.8
+ panel(wallLining,w,-end,-3.6,lineFloor,lineTop);panel(wallLining,w,3.6,end,lineFloor,lineTop);panel(wallLining,w,-3.6,3.6,3.8,lineTop)
+}
 // Every wall has a doorway. A plug fills it wherever there is no open door.
 const plugs={}
 for(let [name,j] of [['front',1],['rear',-1]]){
  plugs[name]=begin(warehouse)
  box(0,.15,j*28,7.2,7.3,.4,0x52606a);box(0,.35,27.6*j,.32,7.7,.55,charcoal)
  box(0,-1.91,j*27.28,7.2,2.26,.21,0x183c40);box(0,-.69,j*27.18,7.2,.135,.13,0xeec465);box(0,2.6,j*27.1,7.2,.21,.214,0x2d4042)
- for(let i=-3;i<=3;i++)box(i,1.1,j*27.48,.06,6.2,.06,0x728089)
+ finish()
+ ribs.push(begin(plugs[name]));for(let i=-3;i<=3;i++)box(i,1.1,j*27.48,.06,6.2,.06,0x728089)
  finish()
 }
 for(let [name,j] of [['right',1],['left',-1]]){
@@ -51,6 +72,7 @@ for(let [name,j] of [['right',1],['left',-1]]){
  box(j*38,.15,0,.4,7.3,7.2,0x58636a);box(37.6*j,.35,-2,.5,7.7,.36,charcoal)
  finish()
 }
+for(let w in plugs)panel(plugs[w],w,-3.6,3.6,lineFloor,3.8)
 warehouse.traverse(m=>{m.castShadow=false})
 function circuit(i){
  const z=4.926, r=5.14-i*.25
@@ -429,7 +451,23 @@ function parseCafe(v){
  if(v&&typeof v==='object'){c.hatch=!!v.hatch;for(let k in menu)if(Number.isFinite(v[k])&&v[k]>0)c[k]=Math.min(cupboard,Math.floor(v[k]));if(Number.isFinite(v.milk)&&v.milk>0)c.milk=Math.min(milkDeal.most,Math.floor(v.milk))}
  return c
 }
-function blankLedger(){return {dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
+// How each hall's walls are finished. kind is steel (the bare warehouse), wood (a timber shed, the default) or board (plasterboard).
+// boarded records that the plasterboard has been paid for, and look is what is on it.
+const wallKinds={steel:['Warehouse','Bare steel cladding'],wood:['Wooden shed','Timber boards'],board:['Plasterboard','Smooth walls you can decorate']}
+const paints={magnolia:['Magnolia','#efe3c8'],sage:['Sage green','#a9bd9c'],sky:['Sky blue','#a8cfe0'],terracotta:['Terracotta','#c9805c'],slate:['Slate grey','#7d8a92'],sunshine:['Sunshine yellow','#f0d36a']}
+const papers={stripes:['Regency stripes','#f1e6cc','#b9463c'],diamonds:['Diamonds','#e9e2d0','#2f6b6b'],dots:['Polka dots','#f6e3d8','#c0553f'],trellis:['Trellis','#eef0e2','#55784a'],signal:['Signal red and cream','#f3ead2','#a32a22']}
+const wallDeal={board:120,paint:40,paper:90}
+const blankWall=()=>({kind:'wood',boarded:false,look:'bare'}),validLook=k=>k==='bare'||k in paints||k in papers
+function parseWalls(v){
+ let out={}
+ for(let r of [1,2,3,4,5]){
+  let w=v?.[r],o=blankWall()
+  if(w&&typeof w==='object'){o.boarded=w.boarded===true||w.kind==='board';if(w.kind in wallKinds)o.kind=w.kind;if(o.boarded&&validLook(w.look))o.look=w.look}
+  out[r]=o
+ }
+ return out
+}
+function blankLedger(){return {walls:parseWalls(),dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 const share=v=>Number.isFinite(v)&&v>0?Math.min(.5,v):0
 function parseLedger(v){
@@ -444,7 +482,7 @@ function parseLedger(v){
    Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80),word:share(e.word),down:Number.isFinite(e.down)&&e.down>0?Math.min(1e6,e.down):0})
   }
  }
- return {...blankLedger(),...v,event,dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ return {...blankLedger(),...v,event,walls:parseWalls(v.walls),dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
@@ -625,7 +663,7 @@ function save(){
  $('settings').title=saveError?'Save failed · Open Settings to download a backup':'Settings'
 }
 let staging=null
-function modal(){return $('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open}
+function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open}
 $('settings').onclick=()=>{
  keys={};staging=null;$('restoreInput').value='';$('restoreConfirm').hidden=true
  $('saveReport').textContent=saveError?'Local storage unavailable. Download a backup before leaving.':'This browser saves your tables, names and scenery automatically.'
@@ -695,7 +733,6 @@ function hallArt(){
  clubSign(0,6.71,.132)
  for(let s of [-1,1]){
   for(let e of [-1,1]){box(e*20.55,-1.91,s*27.28,33.9,2.26,.21,0x183c40);box(e*20.55,-.69,s*27.18,33.9,.135,.13,0xeec465);box(e*4.71,2.6,s*27.1,2.22,.21,.214,0x2d4042)}
-  for(let j=-37;j<=37;j++)if(Math.abs(j)>3)box(j,5,s*27.48,.06,14,.06,0x728089);else box(j,8.1,s*27.48,.06,7.8,.06,0x728089)
   for(let i=-2;i<=2;i++)if(i)box(i*12,2.6,s*27.1,11.64,.21,.214,0x2d4042)
  }
 }
@@ -952,7 +989,7 @@ const halfSize=n=>bayPlan[n].slice(3)
 let HX=12,HZ=7
 function positionFor(n){return new V(bayPlan[n][1],0,bayPlan[n][2])}
 // Walls are named from inside a hall facing away from its entrance: front is behind you, rear is ahead.
-const wallTurn={rear:0,front:pi,left:pi/2,right:-pi/2},sideWall=w=>w==='left'||w==='right'
+const sideWall=w=>w==='left'||w==='right'
 const wallDist=(r,w)=>(sideWall(w)?38.2:28.2)*roomScale(r)
 // The middle of a doorway, or a point that far inside it.
 function doorPoint(r,w,inset=0){let d=wallDist(r,w)-inset;return w==='rear'?{x:0,z:-d}:w==='front'?{x:0,z:d}:w==='left'?{x:-d,z:0}:{x:d,z:0}}
@@ -1369,7 +1406,11 @@ function stepCars(dt){
    let ahead=cars.some(o=>o!==c&&o.mode!=='spare'&&Math.abs(o.z-c.z)<2.5&&(o.x-c.x)*c.dir>0&&(o.x-c.x)*c.dir<24)
    c.speed=clamp(c.speed+(ahead?-30:12)*dt,ahead?4:0,c.cruise)
    c.x+=c.dir*c.speed*dt
-   if(c.x*c.dir>roadEnd){c.x=-c.dir*roadEnd;c.speed=c.cruise}
+   if(c.x*c.dir>roadEnd){
+    // Come back on at the other end, behind anything still near that end of the same lane.
+    let back=Math.min(-roadEnd,...cars.filter(o=>o!==c&&o.mode!=='spare'&&Math.abs(o.z-c.z)<2.5).map(o=>o.x*c.dir-26))
+    c.x=c.dir*back;c.speed=c.cruise
+   }
   }else if(c.mode==='parked'){
    // Once the show is over nobody stays long.
    if(!open)c.wait=Math.min(c.wait,6+c.bay.x%5)
@@ -1414,6 +1455,71 @@ function eventSign(){
  c.fillText(open?'Until '+timeOf(ev.end)+'   ·   Adults '+money(ticket.adults)+'   ·   Children '+money(ticket.kids)+'   ·   Families '+money(ticket.families):'Doors open '+dayOf(ev.at)+' at '+timeOf(ev.at)+'   ·   Model railways for all ages',512,236,960)
  banner.material.map.needsUpdate=true
 }
+// Wall pictures, one tile of each, drawn once and kept. A tile is 512 pixels to 16 units of wall.
+const wallArt={}
+function wallPicture(f){
+ let key=f.kind==='board'?f.look:f.kind
+ if(wallArt[key])return wallArt[key]
+ let cv=document.createElement('canvas');cv.width=cv.height=512
+ let c=cv.getContext('2d'),n=7,rand=()=>(n=(n*16807)%2147483647)/2147483647
+ if(key==='wood'){
+  // Upright boards a unit wide, each its own shade, with grain, a few knots and the odd butt joint.
+  for(let i=0;i<16;i++){
+   let x=i*32,v=rand()
+   c.fillStyle='rgb('+Math.round(168+v*34)+','+Math.round(118+v*30)+','+Math.round(70+v*22)+')';c.fillRect(x,0,32,512)
+   for(let g=0;g<5;g++){c.fillStyle=rand()<.5?'rgba(90,55,25,.16)':'rgba(255,225,170,.13)';c.fillRect(x+3+rand()*26,0,1+rand()*2,512)}
+   if(rand()<.45){let y=rand()*480;c.fillStyle='rgba(70,40,18,.5)';c.fillRect(x+10+rand()*8,y,7,10)}
+   if(rand()<.5){c.fillStyle='rgba(60,36,16,.55)';c.fillRect(x,Math.floor(rand()*500),32,2)}
+   c.fillStyle='#4a2f1a';c.fillRect(x,0,2,512);c.fillStyle='rgba(255,235,190,.2)';c.fillRect(x+2,0,1,512)
+  }
+ }else if(key==='bare'){
+  // Bare plasterboard: grey-buff sheets four units wide with filled joints and screw heads.
+  c.fillStyle='#cfcbc0';c.fillRect(0,0,512,512)
+  for(let i=0;i<4;i++){
+   c.fillStyle='#e6e3da';c.fillRect(i*128-7,0,14,512);c.fillStyle='#b9b5aa';c.fillRect(i*128,0,1,512)
+   for(let y=20;y<512;y+=41)for(let e of [18,64,110]){c.fillStyle='#e6e3da';c.fillRect(i*128+e-3,y-3,7,7);c.fillStyle='#8f8b82';c.fillRect(i*128+e,y,2,2)}
+  }
+  c.fillStyle='#e6e3da';c.fillRect(0,250,512,12)
+ }else if(paints[key]){c.fillStyle=paints[key][1];c.fillRect(0,0,512,512)}
+ else{
+  let [,bg,fg]=papers[key];c.fillStyle=bg;c.fillRect(0,0,512,512);c.fillStyle=c.strokeStyle=fg
+  if(key==='stripes')for(let x=0;x<512;x+=64){c.fillRect(x,0,26,512);c.fillRect(x+40,0,4,512)}
+  if(key==='diamonds')for(let x=0;x<512;x+=64)for(let y=0;y<512;y+=64){c.beginPath();c.moveTo(x+32,y+6);c.lineTo(x+54,y+32);c.lineTo(x+32,y+58);c.lineTo(x+10,y+32);c.fill()}
+  if(key==='dots')for(let x=0;x<512;x+=64)for(let y=0;y<512;y+=64)for(let [a,b,r] of [[16,16,9],[48,48,9]]){c.beginPath();c.arc(x+a,y+b,r,0,7);c.fill()}
+  if(key==='trellis'){c.lineWidth=5;for(let i=-512;i<1024;i+=64){c.beginPath();c.moveTo(i,0);c.lineTo(i+512,512);c.stroke();c.beginPath();c.moveTo(i,512);c.lineTo(i+512,0);c.stroke()}}
+  if(key==='signal'){c.fillRect(0,0,512,150);c.fillStyle='#2a2a2a';c.fillRect(0,150,512,10)}
+ }
+ let map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping
+ return wallArt[key]=map
+}
+const wallCost=(r,what)=>Math.round(wallDeal[what]*roomScale(r)**2/5)*5
+// Changes what a hall's walls are made of. Timber and bare steel are free. Plasterboard is paid for once per hall.
+function setWall(r,kind){
+ let f=ledger.walls[r];if(!f||!(kind in wallKinds)||f.kind===kind)return false
+ if(kind==='board'&&!f.boarded){
+  let cost=wallCost(r,'board');if(ledger.cash<cost){notice('Plasterboard for this hall costs '+money(cost));return false}
+  ledger.cash-=cost;f.boarded=true;f.look='bare'
+ }
+ f.kind=kind;notice('Hall '+r+' walls · '+wallKinds[kind][0]);save();updateHud();return true
+}
+// Paints or papers a plasterboarded hall. Each change is paid for, as redecorating is.
+function decorate(r,look){
+ let f=ledger.walls[r];if(!f||f.kind!=='board'||look==='bare'||!validLook(look)||f.look===look)return false
+ let cost=wallCost(r,paints[look]?'paint':'paper');if(ledger.cash<cost){notice((paints[look]||papers[look])[0]+' for this hall costs '+money(cost));return false}
+ ledger.cash-=cost;f.look=look;notice('Hall '+r+' decorated · '+(paints[look]||papers[look])[0]);save();updateHud();return true
+}
+function wallMenu(){
+ let r=room,f=ledger.walls[r];if(!f)return
+ $('wallSlot').textContent='HALL '+r;$('wallCash').textContent=money(ledger.cash)+' available'
+ $('wallKinds').innerHTML=Object.entries(wallKinds).map(([k,[name,note]])=>'<button data-k='+k+' class="'+(f.kind===k?'on':'')+'"><b>'+name+'</b><small>'+note+'</small><small>'+(f.kind===k?'In place':k==='board'&&!f.boarded?money(wallCost(r,'board')):'Free')+'</small></button>').join('')
+ for(let b of $('wallKinds').children)b.onclick=()=>{setWall(r,b.dataset.k);wallMenu()}
+ $('wallLooksNote').textContent=f.kind==='board'?'Paint is '+money(wallCost(r,'paint'))+' and wallpaper '+money(wallCost(r,'paper'))+' for this hall, each time you change it.':'Plasterboard the walls first, then choose a paint or a wallpaper.'
+ const pick=(k,[name,a,b],what)=>'<button data-k='+k+' class="'+(f.kind==='board'&&f.look===k?'on':'')+'"'+(f.kind!=='board'||ledger.cash<wallCost(r,what)&&f.look!==k?' disabled':'')+'><i style="background:'+(b?'repeating-linear-gradient(90deg,'+a+' 0 6px,'+b+' 6px 12px)':a)+'"></i>'+name+'</button>'
+ $('wallLooks').innerHTML=Object.entries(paints).map(([k,v])=>pick(k,v,'paint')).join('')+Object.entries(papers).map(([k,v])=>pick(k,v,'paper')).join('')
+ for(let b of $('wallLooks').children)b.onclick=()=>{decorate(r,b.dataset.k);wallMenu()}
+}
+$('decor').onclick=()=>{if(!ledger.walls[room]||mode!=='Hall')return;keys={};wallMenu();$('wallsBox').showModal()}
+$('wallsClose').onclick=()=>$('wallsBox').close()
 function makePot(){
  begin(pot)
  box(4.75,-.78,27.1,2.3,4.56,.16,0x143d3d)
@@ -2876,7 +2982,7 @@ if($('arcadeBox').open){requestAnimationFrame(loop);return}
 if(!modal()){cameraMove(dt);tick(dt)}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
-carpark.visible=outside;potSign();eventSign();cafeArt();dogArt();stepDog(dt,now)
+carpark.visible=outside;potSign();eventSign();$('decor').hidden=mode!=='Hall'||!ledger.walls[room];cafeArt();dogArt();stepDog(dt,now)
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
@@ -2939,6 +3045,9 @@ function stage(r){
  // The two small rooms have their own walls in place of the exhibition hall's.
  warehouse.visible=hallShown&&r<6;for(let k in dens)dens[k].g.visible=hall&&+k===r
  warehouse.scale.set(wide,1,wide);for(let m of signFaces)m.scale.x=1/wide
+ let finish=ledger.walls[r]||{kind:'steel'},lined=finish.kind!=='steel'
+ wallLining.visible=lined;for(let g of ribs)g.visible=!lined
+ if(lined){lineMat.map=wallPicture(finish);lineMat.map.repeat.set(wide,1)}
  let open=exits(r).map(e=>e[0])
  for(let w in plugs)plugs[w].visible=!hall||!open.includes(w)
  pot.visible=cafeOut.visible=hall&&r===1;arcade.visible=hall&&r===3;dog.visible=hall&&ledger.dog.owned&&r===dogAt.room
