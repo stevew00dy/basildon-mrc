@@ -963,3 +963,26 @@ console.log('Pause icon passed')
  let keep=tables.slice();while(tables.length<limit)tables.push(tables[0]);updateExpansion();assert($('expand').hidden);assert(!/tables/.test($('expand').textContent))
  tables.length=1;updateExpansion();assert(!$('expand').hidden);tables.length=0;tables.push(...keep);updateExpansion()}
 console.log('Bottom bar table count passed')
+
+// The office keeps lifetime records: visitors, events, money made and where it came from, competitions and trophies.
+{let keep=JSON.stringify(ledger),lucky=chance;chance=()=>.5;paused=false
+ Object.assign(ledger,{cash:500,event:null,contest:null,ran:{},judged:{},trophies:0,shows:0,visitors:0,earned:0,donations:0,word:0,life:blankLife()});crowd.length=0
+ // An event adds its visitors, its ticket money and one to its own count.
+ $('events').onclick();eventPick=0;office();$('book').onclick();let ev=ledger.event
+ for(let i=0;i<400&&ledger.event;i++){displayMinute=-1;ledger.minute=Math.min(ev.end,ledger.minute+1);tick(.001)}
+ assert.equal(ledger.event,null);let sold=tally(ev);assert(sold.visitors>0);assert.equal(ledger.life.tickets,sold.gross);assert.equal(ledger.life.best,sold.visitors);assert.deepEqual(ledger.life.held,[1,0,0,0,0])
+ // Donations count when the box is emptied, tea room sales as they are made, prizes when the judges decide.
+ ledger.donations=7;act('pot');assert.equal(ledger.life.donations,7)
+ ledger.cafe.tea=3;serve(newVisitor(false,1));assert.equal(ledger.life.cafe,menu.tea.price)
+ enterContest(0,tables[0]);let c=ledger.contest,before=ledger.earned;ledger.minute=c.end;displayMinute=-1;tick(.001);assert.equal(ledger.life.contests,1);assert.equal(ledger.life.prizes,ledger.earned-before)
+ let l=ledger.life;assert.equal(ledger.earned,l.tickets+l.donations+l.cafe+l.prizes,'the parts add up to the total')
+ // The window lists them.
+ office();let rows=Object.fromEntries(records().map(r=>[r[0],r[1]]))
+ assert.equal(rows['Visitors in total'],String(sold.visitors));assert.equal(rows['Events held'],'1');assert.equal(rows['Club open day'],'1');assert(!('Regional show' in rows))
+ assert.equal(rows['Money made in total'],money(ledger.earned));assert.equal(rows['Ticket sales'],money(sold.gross));assert.equal(rows['Donations'],'£7');assert.equal(rows['Competitions entered'],'1');assert.equal(rows['Tables'],tables.length+' of 12')
+ assert($('records').innerHTML.includes('Visitors in total<span>'+sold.visitors+'</span>'))
+ // They survive a save. A club saved before they were counted puts its total under tickets.
+ assert.deepEqual(parseLedger(JSON.parse(JSON.stringify(ledger))).life,ledger.life)
+ let old=JSON.parse(JSON.stringify(ledger));delete old.life;assert.equal(parseLedger(old).life.tickets,ledger.earned);assert.deepEqual(parseLife({tickets:-4,held:[2,'x'],best:1e99}).held,[2,0,0,0,0])
+ $('eventsBox').close();ledger=parseLedger(JSON.parse(keep));chance=lucky;crowd.length=0;updateHud()}
+console.log('Club records passed')

@@ -738,7 +738,18 @@ function loanInterest(){
  for(;l.day<today;l.day++){let i=Math.ceil(l.owed*loanDeal.rate);l.owed+=i;added+=i}
  if(added)notice('Loan interest '+money(added)+' added · '+money(l.owed)+' owed')
 }
-function blankLedger(){return {loan:parseLoan(),walls:parseWalls(),dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,ran:{},judged:{},trophies:0,contest:null,verdict:'',donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
+// Lifetime figures for the records in the office: where the money came from, the competitions entered, the most visitors
+// at one event and how many times each event has been held.
+const blankLife=()=>({tickets:0,donations:0,cafe:0,prizes:0,contests:0,best:0,held:shows.map(()=>0)})
+function parseLife(v,earned=0){
+ let l=blankLife()
+ // A club saved before these were counted has only its total, nearly all of it from tickets.
+ if(!v||typeof v!=='object'){l.tickets=earned;return l}
+ for(let k of ['tickets','donations','cafe','prizes','contests','best'])if(Number.isFinite(v[k])&&v[k]>0)l[k]=Math.min(1e12,Math.floor(v[k]))
+ l.held=l.held.map((_,i)=>Number.isInteger(v.held?.[i])&&v.held[i]>0?Math.min(1e6,v.held[i]):0)
+ return l
+}
+function blankLedger(){return {life:blankLife(),loan:parseLoan(),walls:parseWalls(),dog:blankDog(),cafe:blankCafe(),cash:125,minute:540,shows:0,visitors:0,earned:0,event:null,ran:{},judged:{},trophies:0,contest:null,verdict:'',donations:0,receipt:'Hold your first open day to earn ticket income.',paused:false}}
 let ledger=blankLedger(),room=1,hover=null,noticeTime=0,displayMinute=-1,choice=0,eventPick=0
 const share=v=>Number.isFinite(v)&&v>0?Math.min(.5,v):0
 function parseLedger(v){
@@ -756,10 +767,27 @@ function parseLedger(v){
  const times=(o,n)=>{let out={};for(let k=0;k<n;k++)if(Number.isFinite(o?.[k])&&o[k]>=0)out[k]=Math.min(o[k],v.minute);return out}
  let c=v.contest,contest=null
  if(c&&contests[c.kind]&&Number.isInteger(c.bay)&&Number.isFinite(c.end)&&c.end<=v.minute+judgingTime+1)contest={kind:c.kind,bay:c.bay,end:c.end,down:Number.isFinite(c.down)&&c.down>0?Math.min(1e4,c.down):0}
- return {...blankLedger(),...v,event,contest,ran:times(v.ran,shows.length),judged:times(v.judged,contests.length),trophies:Number.isInteger(v.trophies)&&v.trophies>0?Math.min(999,v.trophies):0,verdict:String(v.verdict||'').slice(0,500),loan:parseLoan(v.loan),walls:parseWalls(v.walls),dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
+ return {...blankLedger(),...v,event,contest,ran:times(v.ran,shows.length),judged:times(v.judged,contests.length),trophies:Number.isInteger(v.trophies)&&v.trophies>0?Math.min(999,v.trophies):0,verdict:String(v.verdict||'').slice(0,500),life:parseLife(v.life,v.earned),loan:parseLoan(v.loan),walls:parseWalls(v.walls),dog:parseDog(v.dog),cafe:parseCafe(v.cafe),word:share(v.word),donations:Number.isFinite(v.donations)&&v.donations>0?Math.min(9999,Math.floor(v.donations)):0,paused:!!v.paused,receipt:String(v.receipt||'').slice(0,240)}
 }
 const dayOf=m=>'Day '+(1+Math.floor(m/1440)),timeOf=m=>[Math.floor(m/60)%24,Math.floor(m)%60].map(n=>String(n).padStart(2,'0')).join(':')
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;noticeTime=5}
+// The club's lifetime records, as [name, figure, whether it is part of the line above].
+function records(){
+ let l=ledger.life,n=v=>v.toLocaleString('en-GB')
+ return [
+  ['Days running',n(1+Math.floor(ledger.minute/1440))],
+  ['Visitors in total',n(ledger.visitors)],
+  ['Most visitors at one event',n(l.best)],
+  ['Events held',n(ledger.shows)],
+  ...shows.map((name,i)=>[name,n(l.held[i]),true]).filter(r=>r[1]!=='0'),
+  ['Money made in total',money(ledger.earned)],
+  ['Ticket sales',money(l.tickets),true],['Donations',money(l.donations),true],['Tea room',money(l.cafe),true],['Competition prizes',money(l.prizes),true],
+  ['Competitions entered',n(l.contests)],
+  ['Trophies won',n(ledger.trophies)],
+  ['Tables',tables.length+' of '+limit],
+  ['Halls open',(1+opened.length)+' of 5']
+ ]
+}
 function milestones(){
  return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+has(2),1],['Show organiser',ledger.shows,10],['First trophy',ledger.trophies,1],['The BMRC Show',+(ledger.ran[4]!=null),1],['Grand exhibition',tables.length,8],['All five halls',opened.length,4]]
 }
@@ -835,7 +863,7 @@ function closeShow(ev){
  // down counts one for each broken table in each minute of the show. The longer visitors saw broken track, the worse the word.
  let seen=clamp((ev.down||0)/((ev.end-ev.at)*data.length),0,1)
  ledger.word=seen>0?Math.round(Math.min(.5,.1+.8*seen)*100)/100:0
- ledger.event=null;ledger.shows++;ledger.visitors+=visitors;ledger.ran[ev.type]=ledger.minute
+ ledger.event=null;ledger.shows++;ledger.visitors+=visitors;ledger.ran[ev.type]=ledger.minute;ledger.life.held[ev.type]++;ledger.life.best=Math.max(ledger.life.best,visitors)
  ledger.receipt=shows[ev.type]+' · '+ev.note+' · '+visitors+' visitors · '+money(gross)+' in ticket sales. '+adults+' adult, '+kids+' child and '+families+' family tickets.'+(ledger.word?' Visitors saw broken track. Word will spread: about '+Math.round(ledger.word*100)+'% fewer visitors and donations at your next event.':'')
  let award=ledger.shows===1?'First open day':ledger.shows===10?'Show organiser':ledger.visitors>=100&&ledger.visitors-visitors<100?'100 visitors':''
  notice((award?'Achievement · '+award+' · ':'')+ledger.receipt);save()
@@ -852,7 +880,7 @@ function tick(dt){
  if(ev&&!ev.open){ev.at=ledger.minute;openShow(ev)}
  if(ev?.open){
   let due=tally(ev,arrivedShare(ev)).gross-ev.paid
-  ev.paid+=due;ledger.cash+=due;ledger.earned+=due
+  ev.paid+=due;ledger.cash+=due;ledger.earned+=due;ledger.life.tickets+=due
   ev.down=(ev.down||0)+data.filter(d=>d.fault).length
   if(ledger.minute>=ev.end)closeShow(ev)
  }
@@ -893,6 +921,7 @@ function office(){
  $('forecast').textContent='Can be held again '+rest[k]+' hours after it closes. '+money(low.gross-fee)+' to '+money(high.gross-fee)+' profit, depending on the day. '+(paused?'Time is paused.':'One second advances three game minutes.')
  $('book').disabled=locked(k)
  contestMenu()
+ $('records').innerHTML=records().map(([name,value,sub])=>'<div'+(sub?' class=sub':'')+'>'+name+'<span>'+value+'</span></div>').join('')
  $('goals').innerHTML=milestones().map(([s,n,m])=>'<div class="'+(n>=m?'done':'')+'">'+s+'<span>'+(n>=m?'✓ Complete':n+' / '+m)+'</span></div>').join('')
 }
 // What the judges make of one table, each part from 0 to 1. down is the minutes of judging its track lay broken.
@@ -931,7 +960,7 @@ function judge(c){
  let score=clamp(contestScore(k,q,c.down)+Math.round((chance()-.5)*6),0,100),rivals=kind.rivals.map(v=>v+Math.round((chance()-.5)*12))
  let place=1+rivals.filter(v=>v>=score).length,prize=kind.prizes[place-1]||0
  let weak=Object.entries(kind.parts).map(([name,w])=>[name,w*(1-m[name])]).sort((a,b)=>b[1]-a[1])[0]
- ledger.contest=null;ledger.judged[k]=ledger.minute;ledger.cash+=prize;ledger.earned+=prize
+ ledger.contest=null;ledger.judged[k]=ledger.minute;ledger.cash+=prize;ledger.earned+=prize;ledger.life.prizes+=prize;ledger.life.contests++
  if(place===1)ledger.trophies++
  ledger.verdict=kind.name+' · Table '+tag(q.num)+' scored '+score+' of 100 and came '+['first','second','third','fourth'][place-1]+' of four'+(prize?', winning '+money(prize):', out of the prizes')+'. '+(place===1?'A trophy for the club: every trophy brings more visitors to your events. ':'The winner scored '+Math.max(...rivals)+'. ')+(weak[1]>=1?'Most marks lost on '+weak[0].toLowerCase()+'.':'The judges found nothing to fault.')
  notice((place===1?'🏆 ':'')+ledger.verdict);save();updateHud()
@@ -2337,7 +2366,7 @@ function act(key){
  if(key==='pot'){
   let sum=ledger.donations
   if(!sum)return notice('The donations box is empty')
-  ledger.cash+=sum;ledger.earned+=sum;ledger.donations=0;save();updateHud()
+  ledger.cash+=sum;ledger.earned+=sum;ledger.life.donations+=sum;ledger.donations=0;save();updateHud()
   return notice('Collected '+money(sum)+' from the donations box')
  }
  if(key==='front'&&room<2)return room?enter(0,true):enter(1)
@@ -3330,7 +3359,7 @@ function serve(p){
  }
  let k=pick(left),sum=menu[k].price
  c[k]--
- ledger.cash+=sum;ledger.earned+=sum
+ ledger.cash+=sum;ledger.earned+=sum;ledger.life.cafe+=sum
  p.fee=sum;p.gift=false;p.cup=true;p.feeTime=3
  if(cafeTold!==key&&cafeTold!==key+'out'&&noticeTime<=0){cafeTold=key;notice('A visitor bought '+menu[k].one+' at the hatch for '+money(sum))}
  updateHud()
