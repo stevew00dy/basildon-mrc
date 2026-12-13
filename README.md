@@ -29,6 +29,10 @@ The game at [basildonmrc.co.uk/game](https://basildonmrc.co.uk/game/) lives in `
 npm run test:game
 ```
 
+Open Workshop from the hall or the workbench. Search the collection, choose the destination table, then select a model. View in room puts the same selection on the left-hand shelves. Trains, stock, models, track plans, gauges, liveries and hall finishes are free. Expansion still uses club funds.
+
+On a phone, drag the circular stick to move. Push to the outside to run and drag elsewhere with another finger to look around.
+
 The deploy script runs the game and arcade tests on a simulated page. The production build adds content hashes to module URLs and checks the game files, menu link, sitemap and domain. Check WebGL, controls and layout in a browser as well.
 
 ## Built With

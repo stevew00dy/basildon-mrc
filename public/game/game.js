@@ -1,3 +1,5 @@
+import {thumbstick} from './thumbstick.js'
+import {catalogue} from './catalogue.js'
 import * as T from './three.js'
 const $=s=>document.getElementById(s), V=T.Vector3, pi=Math.PI, TAU=2*pi,clamp=T.MathUtils.clamp
 let render
@@ -359,7 +361,8 @@ const contests=[
  {name:'Layout of the Year',fee:75,prizes:[750,350,150],rest:72,need:4,rivals:[70,80,90],parts:{Landscape:28,Scenery:18,Variety:5,Landmark:10,Junction:6,Train:10,Running:16,Reliability:7},blurb:'The regional prize. Everything is judged, and only tables of ★ 4 or better may enter.'}
 ],judgingTime=150
 
-const landmarks=['Eiffel Tower','Elizabeth Tower','Brooke House']
+const miniatures=catalogue(box)
+const landmarks=['Eiffel Tower','Elizabeth Tower','Brooke House',...miniatures.sections.find(([k])=>k==='World sights')[1]]
 let chance=Math.random
 // Things that are drawn flat on the board by a map import. They are not models.
 const flat=['block','road','rail']
@@ -704,11 +707,10 @@ function parseCafe(v){
  return c
 }
 // How each hall's walls are finished. kind is steel (the bare warehouse), wood (a timber shed, the default) or board (plasterboard).
-// boarded records that the plasterboard has been paid for, and look is what is on it.
+// boarded records that plasterboard has been fitted, and look is what is on it.
 const wallKinds={steel:['Warehouse','Bare steel cladding'],wood:['Wooden shed','Timber boards'],board:['Plasterboard','Smooth walls you can decorate']}
 const paints={magnolia:['Magnolia','#efe3c8'],sage:['Sage green','#a9bd9c'],sky:['Sky blue','#a8cfe0'],terracotta:['Terracotta','#c9805c'],slate:['Slate grey','#7d8a92'],sunshine:['Sunshine yellow','#f0d36a']}
 const papers={stripes:['Regency stripes','#f1e6cc','#b9463c'],diamonds:['Diamonds','#e9e2d0','#2f6b6b'],dots:['Polka dots','#f6e3d8','#c0553f'],trellis:['Trellis','#eef0e2','#55784a'],signal:['Signal red and cream','#f3ead2','#a32a22']}
-const wallDeal={board:120,paint:40,paper:90}
 const blankWall=()=>({kind:'wood',boarded:false,look:'bare'}),validLook=k=>k==='bare'||k in paints||k in papers
 function parseWalls(v){
  let out={}
@@ -1037,7 +1039,7 @@ function newBoard(style,name){
  return board
 }
 function validBoard(d){
- return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.lift==null||Number.isFinite(d.lift)&&Math.abs(d.lift)<24)&&(d.fault==null||Array.isArray(d.fault)&&(d.fault.length===3||d.fault.length===4&&d.fault[3]==='paid')&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked','sharp','derail'].includes(d.fault[2]))
+ return d&&(d.gauge==null||typeof d.gauge==='string'&&exists(gauges,d.gauge))&&(d.preset==null||Number.isInteger(d.preset)&&!!defaults[d.preset])&&typeof d.name==='string'&&d.name.length<=100&&Number.isInteger(d.count)&&d.count>=0&&d.count<=6&&typeof d.paint==='string'&&/^#[a-f0-9]{6}$/i.test(d.paint)&&['Steam','Electric','Diesel','Freight'].includes(d.stock)&&(d.trailer==null||['Coach','Wagon'].includes(d.trailer))&&Number.isInteger(d.style)&&d.style>=0&&d.style<=3&&Array.isArray(d.points)&&d.points.length>=4&&d.points.length<=100&&d.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<24))&&new Set(d.points.map(p=>p.join())).size>=4&&Array.isArray(d.items)&&d.items.length<=5000&&d.items.every(o=>Array.isArray(o)&&typeof o[0]==='string'&&o.length>=({block:6,road:5,rail:5}[o[0]]||3)&&o.slice(1).every(n=>Number.isFinite(n)&&Math.abs(n)<1000))&&validBranches(d)&&(d.lift==null||Number.isFinite(d.lift)&&Math.abs(d.lift)<24)&&(d.fault==null||Array.isArray(d.fault)&&(d.fault.length===3||d.fault.length===4&&d.fault[3]==='paid')&&d.fault.slice(0,2).every(n=>Number.isFinite(n)&&Math.abs(n)<24)&&['tight','blocked','sharp','derail'].includes(d.fault[2]))
 }
 function parseClub(state){
  if(!state||![1,2,3,4].includes(state.schema)||!Array.isArray(state.tables)||!state.tables.length||state.tables.length>limit||!state.tables.every(validBoard))throw Error('Invalid exhibition')
@@ -1111,7 +1113,7 @@ $('reloadClub').onclick=()=>location.reload()
 $('recoverClub').onclick=()=>{try{reviewSave(JSON.parse(localStorage.getItem(rescueKey)))}catch{$('saveReport').textContent='No valid recovery copy is available.'}}
 
 let staging=null
-function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open||$('dogBox').open||$('bedBox').open}
+function modal(){return $('shelfBox').open||$('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open||$('dogBox').open||$('bedBox').open}
 // The house button puts the player just inside the front door of Hall 1, from any room or any table.
 $('home').onclick=()=>{if(mode!=='Hall')setMode('Hall');enter(1);notice('You are at the front door')}
 $('settings').onclick=()=>{
@@ -1266,6 +1268,10 @@ function scenicFinish(wet){
  }
 }
 function girder(a,b,r,c){
+ if(turn){
+  const rotate=p=>{let [x,z]=spun(p.x,p.z);return new V(x,p.y*turn.k,z)}
+  a=rotate(a);b=rotate(b);r*=turn.k
+ }
  let d=b.clone().sub(a),pos=a.clone().lerp(b,.5)
  dummy.position.copy(pos);dummy.quaternion.setFromUnitVectors(unitY,d.clone().normalize());dummy.scale.set(r,d.length(),r);dummy.updateMatrix();batch[0].push([dummy.matrix.clone(),new T.Color(c)])
 }
@@ -1355,12 +1361,13 @@ const kit=[['Buildings',['House','Station','Platform','Signal box','Shop','Churc
  ['Foliage',['Tree','Pine','Bush','Hedge','Planter','Flower bed','Rock','Pond']],
  ['Lineside',['Signal','Lamp','Fence','Telegraph pole','Level crossing']],
  ['Bridges and tunnels',['Footbridge','Road bridge','Viaduct','Tunnel mouth']],
- ['Landmarks',landmarks]]
+ ['Landmarks',landmarks],...miniatures.sections.filter(([k])=>k!=='World sights')]
 const models=kit.flatMap(k=>k[1]),isModel=k=>models.includes(k)
 const stone=0x9a8f7c,slate=0x55606a
 function prop(kind,x,z,h,name,rot=0,k=1){
  turn=rot||k!==1?{x,z,a:rot,c:Math.cos(rot),s:Math.sin(rot),k}:null
  addProp(kind,x,z,h)
+ miniatures.all.get(kind)?.draw(x,z,h)
  if(kind==='Tree')tree(x,z)
  if(kind==='House')house(x,z)
  if(kind==='Station'){box(x,.55,z,2,1.1,1.1,0xbe8158);box(x,1.15,z,2.25,.12,1.38,charcoal);if(name)sign(name,x,.89,z+.57,1.8,.32)}
@@ -1614,11 +1621,17 @@ function makeDens(){
    // A pegboard of tools above the bench.
    box(0,2.6,-12.42,11,3.2,.12,0xc9a36c)
    for(let i=0;i<9;i++){let x=-4.4+i*1.1;box(x,3.1,-12.3,.14,1.2+.3*(i%3),.08,[0x9aa3a8,0x4d5a60,0xb5322a][i%3]);box(x,2.3-.2*(i%2),-12.3,.4,.4,.1,[0xe1aa48,0x236684,0x3e4657][i%3])}
-   sign('LAYOUT WORKBENCH   ·   CLICK TO BUILD',0,4.9,-12.4,9,.9,'#0d3434','#ffe1a0')
-   // Shelves of stock boxes along the left wall.
-   for(let y of [-2.2,-.6,1,2.6])box(-15.6,y,-1,2.2,.14,12,0x8a633b)
-   for(let z of [-6.9,-1,4.9])for(let s of [-1,1])box(-15.6+s*1,.2,z,.16,6.5,.16,0x4d5a60)
-   for(let y of [-2.2,-.6,1,2.6])for(let i=0;i<7;i++)box(-15.6,y+.42,-6+i*1.62,1.5,.7,1.2,[0xc33921,0x236684,0xe1aa48,0x2f6b4f,0x8a4a6b][(i+Math.round(y*2)+10)%5])
+   sign('WORKSHOP   ·   BROWSE MODELS',0,4.9,-12.4,9,.9,'#0d3434','#ffe1a0')
+   // Oak display cabinet. The twelve bays share their stock with the catalogue.
+   box(-16.51,.86,-1,.17,8.98,12.18,0x494034)
+   for(let j=0;j<4;j++){
+    let y=2.17-2.19*j
+    box(-15.46,y,-1,2.13,.24,12.18,0x9f6635)
+    box(-14.4,y+.1,-1,.065,.052,12.2,0xe3ac61)
+   }
+   for(let i=0;i<=4;i++)box(-15.46,1.05,-7+i*3,2.13,6.68,.082,0x845430)
+   box(-15.46,4.43,-1,2.16,.21,12.22,0xa46e35)
+   box(-15.46,-2.63,-1,2.14,.83,12.1,0x25423d)
    // The decorating corner, right of the workbench: a cupboard of paint tins, rolls of wallpaper, a roller tray and a stepladder.
    box(10.3,-2.05,-11.3,3.4,2,1.7,0x2f5d62);box(10.3,-1,-11.3,3.6,.14,1.9,0xd9c9a3)
    ;[0xefe3c8,0xa9bd9c,0xa8cfe0,0xc9805c,0x7d8a92,0xf0d36a].forEach((c,i)=>{box(9+i%3*.62,-.66+Math.floor(i/3)*.56,-11.6,.5,.54,.5,c,0,1);box(9+i%3*.62,-.38+Math.floor(i/3)*.56,-11.6,.52,.04,.52,0xb9c1c4,0,1)})
@@ -1974,7 +1987,7 @@ function pour(k){
 // The cup sways with the player's steps. A drink lowers what is left by a fifth, at the moment the cup is at the mouth.
 function sip(dt){
  if(!brew||paused)return
- if(keys.w||keys.a||keys.s||keys.d)sway+=dt*9
+ if(stickPower||keys.w||keys.a||keys.s||keys.d)sway+=dt*9
  if(gulp>0){
   let was=gulp;gulp=Math.max(0,gulp-dt/gulpTime)
   if(was>.5&&gulp<=.5){brew.left--;showCup();notice(brew.left?'You drank some '+brew.kind+' · '+brew.left*20+'% left':'You finished your '+brew.kind+' · The cup is empty')}
@@ -2196,31 +2209,25 @@ function wallPicture(f){
  let map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping
  return wallArt[key]=map
 }
-const wallCost=(r,what)=>Math.round(wallDeal[what]*roomScale(r)**2/5)*5
-// Changes what a hall's walls are made of. Timber and bare steel are free. Plasterboard is paid for once per hall.
+// All workshop finishes are available from day one on each owned hall.
 function setWall(r,kind){
- let f=ledger.walls[r];if(!f||!(kind in wallKinds)||f.kind===kind)return false
- if(kind==='board'&&!f.boarded){
-  let cost=wallCost(r,'board');if(ledger.cash<cost){notice('Plasterboard for this hall costs '+money(cost));return false}
-  ledger.cash-=cost;f.boarded=true;f.look='bare'
- }
+ let f=ledger.walls[r];if(!f||!exists(wallKinds,kind)||f.kind===kind)return false
+ if(kind==='board')f.boarded=true
  f.kind=kind;notice('Hall '+r+' walls · '+wallKinds[kind][0]);save();updateHud();return true
 }
-// Paints or papers a plasterboarded hall. Each change is paid for, as redecorating is.
 function decorate(r,look){
  let f=ledger.walls[r];if(!f||f.kind!=='board'||look==='bare'||!validLook(look)||f.look===look)return false
- let cost=wallCost(r,paints[look]?'paint':'paper');if(ledger.cash<cost){notice((paints[look]||papers[look])[0]+' for this hall costs '+money(cost));return false}
- ledger.cash-=cost;f.look=look;notice('Hall '+r+' decorated · '+(paints[look]||papers[look])[0]);save();updateHud();return true
+ f.look=look;notice('Hall '+r+' decorated · '+(paints[look]||papers[look])[0]);save();updateHud();return true
 }
 function wallMenu(){
  let r=has(wallRoom)?wallRoom:1,f=ledger.walls[r]
  $('wallHalls').innerHTML=[1,2,3,4,5].filter(has).map(h=>'<button data-k='+h+' class="'+(h===r?'on':'')+'">Hall '+h+'</button>').join('')
  for(let b of $('wallHalls').children)b.onclick=()=>{wallRoom=+b.dataset.k;wallMenu()}
  $('wallSlot').textContent='DECORATING';$('wallCash').textContent=money(ledger.cash)+' available'
- $('wallKinds').innerHTML=Object.entries(wallKinds).map(([k,[name,note]])=>'<button data-k='+k+' class="'+(f.kind===k?'on':'')+'"><b>'+name+'</b><small>'+note+'</small><small>'+(f.kind===k?'In place':k==='board'&&!f.boarded?money(wallCost(r,'board')):'Free')+'</small></button>').join('')
+ $('wallKinds').innerHTML=Object.entries(wallKinds).map(([k,[name,note]])=>'<button data-k='+k+' class="'+(f.kind===k?'on':'')+'"><b>'+name+'</b><small>'+note+'</small><small>'+(f.kind===k?'In place':'Free')+'</small></button>').join('')
  for(let b of $('wallKinds').children)b.onclick=()=>{setWall(r,b.dataset.k);wallMenu()}
- $('wallLooksNote').textContent=f.kind==='board'?'Paint is '+money(wallCost(r,'paint'))+' and wallpaper '+money(wallCost(r,'paper'))+' for this hall, each time you change it.':'Plasterboard the walls first, then choose a paint or a wallpaper.'
- const pick=(k,[name,a,b],what)=>'<button data-k='+k+' class="'+(f.kind==='board'&&f.look===k?'on':'')+'"'+(f.kind!=='board'||ledger.cash<wallCost(r,what)&&f.look!==k?' disabled':'')+'><i style="background:'+(b?'repeating-linear-gradient(90deg,'+a+' 0 6px,'+b+' 6px 12px)':a)+'"></i>'+name+'</button>'
+ $('wallLooksNote').textContent=f.kind==='board'?'All wall finishes are free.':'Plasterboard the walls first, then choose a paint or a wallpaper.'
+ const pick=(k,[name,a,b],what)=>'<button data-k='+k+' class="'+(f.kind==='board'&&f.look===k?'on':'')+'"'+(f.kind!=='board'?' disabled':'')+'><i style="background:'+(b?'repeating-linear-gradient(90deg,'+a+' 0 6px,'+b+' 6px 12px)':a)+'"></i>'+name+'</button>'
  $('wallLooks').innerHTML=Object.entries(paints).map(([k,v])=>pick(k,v,'paint')).join('')+Object.entries(papers).map(([k,v])=>pick(k,v,'paper')).join('')
  for(let b of $('wallLooks').children)b.onclick=()=>{decorate(r,b.dataset.k);wallMenu()}
 }
@@ -2383,19 +2390,34 @@ function hallParts({r,doors,pads}){
 }
 function rebuildHall(){hover=null;hallSets.forEach(hallParts);warming=null}
 function enter(r,back=false){
+ stopStick()
  room=r;cv.style.cursor='';walk.set(0,2.32,(back?-22.4:23.8)*roomScale(r));yaw=back?pi:0;pitch=.19;keys={}
  rebuildHall();updateHud()
 }
+let stickX=0,stickZ=0,stickPower=0
+const stopStick=thumbstick($('walkStick'),(x,z,amount)=>{stickX=x;stickZ=z;stickPower=amount})
+function showStick(){
+ const active=mode==='Hall'||mode==='Drive'&&view==='Explore'
+ if(!active)stopStick()
+ $('walkStick').hidden=!active
+}
+function alignStick(){
+ const edge=$('bar').getBoundingClientRect?.().top
+ if(edge!=null)$('walkStick').style.bottom=Math.max(12,innerHeight-edge+10)+'px'
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(alignStick).observe($('bar'))
 function hallMode(){
- // Touch screens have no WASD, so they keep a compact walking pad.
- const d=$('dock'),touch=!!window.matchMedia?.('(pointer:coarse)').matches
- d.innerHTML=(touch?'<div class="panel"><button id=left aria-label="Step left">←</button><button id=up aria-label="Walk forward">↑</button><button id=down aria-label="Walk back">↓</button><button id=right aria-label="Step right">→</button></div>':'')
- if(touch)['left','up','down','right'].forEach((a,i)=>{$(a).onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys['awsd'[i]]=true};$(a).onlostpointercapture=()=>keys['awsd'[i]]=false})
+ $('dock').innerHTML=''
  enter(hallFor(t.num))
 }
+function walkingSpeed(walkSpeed,runSpeed){
+ if(!stickPower)return keys.shift?runSpeed:walkSpeed
+ if(stickPower<=.8)return walkSpeed*stickPower/.8
+ return walkSpeed+(runSpeed-walkSpeed)*(stickPower-.8)/.2
+}
 function move(dt){
- let x=Number(!!keys.d)-Number(!!keys.a),z=Number(!!keys.s)-Number(!!keys.w)
- let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar((keys.shift?15:7)*dt),wide=roomScale(room),ways=exits(room)
+ let x=stickPower?stickX:Number(!!keys.d)-Number(!!keys.a),z=stickPower?stickZ:Number(!!keys.s)-Number(!!keys.w)
+ let offset=new V(x,0,z).normalize().applyAxisAngle(unitY,yaw).multiplyScalar(walkingSpeed(7,15)*dt),wide=roomScale(room),ways=exits(room)
  // A doorway lets the player past the wall, but only within its width.
  const through=p=>ways.some(([w])=>w==='rear'?p.z<0&&Math.abs(p.x)<2.6:w==='front'?p.z>0&&Math.abs(p.x)<2.6:w==='left'?p.x<0&&Math.abs(p.z)<2.6:p.x>0&&Math.abs(p.z)<2.6)
  for(let axis of ['x','z']){
@@ -2427,6 +2449,10 @@ function aimed(e){
   }
   // The box stands against the entrance wall, so it wins over the door behind it.
   if(room===1)test(4.75,26.7,1.2,1.5,.5,'pot',2),test(-37.2,hatchAt,.9,3.4,hatchHalf,'hatch')
+  if(room===6){
+   const point=ray.ray.intersectBox(new T.Box3(new V(-16.67,-2.55,-7.1),new V(-14.33,5.28,5.1)),new V)
+   if(point){best=point.distanceTo(walk);result=shelfHit(point)}
+  }
   for(let [x,z,w,h,l,key] of dens[room]?.clicks||[])test(x,z,w,h,l,key)
   if(room===3)for(let [key,,,x] of cabinets)test(x,arcadeZ,1.1,3.05,1,key)
   staff.forEach((p,i)=>{if(p.room===room)test(p.x,p.z,.65,floorY+6*p.s,.65,'staff'+i,.3)})
@@ -2503,7 +2529,9 @@ function act(key){
   if(d.wet<.5&&d.water){d.water--;d.wet=Math.min(1,d.wet+.5)}
   save();updateHud();return
  }
- if(key==='bench')return notice('Building is done at the table · Walk up to one in a hall and click it')
+ if(key==='bench')return openShelf()
+ if(key==='shelfNext'||key==='shelfPrev')return shelfTurn(key==='shelfNext'?1:-1)
+ if(typeof key==='string'&&key.startsWith('shelf:'))return chooseShelf(shelfItems[+key.slice(6)],idx)
  if(key==='decor')return decorating()
  if(key==='desk')return $('events').onclick()
  if(menu[key])return make(key)
@@ -2598,15 +2626,15 @@ function cameraMove(dt){
  if(mode==='Drive'&&((dx||dz)&&view!=='Orbit'&&view!=='Explore'||view==='Cab'&&(arrowX||arrowY))){
   const gaze=new V(0,0,-1).applyQuaternion(cam.quaternion)
   yaw=Math.atan2(-gaze.x,-gaze.z);pitch=Math.asin(-gaze.y)
-  free.copy(cam.position);view='Explore';$('view').value='Explore'
+  free.copy(cam.position);view='Explore';showStick();$('view').value='Explore'
  }
  let freeView=mode==='Hall'||view==='Explore'
  yaw-=arrowX*dt*1.72
  pitch=clamp(pitch+arrowY*dt*1.25,freeView?-1.41:.07,1.54)
- if(mode==='Hall'){move(dt);sip(dt);if(dx||dz||arrowX||arrowY)highlight(null);return}
+ if(mode==='Hall'){move(dt);sip(dt);if(stickPower||dx||dz||arrowX||arrowY)highlight(null);return}
  if(view==='Explore'){
-  let direction=new V(dx,0,dz).applyAxisAngle(unitY,yaw)
-  free.addScaledVector(direction,(keys.shift?8:3.9)*dt)
+  let direction=new V(stickPower?stickX:dx,0,stickPower?stickZ:dz).normalize().applyAxisAngle(unitY,yaw)
+  free.addScaledVector(direction,walkingSpeed(3.9,8)*dt)
   free.y=clamp(free.y+(Number(!!keys.e)-Number(!!keys.q))*dt*2,.23,11)
   // Walking away from the table leaves it: the player is back in the hall on foot, where they have got to.
   if(Math.abs(free.x-t.g.position.x)>t.hx+4||Math.abs(free.z-t.g.position.z)>t.hz+5)walkAway()
@@ -2629,7 +2657,7 @@ function walkView(){
 }
 
 function changeView(v){
- view=v;dist=v==='Orbit'?28*t.hx/12:v==='Detail'?4.4:5.93
+ view=v;showStick();dist=v==='Orbit'?28*t.hx/12:v==='Detail'?4.4:5.93
  pitch=v==='Orbit'?.79:v==='Detail'?.24:.328
  yaw=v==='Orbit'?-.32:v==='Detail'?.37:.874;focus.set(0,0,0)
  if(view==='Explore'){free.copy(t.g.position).add(new V(0,1.78,t.hz+1.42));pitch=.211;yaw=0}
@@ -2637,12 +2665,12 @@ function changeView(v){
 const tools=['Track','Junction','Move','Turn','Erase']
 function workshopPanel(){
  return `<small>TABLE ${tag(t.num)} &nbsp; · &nbsp; FREE BUILD</small>
- <h2>Layout workshop</h2>
+ <h2>Layout workshop</h2><button id=browseModels>Browse all workshop shelves</button><p id=activeBrush></p>
  <input id=name maxlength=28 aria-label="Layout name">
  <label>Track gauge<select id=gauge>${gaugeOptions}</select></label>
  <details><summary>Change layout</summary><select id=template aria-label="Starting layout"></select><button id=applyScene>Replace scenery and track</button><p>Undo restores your previous layout.</p></details>
  <select id=brush hidden>${[...tools,...models].map(k=>'<option>'+k+'</option>').join('')}</select>
- <div id=palette>${[['Track',tools.slice(0,2)],['Edit',tools.slice(2)],...kit].map(([name,list])=>'<h3>'+name+'</h3><div>'+list.map(k=>'<button data-tool="'+k+'">'+k+'</button>').join('')+'</div>').join('')}</div>
+ <div id=palette>${[['Track',tools.slice(0,2)],['Edit',tools.slice(2)],...kit].map(([name,list],i)=>{let row='<div>'+list.map(k=>'<button data-tool="'+k+'">'+k+'</button>').join('')+'</div>';return i<3?'<h3>'+name+'</h3>'+row:'<details'+(list.includes(tool)?' open':'')+'><summary>'+safe(name)+' · '+list.length+'</summary>'+row+'</details>'}).join('')}</div>
  <p id=help></p>
  <div id=modelRow hidden><label>Turn <span id=turnSay></span><input id=propTurn type=range min=0 max=345 step=15 value=0></label><label>Scale <span id=scaleSay></span><input id=propScale type=range min=.5 max=2 step=.1 value=1></label></div>
  <div id=scaleRow hidden><label>Height<input id=propSize type=range min=.2 max=1.1 step=.05 value=".65"></label></div>
@@ -3074,7 +3102,7 @@ function drivers(car){
 }
 function stock(t){
  t.cars=[];let {stock:kind,paint:c,count}=t.d
- let types=Array.from({length:count+1},(_,i)=>i?(kind==='Freight'?'Wagon':'Coach'):kind)
+ let types=Array.from({length:count+1},(_,i)=>i?(t.d.trailer||(kind==='Freight'?'Wagon':'Coach')):kind)
  for(let [i,type] of types.entries()){
   let car=new T.Group;car.scale.set(t.size,t.size,Math.min(t.size,t.width*1.21));t.fleet.add(car);t.cars.push(car)
   const [len,half]=spec[type],l=len/2,coach=type==='Coach'
@@ -3299,7 +3327,7 @@ for(let o of d.items){let [kind,x,z,h,w,l]=o;if(!flat.includes(kind))prop(kind,x
 if(kind==='block')box(x,h/2,z,w,h,l,0xc2aa87)
 if(kind==='road'||kind==='rail')line(new V(x,0,z),new V(h,0,w),.023,kind==='road'?.18:.084,.025,kind==='road'?0x656e74:0x493631)}
 finish();scenic=false
- const fingerprint=[d.gauge,d.paint,d.count,d.stock].join()
+ const fingerprint=[d.gauge,d.paint,d.count,d.stock,d.trailer].join()
  if(t.fleetKey!==fingerprint){
   if(t.fleet)clear(t.fleet)
   t.fleet=new T.Group;t.fleetKey=fingerprint;stock(t);stack(t)
@@ -3806,7 +3834,7 @@ function openTable(i,m){
  if(tables[i]!==t){idx=i;t=tables[i];currentBay=t.num;history=[];future=[];list();save()}
  setMode(m)
 }
-function setMode(m){cam.clearViewOffset();cam.far=210;cam.updateProjectionMatrix();let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
+function setMode(m){stopStick();cam.clearViewOffset();cam.far=210;cam.updateProjectionMatrix();let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';showStick();$('tools').hidden=true
  // There are no mode buttons. A table is clicked to build on it, its control box or its train is clicked to drive, and Esc leaves.
  // The one button is for a phone, which has no Esc key.
  $('modes').hidden=m==='Hall';$('modes').innerHTML='<button title="Back to the hall · Esc">Leave table</button>'
@@ -3832,11 +3860,13 @@ function setMode(m){cam.clearViewOffset();cam.far=210;cam.updateProjectionMatrix
  $('view').onchange=e=>changeView(e.target.value)
  $('power').oninput=e=>t.target=+e.target.value;$('brake').onclick=()=>{t.target=t.speed=0;$('power').value=0}
  $('reverse').onclick=()=>{t.dir*=-1;$('reverse').textContent=t.dir>0?'Forward':'Reverse'}
- $('stock').onclick=()=>{let el=$('tools');if(!el.hidden){el.hidden=true;return}el.hidden=false;el.innerHTML='<h2>Engine shed</h2><select id=kind aria-label="Engine type"><option>Electric</option><option>Diesel</option><option>Steam</option><option>Freight</option></select><p>Body colour</p><input id=paint aria-label="Engine colour" type=color><p>Trailing vehicles</p><input type=range aria-label="Trailing vehicles" id=count min=0 max=6>'
- for(let [key,id] of [['stock','kind'],['paint','paint'],['count','count']]){$(id).value=t.d[key];$(id).oninput=e=>{t.d[key]=key==='count'?+e.target.value:e.target.value;build(t);$('model').textContent=spec[t.d.stock][2];save();updateHud()}}}}
+ $('stock').onclick=()=>{let el=$('tools');if(!el.hidden){el.hidden=true;return}el.hidden=false;el.innerHTML='<h2>Engine shed</h2><button id=allTrains>Workshop shelves</button><select id=kind aria-label="Engine type"><option>Electric</option><option>Diesel</option><option>Steam</option><option>Freight</option></select><p>Body colour</p><input id=paint aria-label="Engine colour" type=color><p>Trailing vehicles</p><input type=range aria-label="Trailing vehicles" id=count min=0 max=6>'
+ $('allTrains').onclick=()=>openShelf('Trains')
+ for(let [key,id] of [['stock','kind'],['paint','paint'],['count','count']]){$(id).value=t.d[key];$(id).oninput=e=>{if(key==='stock')delete t.d.trailer;t.d[key]=key==='count'?+e.target.value:e.target.value;build(t);$('model').textContent=spec[t.d.stock][2];save();updateHud()}}}}
 function snapshot(){history.push(structuredClone(t.d));if(history.length>30)history.shift();future=[]}
 function replace(d){fitBoard(d,t.num);t.set=draft=null;d.bay=t.num;d.gauge=exists(gauges,d.gauge)?d.gauge:'OO';data[idx]=t.d=d;build(t);list();save();updateHud()}
 function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel();updateHud()
+ $('browseModels').onclick=()=>openShelf()
  $('fit').onclick=fit
  $('gauge').value=t.d.gauge||'OO'
  $('gauge').onchange=()=>{snapshot();t.d.gauge=$('gauge').value;build(t);markers();save();updateHud()}
@@ -3852,6 +3882,7 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
  $('propScale').oninput=e=>{grow=clamp(+e.target.value||1,.5,2);dials()}
  dials()
  $('brush').value=tool;($('brush').onchange=()=>{tool=$('brush').value;draft=null;ghost.visible=ghostModel.visible=false;$('scaleRow').hidden=!landmarks.includes(tool);$('modelRow').hidden=!isModel(tool);$('trackRow').hidden=tool!=='Track'&&tool!=='Junction'
+ $('activeBrush').textContent=isModel(tool)?'Placing · '+tool:'Tool · '+tool
  for(let b of buttons)b.className=b.dataset.tool===tool?'on':''
  $('help').textContent=tool==='Track'?'All track is edited the same way, the main loop and track laid from a junction alike. Drag a gold node to reshape the line, or click the line to add a node. Erase removes a node. A red square marks a tight corner, which has a speed limit and can wear out. A dark red square marks a corner too sharp for any train.':tool==='Junction'?'Click a gold node to add a junction, then click the table to lay track in sections. Scroll the mouse wheel to bend the next section. Click another gold node to rejoin, or press Esc to cancel. A junction is only where two tracks meet, ringed in blue. The new track is ordinary track: reshape it with the Track tool.':tool==='Move'?'Drag a model you placed to move it.':tool==='Turn'?'Click a model to turn it an eighth of a turn. Hold Shift to turn it back.':tool==='Erase'?'Click a model, a map feature, or a gold track node to remove it. Erasing a blue-ringed junction point removes the junction and its track.':spans.includes(tool)?'This model is built for a line running left to right through its middle. Press R or use Turn to line it up with the track, then click to place it over the line.':'Click the table to place this model. Press R to turn it. WASD moves the view.';build(t);markers()})()
  $('layPlan').onclick=()=>{snapshot();t.d.points=planPoints($('plan').value,t);t.d.branches=[];t.set=null;build(t);markers();save();updateHud();notice($('plan').value+' laid · Junctions were removed')}
@@ -3990,10 +4021,10 @@ const timeStep=1/60
 document.addEventListener?.('visibilitychange',()=>{last=performance.now();accumulator=0;if(document.hidden)save()})
 function loop(now){let real=Math.min(1,Math.max(0,(now-last)/1000)),dt=Math.min(.065,real);last=now
 // The hall is not redrawn behind an arcade game, so the game has the whole frame to itself.
-if($('arcadeBox').open){requestAnimationFrame(loop);return}
+if($('arcadeBox').open||$('shelfBox').open){stopStick();requestAnimationFrame(loop);return}
 if(pace(real,mode==='Hall'&&room>5))resize()
 const frozen=modal()||paused||document.hidden
-if(!modal())cameraMove(dt)
+if(!modal())cameraMove(dt);else stopStick()
 if(!modal()&&noticeTime>0&&(noticeTime-=real)<=0)$('notice').hidden=true
 if(!frozen){
  // Bound catch-up after a stall, but preserve elapsed time down to four frames per second.
@@ -4082,6 +4113,7 @@ const tableBox=new T.Box3,fineReach=45,drawn={tables:0,halls:0}
 // A hall drawn without shadows keeps the shadow picture it had and takes no notice of it.
 function shadows(on){sun.shadow.autoUpdate=on;sun.shadow.intensity=on?1:0}
 function stage(r,rect,back,sealed=false){
+ if(r===6&&room===6&&!cabinet.children.length)loadShelf()
  // Driving at a table the hall round it is the same hall as on foot: its doorways are open and its other tables are there.
  let hall=mode==='Hall'||hallShown,wide=roomScale(r);drawn.halls++
  // The two small rooms have their own walls in place of the exhibition hall's.
@@ -4126,9 +4158,254 @@ function warm(){
  render.setScissorTest?.(true);render.setScissor?.(0,0,1,1);render.render(scene,warmCam)
  carpark.visible=outside;clip(null);shadows(true)
 }
+// The catalogue and the left-hand cabinet share the same twelve miniatures.
+// Only one shelf page is built at a time, even on a fully populated save.
+const workshopStock=[
+ ['Electric','Essex Electric','#bd3027'],['Diesel','Thames Diesel','#214987'],
+ ['Steam','Essex Tank','#185039'],['Freight','Thames Freight','#dc8825'],
+ ['Coach','Passenger coach','#953432'],['Wagon','Container wagon','#355575']
+]
+const destinations={'Eiffel Tower':'Paris · France','Elizabeth Tower':'London · England','Brooke House':'Basildon · England'}
+const shelfItems=[]
+function shelfAdd(section,type,key,name,note,colour){
+ shelfItems.push({section,type,key,name,note,colour,id:shelfItems.length})
+}
+for(let [key,name,colour] of workshopStock)shelfAdd('Trains',spec[key][2]?'engine':'trailer',key,name,spec[key][2]?key+' · '+spec[key][3]:'Rolling stock',colour)
+const worldModels=[...landmarks]
+for(let n of worldModels)shelfAdd('World','model',n,n,destinations[n]||miniatures.all.get(n).place)
+for(let [section,names] of kit)for(let n of names)if(!landmarks.includes(n))shelfAdd(section,'model',n,n,section)
+for(let [key,[scale,mm]] of Object.entries(gauges))shelfAdd('Upgrades','gauge',key,key+' gauge','1∶'+scale+' · '+mm+' mm')
+for(let n=0;n<=6;n++)shelfAdd('Upgrades','count',n,n?n+' trailing vehicle'+(n===1?'':'s'):'Engine only','Train length')
+for(let [name,colour] of [['Crimson','#bc3028'],['Racing green','#1f5039'],['Royal blue','#1e4693'],['Ochre','#dda629'],['Maroon','#762733'],['Graphite','#353f46'],['Turquoise','#148d99'],['Ivory','#efdfbb']])shelfAdd('Upgrades','paint',colour,name,'Train livery',colour)
+for(let [key,[name]] of Object.entries(wallKinds))shelfAdd('Hall finishes','wall',key,name,'Wall material')
+for(let [key,[name,colour]] of Object.entries({...paints,...papers}))shelfAdd('Hall finishes','finish',key,name,paints[key]?'Wall paint':'Wallpaper',colour)
+choices.forEach(([name,note],i)=>shelfAdd('Layouts','layout',i,name,note))
+for(let key of Object.keys(plans))shelfAdd('Layouts','plan',key,key,'Track plan')
+const sectionsList=[...new Set(shelfItems.map(o=>o.section))]
+const cabinet=new T.Group
+cabinet.position.set(-15.44,0,-1);cabinet.rotation.y=pi/2;dens[6].g.add(cabinet)
+let shelfSection='All',shelfPage=0,shelfSearch='',shelfRow=[],shelfTotal=0,shelfPending=null
+const shelfWidth=12,shelfViews=new Map()
+function withParts(group,make){
+ const keep=[root,batch,batch2,seed,turn,skin,scenic,lift]
+ try{
+  turn=skin=null;scenic=false;seed=817;lift=0
+  begin(group);make();finish()
+ }finally{[root,batch,batch2,seed,turn,skin,scenic,lift]=keep}
+}
+function sampleModel(o){
+ const g=new T.Group
+ if(o.type==='engine'||o.type==='trailer'){
+  const temp={d:{stock:o.key,paint:o.colour,count:0},fleet:g,size:S,width:S}
+  stock(temp)
+ }else withParts(g,()=>{
+  if(o.type==='model')return prop(o.key,0,0,.65,'BMRC')
+  if(o.type==='layout'||o.type==='plan'){
+   const d=o.type==='layout'?defaults[o.key]:null
+   const pts=d?d.points:planPoints(o.key,{hx:12,hz:7})
+   box(0,0,0,24,.55,14,0x74955a)
+   const line=new T.CatmullRomCurve3(pts.map(([x,z])=>new V(x,.44,z)),true)
+   let a=line.getPoint(0)
+   for(let j=1;j<=80;j++){
+    const p=line.getPoint(j/80)
+    box((p.x+a.x)/2,.44,(p.z+a.z)/2,a.distanceTo(p)+.14,.22,.46,ironRail,-Math.atan2(p.z-a.z,p.x-a.x));a=p
+   }
+   if(d){
+    if(d.water)box(0,.31,0,1.65,.04,13.95,0x357597,.12)
+    for(let j=0;j<6;j++){let x=j*2-5,z=1.1*Math.sin(j*2+o.key);if((j+o.key)%3)tree(x,z,1.85);else house(x,z)}
+   }
+  }else if(o.type==='gauge'){
+   const z=.12+gauges[o.key][1]/43
+   for(let j=-4;j<=4;j++)box(.29*j,.08,0,.15,.16,z*2+.45,oak)
+   for(let s of sides)box(0,.24,z*s,2.7,.16,.08,steel)
+  }else if(o.type==='count'){
+   for(let i=0;i<=o.key;i++){
+    const x=(i-o.key/2)*1.24
+    box(x,.43,0,1.13,.51,.53,i?0xab4433:greenRail)
+    box(x,.52,0,1.04,.15,.55,glass)
+    for(let s of sides)box(x+s*.35,.14,0,.27,.61,.27,charcoal,0,1,pi/2)
+   }
+  }else if(o.type==='finish'||o.type==='wall'){
+   const c=o.colour||({steel:steel,wood:oak,board:ivory})[o.key]
+   box(0,.7,0,2,1.4,.19,c)
+   for(let j=-3;j<=3;j++)if(papers[o.key]||o.type==='wall')box(j*.27,.7,.11,.09,1.4,.05,papers[o.key]?.[2]||new T.Color(c).multiplyScalar(.7))
+  }else{
+   box(0,.51,0,1.18,1.02,1.18,o.colour,0,1)
+   for(let y of [.04,1.03])box(0,y,0,1.23,.08,1.23,steel,0,1)
+   box(0,1.08,0,1.04,.04,1.04,o.colour,0,1)
+   box(0,.53,.59,.66,.34,.04,ivory)
+  }
+ })
+ const bounds=new T.Box3().setFromObject(g),centre=bounds.getCenter(new V),extent=bounds.getSize(new V)
+ g.position.copy(centre).multiplyScalar(-1)
+ const mount=new T.Group;mount.add(g)
+ const s=Math.min(2.61/extent.x,1.41/extent.y,1.63/extent.z)
+ mount.scale.setScalar(s);mount.userData.base=extent.y*s/2
+ return mount
+}
+const ironRail=0x313a40,greenRail=0x17584a
+// Photograph the real model using the existing renderer. Restore all state
+// before the next game frame. Portraits are only kept for the current page.
+const photoScene=new T.Scene,photoCam=new T.OrthographicCamera(-2,2,1,-1,.05,50)
+const photoKey=new T.DirectionalLight(0xffedd2,2.35)
+photoKey.position.set(3,6,5)
+photoScene.add(photoKey,new T.HemisphereLight(0xffffff,0xc2b49c,2.1))
+let photoTarget
+function portrait(m,o){
+ if(!render.setRenderTarget)return
+ const w=360,h=202
+ photoTarget??=new T.WebGLRenderTarget(w,h,{colorSpace:T.SRGBColorSpace,samples:2})
+ const previous=render.getRenderTarget(),colour=render.getClearColor(new T.Color),alpha=render.getClearAlpha()
+ const pixels=new Uint8Array(w*h*4)
+ photoScene.add(m)
+ try{
+  const high=['layout','plan','gauge'].includes(o.type)
+  photoCam.position.set(high?1.5:3.8,high?12:3.25,10);photoCam.lookAt(0,0,0);photoCam.updateMatrixWorld()
+  const extent=new T.Box3().setFromObject(m).applyMatrix4(photoCam.matrixWorldInverse).getSize(new V)
+  const r=Math.max(extent.x*h/w,extent.y)*.54
+  Object.assign(photoCam,{left:-r*w/h,right:r*w/h,top:r,bottom:-r});photoCam.updateProjectionMatrix()
+  render.setRenderTarget(photoTarget);render.setClearColor(0,0);render.clear();render.render(photoScene,photoCam)
+  render.readRenderTargetPixels(photoTarget,0,0,w,h,pixels)
+ }finally{
+  render.setRenderTarget(previous);render.setClearColor(colour,alpha);photoScene.remove(m)
+ }
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+ const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h)
+ for(let y=0;y<h;y++)image.data.set(pixels.subarray(y*w*4,(y+1)*w*4),(h-1-y)*w*4)
+ ctx.putImageData(image,0,0);canvas.setAttribute('aria-hidden','true')
+ shelfViews.set(o.id,canvas)
+}
+function shelfMatches(){
+ const terms=shelfSearch.toLowerCase().trim().split(/\s+/)
+ return shelfItems.filter(o=>(shelfSection==='All'||o.section===shelfSection)&&terms.every(word=>(o.name+' '+o.note+' '+o.section+' '+o.type+' '+o.key).toLowerCase().includes(word)))
+}
+function loadShelf(){
+ const found=shelfMatches()
+ shelfTotal=found.length
+ shelfPage=clamp(shelfPage,0,Math.max(0,Math.ceil(shelfTotal/shelfWidth)-1))
+ const page=found.slice(shelfPage*shelfWidth,(shelfPage+1)*shelfWidth)
+ if(cabinet.children.length&&page.length===shelfRow.length&&page.every((v,i)=>v===shelfRow[i]))return
+ shelfViews.clear();clear(cabinet);shelfRow=page
+ withParts(cabinet,()=>{
+  sign('‹  PREV',-4.93,4.9,1.07,1.8,.69,'#eeb650','#192f30')
+  sign('NEXT  ›',4.93,4.9,1.07,1.8,.69,'#eeb650','#192f30')
+  sign('WORKSHOP   /   '+(shelfSection==='All'?'ALL MODELS':shelfSection.toUpperCase())+'   ·   '+(shelfPage+1)+' / '+Math.max(1,Math.ceil(shelfTotal/12)),0,4.9,1.07,7.98,.69,'#153532','#ffe4a1')
+  page.forEach((o,i)=>sign(o.name,(i%4-1.5)*3,2.06-Math.floor(i/4)*2.19,1.07,2.77,.42,'#12332e','#fff0c4'))
+ })
+ page.forEach((o,i)=>{
+  const m=sampleModel(o)
+  portrait(m,o)
+  m.position.set((i%4-1.5)*3,2.32-Math.floor(i/4)*2.19+m.userData.base,.06)
+  cabinet.add(m)
+ })
+}
+function shelfHit(point){
+ const col=Math.floor((5-point.z)/3),row=Math.floor((4.04-point.y)/2.19)
+ if(point.y>4.45)return point.z>3?'shelfPrev':point.z< -5?'shelfNext':'bench'
+ if(row<0||row>2||col<0||col>3)return 'bench'
+ const o=shelfRow[row*4+col]
+ return o?'shelf:'+o.id:'bench'
+}
+function showShelf(){
+ loadShelf()
+ const start=shelfPage*12,box=$('shelfGrid')
+ $('shelfCount').textContent=shelfTotal?(start+1)+'–'+(start+shelfRow.length)+' of '+shelfTotal:'No matches'
+ $('shelfBack').disabled=!shelfPage;$('shelfForward').disabled=start+12>=shelfTotal
+ $('shelfFilter').value=shelfSection
+ for(let b of $('shelfTabs').children)b.setAttribute('aria-pressed',String(b.dataset.section===shelfSection))
+ box.innerHTML=shelfRow.length?shelfRow.map(o=>'<button data-pick="'+o.id+'"><span class=displaySlot></span><strong>'+safe(o.name)+'</strong><small>'+safe(o.note)+'</small></button>').join(''):'<p>No matching items. Try a shorter name or a country.</p>'
+ for(let b of box.children){
+  const canvas=shelfViews.get(+b.dataset.pick)
+  if(canvas)b.firstElementChild.append(canvas)
+ }
+ box.scrollTop=0
+ $('shelfAsk').hidden=true;shelfPending=null
+}
+function shelfBrowse(section){
+ shelfPage=0;shelfSection=section;shelfSearch=$('shelfSearch').value=''
+ showShelf()
+}
+function shelfTurn(dir){
+ if(!shelfTotal)return
+ shelfPage=mod(shelfPage+dir,Math.ceil(shelfTotal/12));showShelf()
+}
+function openShelf(section){
+ stopStick();keys={};$('tableMenu').hidden=true
+ $('shelfTable').replaceChildren(...tables.map((q,i)=>new Option(tag(q.num)+' · '+q.d.name,i)))
+ $('shelfTable').value=String(idx)
+ if(section)shelfBrowse(section)
+ else showShelf()
+ $('shelfBox').showModal()
+}
+function visitCabinet(){
+ $('shelfBox').close()
+ if(!shelfTotal)shelfBrowse('All')
+ const target=+$('shelfTable').value
+ if(tables[target]&&target!==idx)goTable(target)
+ if(mode!=='Hall')setMode('Hall')
+ enter(6);walk.set(Math.min(9,-14.37+Math.max(10,10/cam.aspect)),2.32,-1);yaw=pi/2;pitch=.09
+ notice('Choose a model on the shelves · Use the gold arrows to browse')
+}
+function chooseShelf(o,i,confirmed=false){
+ if(!o||!tables[i])return
+ if(!confirmed&&(o.type==='plan'||o.type==='layout')){
+  if(!$('shelfBox').open)openShelf()
+  shelfPending=o;$('shelfAsk').hidden=false
+  $('shelfPrompt').textContent='Replace '+(o.type==='layout'?'the layout':'the track and junctions')+' on '+tables[i].d.name+' with '+o.name+'? You can undo in Build.'
+  $('shelfCancel').focus?.();return
+ }
+ $('shelfBox').close()
+ if(o.type==='wall'||o.type==='finish'){
+  const hall=hallFor(tables[i].num)
+  if(o.type==='finish'){setWall(hall,'board');decorate(hall,o.key)}
+  else setWall(hall,o.key)
+  goTable(i);notice('Hall '+hall+' · '+o.name);return
+ }
+ if(o.type==='model'){
+  tool=o.key;spin=0;grow=1;openTable(i,'Build')
+  $('propSize').value=.65
+  notice(o.name+' · Tap the table to place · Undo removes the last one')
+  return
+ }
+ const drive=['engine','trailer','count','paint'].includes(o.type)
+ openTable(i,drive?'Drive':'Build')
+ snapshot()
+ if(o.type==='layout'){
+  const d=growBoard(newBoard(o.key,t.d.name),t.num)
+  replace(d);editor();fit()
+ }else if(o.type==='plan'){
+  t.d.points=planPoints(o.key,t);t.d.branches=[];t.set=null;build(t);markers()
+ }else{
+  if(o.type==='engine'){t.d.stock=o.key;t.d.paint=o.colour;delete t.d.trailer}
+  if(o.type==='trailer'){t.d.trailer=o.key;t.d.count=Math.max(1,t.d.count)}
+  if(['gauge','count','paint'].includes(o.type))t.d[o.type]=o.key
+  build(t)
+  if(drive)$('model').textContent=spec[t.d.stock][2]
+  else{$('gauge').value=t.d.gauge;markers()}
+ }
+ save();updateHud()
+ notice(o.name+' · Table '+tag(t.num)+(drive&&t.target===0?' · Raise the throttle to start':''))
+}
+$('shelfFilter').innerHTML=['All',...sectionsList].map(n=>'<option value="'+safe(n)+'">'+safe(n==='All'?'All sections':n)+'</option>').join('')
+$('shelfFilter').onchange=e=>shelfBrowse(e.target.value)
+$('shelfTabs').onclick=e=>{if(e.target.dataset.section)shelfBrowse(e.target.dataset.section)}
+$('shelfSearch').oninput=e=>{shelfSearch=e.target.value;shelfSection='All';shelfPage=0;showShelf()}
+$('shelfTable').onchange=()=>{shelfPending=null;$('shelfAsk').hidden=true}
+$('shelfGrid').onclick=e=>{
+ const b=e.target.closest('button[data-pick]')
+ if(b)chooseShelf(shelfItems[+b.dataset.pick],+$('shelfTable').value)
+}
+$('shelfBack').onclick=()=>shelfTurn(-1)
+$('shelfForward').onclick=()=>shelfTurn(1)
+$('shelfCancel').onclick=()=>{shelfPending=null;$('shelfAsk').hidden=true}
+$('shelfApply').onclick=()=>chooseShelf(shelfPending,+$('shelfTable').value,true)
+$('shelfClose').onclick=()=>$('shelfBox').close()
+$('shelfVisit').onclick=visitCabinet
+$('workshop').onclick=()=>openShelf()
+
 list();setMode('Hall');saveStatus();claimWriter()
 // The game always opens at the main door of Hall 1, whichever table was last used.
 enter(1)
 if(saveError)notice('Previous save unavailable. Open Settings to restore a backup.')
-else if(!ledger.shows&&!ledger.event)notice('Choose Table to drive or build · Open Events to earn ticket income')
+else if(!ledger.shows&&!ledger.event)notice('Workshop · Pick a train or model for free · Events earn ticket income')
 loop(last)

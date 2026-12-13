@@ -214,9 +214,9 @@ assert.equal(roomName(6),'WORKSHOP');assert.equal(roomName(7),'ADMINISTRATION OF
 walk.set(-30,2.32,0);yaw=pi/2;pitch=0;loop(last+16);cam.updateMatrixWorld();assert.equal(aimed(),null)
 stride('w',6);assert.equal(room,6);assert.equal($('venue').textContent,'WORKSHOP');assert(Math.abs(walk.x)<1e-6&&walk.z>10&&Math.abs(yaw)<1e-9,'workshop at '+[walk.x,walk.z,yaw])
 loop(last+16);assert(dens[6].g.visible&&!dens[7].g.visible&&!warehouse.visible&&hallSets[5].doors.visible)
-// The workbench stops the player. Building is done at a table, so the bench no longer opens Build.
+// The bench opens the collection without leaving the workshop.
 keys={w:true};for(let i=0;i<80;i++)move(.05);keys={};assert(walk.z>-9.1&&walk.z<-8.5,'bench stops at '+walk.z)
-pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'bench');act(aimed());assert.equal(mode,'Hall')
+pitch=.3;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'bench');act(aimed());assert.equal(mode,'Hall');assert($('shelfBox').open);$('shelfClose').onclick()
 // Walking back out of the workshop and across the hall leads into the office, where the computer opens Events.
 enter(6);yaw=pi;stride('w',1);assert.equal(room,1);assert(walk.x<-36&&Math.abs(walk.z)<1e-6)
 loop(last+16);assert(warehouse.visible&&!dens[6].g.visible)
@@ -629,13 +629,13 @@ setMode('Drive')
  assert(!setWall(1,'steel'));assert(!setWall(1,'brick'));assert(!setWall(6,'wood'))
  // Decorating needs plasterboard first.
  assert(!decorate(1,'sage'));assert.equal(ledger.cash,1000)
- assert(setWall(1,'board'));assert.equal(ledger.cash,880);assert.equal(ledger.walls[1].look,'bare');stage(1);assert(wallLining.visible)
- assert(decorate(1,'sage'));assert.equal(ledger.cash,840);assert(!decorate(1,'sage'));assert.equal(ledger.cash,840)
- assert(decorate(1,'trellis'));assert.equal(ledger.cash,750);stage(1);assert.equal(lineMat.map,wallPicture({kind:'board',look:'trellis'}))
+ assert(setWall(1,'board'));assert.equal(ledger.cash,1000);assert.equal(ledger.walls[1].look,'bare');stage(1);assert(wallLining.visible)
+ assert(decorate(1,'sage'));assert.equal(ledger.cash,1000);assert(!decorate(1,'sage'));assert.equal(ledger.cash,1000)
+ assert(decorate(1,'trellis'));assert.equal(ledger.cash,1000);stage(1);assert.equal(lineMat.map,wallPicture({kind:'board',look:'trellis'}))
  // Back to timber and to plasterboard again costs nothing more, and the paper is still up.
- assert(setWall(1,'wood'));assert(setWall(1,'board'));assert.equal(ledger.cash,750);assert.equal(ledger.walls[1].look,'trellis')
- // The bigger halls cost more, each hall keeps its own finish, and the picture is stretched back to size in a wider hall.
- assert.equal(wallCost(2,'board'),175);ledger.cash=100;assert(!setWall(2,'board'));assert.equal(ledger.cash,100);assert.equal(ledger.walls[2].kind,'wood')
+ assert(setWall(1,'wood'));assert(setWall(1,'board'));assert.equal(ledger.cash,1000);assert.equal(ledger.walls[1].look,'trellis')
+ // Every hall is free to decorate, each hall keeps its own finish, and the picture is stretched back to size in a wider hall.
+ ledger.cash=0;assert(setWall(2,'board'));assert.equal(ledger.cash,0);assert(setWall(2,'wood'))
  stage(2);assert.equal(lineMat.map,wallPicture({kind:'wood'}));assert.equal(lineMat.map.repeat.x,1.2);stage(1);assert.equal(lineMat.map.repeat.x,1)
  // Every picture can be drawn, and each is made once.
  for(let k of [...Object.keys(paints),...Object.keys(papers),'bare'])assert.equal(wallPicture({kind:'board',look:k}),wallPicture({kind:'board',look:k}))
