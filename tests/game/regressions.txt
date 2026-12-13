@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+const clubCopy=()=>structuredClone(clubState())
+const restoreAudit=state=>{reviewSave(structuredClone(state));$('restoreConfirm').onclick();assert(!staging, JSON.stringify({hasWriter,stale,saveError,report:$('saveReport').textContent}))}
+const fresh=clubCopy()
+setMode('Drive');$('brake').onclick();setMode('Hall');setMode('Build');$('tryIt').onclick()
+loop(last+50)
+assert(t.target>0&&t.speed>0)
+
+for(const balance of [20,25]){
+ restoreAudit(fresh)
+ ledger.cash=balance
+ breakTrack(t,{x:0,z:4.95,kind:'blocked'});repair(t)
+ restoreAudit(clubCopy());repair(t)
+ assert(t.fixing)
+ assert.equal(ledger.cash,balance-20)
+ $('pause').onclick()
+ const start=[ledger.minute,t.distance,t.fixing.left]
+ for(let j=0;j<120;j++)loop(last+100)
+ assert.deepEqual([ledger.minute,t.distance,t.fixing.left],start)
+ $('pause').onclick()
+ for(let j=0;j<120;j++)loop(last+100)
+ assert(!t.d.fault)
+ assert.equal(ledger.cash,balance-20)
+}
+restoreAudit(fresh)
+make('tea');assert(brewing.tea>0);restoreAudit(fresh)
+for(let j=0;j<70;j++)loop(last+50)
+assert.equal(ledger.cash,125)
+assert.equal(ledger.cafe.tea,0)
+
+const inert=structuredClone(t.d)
+inert.items=Array.from({length:10},()=>['Tree',0,0,.65,0,1])
+assert.equal(rating(inert),rating({...inert,items:inert.items.slice(0,1)}))
+const scenery=Array.from({length:10},(_,i)=>[['Tree','Eiffel Tower','Station','House'][i%4],i%5-2,Math.floor(i/5),.65,0,1])
+assert.equal(rating({...inert,blank:true,items:scenery,branches:[{}],count:6}),5)
+
+restoreAudit(fresh)
+chance=()=>.5
+eventPick=0;$('startDelay').value='30';$('book').onclick()
+restoreAudit(clubCopy())
+assert(ledger.event.scheduled)
+for(let i=0;i<90;i++)tick(.1)
+assert(!ledger.event.open)
+for(let i=0;i<20;i++)tick(.1)
+assert(ledger.event.open)
+const expected=tally(ledger.event)
+for(let i=0;i<600;i++)tick(.05)
+restoreAudit(clubCopy())
+for(let i=0;i<610;i++)tick(.05)
+assert.equal(ledger.cash,125+expected.gross)
+assert.equal(ledger.shows,1)
+assert.equal(ledger.visitors,expected.visitors)
+const two=structuredClone(fresh)
+two.tables.push({...structuredClone(two.tables[0]),bay:2})
+restoreAudit(two)
+eventPick=1;$('startDelay').value='1440';$('book').onclick()
+assert.equal(ledger.cash,90)
+restoreAudit(clubCopy());$('cancelEvent').onclick();$('cancelEvent').onclick()
+assert.equal(ledger.cash,125)
+assert(!ledger.event)
+restoreAudit(fresh)
+for(let i=0;i<600;i++)loop(last+100)
+assert(Math.abs(ledger.minute-720)<.001)
+$('eventsBox').showModal()
+const beforeDialog=[ledger.minute,t.distance]
+loop(last+100)
+assert.deepEqual([ledger.minute,t.distance],beforeDialog)
+$('eventsBox').close()
+restoreAudit(fresh)
+goTable(0);act(1);assert.equal(mode,'Build')
+{
+ const q=t
+ const kink=f=>{let pts=planPoints('Oval',q),a=pts[3],b=pts[5];pts[4]=[(a[0]+b[0])/2,(a[1]+b[1])/2-f*4];return pts}
+ for(let f=0;f<=1.5;f+=.05){q.d.points=kink(f);q.d.branches=[];q.set=null;build(q);if(trackTest(q).sharp)break}
+ assert(trackTest(q).sharp)
+ q.target=.5;q.speed=0;q.distance=0;$('tryIt').onclick()
+ for(let j=0;j<4000&&!q.d.fault;j++)advance(q,.05)
+ assert.equal(q.d.fault[2],'sharp')
+ setMode('Hall');goTable(0);act(1);assert.equal(mode,'Build')
+ const copy=clubCopy();restoreAudit(copy);$('alert').onclick()
+ assert.equal(mode,'Build')
+ assert.equal(tool,'Track')
+ $('ease').onclick()
+ assert(!trackTest(t).sharp&&!t.d.fault)
+ $('tryIt').onclick()
+ const start=t.travel
+ for(let i=0;i<6000&&t.travel-start<t.railLen;i++)advance(t,.05)
+ assert(!t.d.fault&&t.travel-start>=t.railLen)
+}
+restoreAudit(fresh)
+const updated=clubCopy()
+updated.tables[0].name='New title'
+restoreAudit(updated)
+const latest=localStorage[clubKey]
+restoreAudit(fresh)
+assert.equal(JSON.parse(localStorage[rescueKey]).tables[0].name,'New title')
+localStorage[clubKey]=latest
+window.onpagehide()
+assert.equal(localStorage[clubKey],latest)
+assert(stale&&!$('saveWarning').hidden)
+console.log('Recovery, controls, clock, booking and scoring regressions passed')

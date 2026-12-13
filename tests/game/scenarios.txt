@@ -720,8 +720,8 @@ for(let q of tables){
  walk.set(0,2.32,26);if(nearTable()!==q){act(q.num);assert.equal(mode,'Hall')}
  goTable(i);act(q.num);assert.equal(mode,'Build');assert(t===q);assert(!$('modes').hidden);assert(/^<button[^>]*>Leave table<\/button>$/.test($('modes').innerHTML))
  setMode('Hall');assert($('modes').hidden)
- // Nothing in the hall opens Drive: aiming at the control box picks its table, which opens Build.
- {let p=positionFor(q.num);walk.set(p.x+ctlX(q.hx),2.32,p.z+q.hz+3.2);yaw=0;pitch=.62;walkView();cam.updateMatrixWorld();assert.equal(aimed(),q.num)}
+ // The labelled control box opens Drive directly from the hall.
+ {let p=positionFor(q.num);walk.set(p.x+ctlX(q.hx),2.32,p.z+q.hz+3.2);yaw=0;pitch=.62;walkView();cam.updateMatrixWorld();assert.equal(aimed(),'drive:'+q.num);act(aimed());assert.equal(mode,'Drive')}
  // In Build the control box or the train drives.
  setMode('Build');loop(last+16);cam.updateMatrixWorld()
  {let v=new V(positionFor(q.num).x+ctlX(q.hx),0,positionFor(q.num).z+q.hz+.42).project(cam),e={clientX:(v.x+1)*innerWidth/2,clientY:(1-v.y)*innerHeight/2}

@@ -23,13 +23,13 @@ Builds and publishes to GitHub Pages.
 
 ## Exhibition Yard game
 
-The game at [basildonmrc.co.uk/game](https://basildonmrc.co.uk/game/) lives in `public/game/` and is copied to the site as it is, with no build step. It uses the bundled Three.js and saves in the browser.
+The game at [basildonmrc.co.uk/game](https://basildonmrc.co.uk/game/) lives in `public/game/` and uses the bundled Three.js. Progress is local to this browser. Use Settings to export a backup, import it on another device or recover the previous club after a restore. Keep only one active game tab.
 
 ```bash
 npm run test:game
 ```
 
-This runs the game logic headlessly with a simulated page. It does not test WebGL rendering or layout.
+The deploy script runs the game and arcade tests on a simulated page. The production build adds content hashes to module URLs and checks the game files, menu link, sitemap and domain. Check WebGL, controls and layout in a browser as well.
 
 ## Built With
 
