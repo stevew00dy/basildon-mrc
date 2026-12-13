@@ -119,13 +119,112 @@ input[type=color]{padding:3px;width:72px;height:38px}
 }
 @media(max-width:365px){#clubInfo>div>:last-child{font-size:12px}#bar #layout{max-width:92px}}
 </style>
+<style>
+.stick{display:none;box-sizing:border-box;aspect-ratio:1;width:clamp(100px,29vw,136px);border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:radial-gradient(circle,#0a232640 32%,#0b272a88 34% 59%,#ffdb8f55 60% 62%,#0b2528aa 64%);border:2px solid #fff2cc96;box-shadow:0 4px 20px #061a2066,inset 0 2px 12px #08161966;cursor:grab}
+.stick i{position:absolute;display:block;width:40%;aspect-ratio:1;left:30%;top:30%;border-radius:50%;background:radial-gradient(circle at 38% 26%,#ffedb3,#e6ac45);border:2px solid #fff1c9;box-shadow:0 3px 9px #0007;transform:translate(var(--sx,0px),var(--sy,0px));pointer-events:none}
+.stick:not([data-active]) i{transition:transform 110ms ease-out}
+.stick[data-active]{border-color:#ffe1a5;cursor:grabbing}
+#walkStick{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:122px;z-index:2}
+#arcadeStick{position:relative;width:92px;flex:none}
+@media(any-pointer:coarse),(max-width:850px){
+ .stick{display:block}
+ #arcadePad button[data-key]:not(#arcadeFire){display:none}
+ #arcadeScreen{max-height:calc(94dvh - 222px);object-fit:contain}
+}
+@media(max-height:500px){#walkStick{width:96px}#arcadeStick{width:76px}}
+.cinema #walkStick{display:none}
+</style>
+<div class=stick id=walkStick role=group aria-label="Movement joystick" hidden><i></i></div>
 <button id=saveWarning hidden></button><div id=notice hidden role=status></div><div id=flags><div><button id=alert hidden role=alert></button><button class=x data-for=alert aria-label="Dismiss">×</button></div><div><button id=cafe hidden></button><button class=x data-for=cafe aria-label="Dismiss">×</button></div><div><button id=dog hidden></button><button class=x data-for=dog aria-label="Dismiss">×</button></div></div><aside hidden id=tools></aside>
-<div id=bar><footer id=dock></footer><header><div class=panel><button id=layout aria-label="Table" aria-controls=tableMenu></button><div id=tableMenu hidden></div><button id=expand>+ Table</button></div><div class=panel id=modes></div><div class=panel><button id=events>Events</button><button id=home title="Front door" aria-label="Go to the front door"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></button><button id=settings title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button id=pause title="Pause" aria-label="Pause"></button><button id=full aria-label="Full screen" title="Full screen">⛶</button></div></header></div><div id=credit></div>
+<div id=bar><footer id=dock></footer><header><div class=panel><button id=layout aria-label="Table" aria-controls=tableMenu></button><div id=tableMenu hidden></div><button id=expand>+ Table</button><button id=workshop>Workshop</button></div><div class=panel id=modes></div><div class=panel><button id=events>Events</button><button id=home title="Front door" aria-label="Go to the front door"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></button><button id=settings title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button id=pause title="Pause" aria-label="Pause"></button><button id=full aria-label="Full screen" title="Full screen">⛶</button></div></header></div><div id=credit></div>
+<style>
+#bar #workshop{background:#ffcd6d;color:#183031;font-weight:800}
+#shelfBox{padding:0;width:min(968px,96vw);max-width:96vw;height:min(816px,94dvh);max-height:94dvh;overflow:hidden;background:#102d2c;border:1px solid #99764a;box-shadow:0 24px 100px #031311b8;color:#fff8e6}
+#shelfBox[open]{display:flex;flex-direction:column}
+#shelfBox button,#shelfBox select,#shelfBox input{margin:0;font:600 14px system-ui;min-height:40px}
+#shelfBox button{color:#fbf6df;background:#ffffff0e;border:1px solid #ffffff2e;padding:6px 12px}
+#shelfBox button:hover,#shelfTabs button[aria-pressed=true],#shelfBox #shelfApply{background:#ffd175;color:#102d2c}
+#shelfBox select,#shelfBox input{color:#fff;background:#0d2221;border:1px solid #ffffff33;padding:7px 10px;border-radius:8px;min-width:0}
+#shelfBox input::placeholder{color:#afbfbb}
+#shelfBox .shelfLine{display:flex;align-items:center;gap:9px;padding:11px 18px;flex:none}
+#shelfBox .shelfTop{padding-top:16px}
+#shelfBox h2{margin:0;font-size:25px;line-height:1.1;letter-spacing:-.6px}
+#shelfBox .shelfHeading{margin-right:auto}
+#shelfBox .shelfHeading small{font-size:10px;letter-spacing:1.8px}
+#shelfBox #shelfTable{max-width:29%;width:236px}
+#shelfBox #shelfClose{font-size:22px;width:40px;line-height:1}
+#shelfBox .shelfControls{padding-top:3px;gap:7px}
+#shelfFilter{width:157px}
+#shelfSearch{flex:1}
+#shelfTabs{display:flex;gap:5px}
+#shelfBox #shelfTabs button{font-size:13px;padding:6px 10px}
+#shelfGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0;background:#362920;border-block:3px solid #b97e43}
+#shelfGrid p{grid-column:1/-1;align-self:center;text-align:center}
+#shelfBox #shelfGrid button{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;overflow:hidden;margin:0;border:0;border-radius:0;padding:4px 6px 16px;border-right:2px solid #90633e;background:linear-gradient(#15120e70,transparent 18%,transparent 53%,#492c19aa 75%),radial-gradient(ellipse at 50% 23%,#a48761,#5c412c);color:#fff9e7}
+#shelfGrid button:after{content:"";position:absolute;inset:auto 0 0;height:11px;background:linear-gradient(#f4c88b 0 15%,#bf8850 16% 40%,#956037 41% 79%,#614023 80%)}
+#shelfBox #shelfGrid button:is(:hover,:focus-visible){outline:3px solid #ffcf68;outline-offset:-3px;box-shadow:inset 0 0 45px #ffc75a60}
+#shelfGrid .displaySlot{display:block;flex:1;position:relative;width:100%;min-height:0}
+#shelfGrid canvas{position:absolute;inset:0;object-fit:contain;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 5px 4px #130c0799)}
+#shelfGrid button:is(:hover,:focus-visible) canvas{transform:scale(1.06)}
+#shelfGrid strong,#shelfGrid small{flex:none;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.4}
+#shelfGrid strong{font-size:15px}
+#shelfGrid small{color:#f7d39c;font-size:12px;letter-spacing:0;text-transform:none}
+#shelfCount{margin-left:auto;min-width:95px;text-align:center;font-variant-numeric:tabular-nums}
+#shelfAsk{position:absolute;bottom:0;left:0;right:0;z-index:2;padding:16px;background:#123634;box-shadow:0 -5px 45px #0008}
+#shelfAsk p{margin:0 0 10px}
+#shelfBox .shelfFoot{padding-block:9px}
+#shelfBox .shelfFoot span{color:#e4cba3;font-size:13px}
+#shelfBox .shelfFoot button{min-width:43px}
+#tools #browseModels{width:100%;background:#ffcd6d;color:#102d2c;margin-bottom:8px}
+@media(max-width:850px){
+ #shelfBox .shelfLine{padding:8px;gap:5px}
+ #shelfBox .shelfControls{flex-wrap:wrap;padding-top:0}
+ #shelfTabs{order:2;width:100%;overflow-x:auto}
+ #shelfTabs button{flex:auto}
+ #shelfBox #shelfFilter{width:42%}
+ #shelfBox #shelfTable{max-width:41%;font-size:13px}
+ #shelfBox .shelfTop label,#shelfBox .shelfFoot span{display:none}
+ #shelfGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #shelfBox h2{font-size:21px}
+}
+@media(max-width:600px){
+ #shelfGrid{grid-template-columns:repeat(2,minmax(0,1fr));}
+ #shelfGrid strong{font-size:13px}
+ #shelfGrid small{font-size:11px}
+ #shelfBox .shelfHeading small{font-size:9px;letter-spacing:.7px}
+ #shelfBox #shelfTabs button{font-size:12px;padding:5px 8px}
+ #shelfBox #shelfVisit{font-size:12px;padding:4px 8px}
+ #shelfCount{font-size:12px;min-width:72px}
+ #bar #workshop{padding-inline:6px}
+ #bar #layout{max-width:90px}
+ #bar #expand{padding-inline:4px}
+ body:is(.building,.driving) #workshop{display:none}
+}
+#shelfTabs button{flex:1 0 auto;white-space:nowrap}
+#shelfGrid{grid-auto-rows:clamp(145px,33.333%,228px);align-content:start}
+@media(max-width:600px){#shelfGrid{grid-auto-rows:clamp(131px,33.333%,197px)}}
+@media(max-width:370px){#shelfBox #shelfTabs button{font-size:11px;padding:4px 6px;min-width:0}#shelfTabs{gap:4px}#shelfBox #shelfTabs [data-section=Layouts]{display:none}}
+@media(max-height:480px){#shelfTabs,.shelfHeading small{display:none}#shelfBox .shelfLine{padding-block:4px}}
+</style>
+<dialog id=shelfBox aria-labelledby=shelfHeading>
+ <div class="shelfLine shelfTop">
+  <div class=shelfHeading><small>ALL UNLOCKED</small><h2 id=shelfHeading>Workshop</h2></div>
+  <label for=shelfTable>Use on table</label><select id=shelfTable aria-label="Use on table"></select>
+  <button id=shelfClose aria-label="Close workshop">×</button>
+ </div>
+ <div class="shelfLine shelfControls">
+  <div id=shelfTabs><button data-section=All>All</button><button data-section=Trains>Trains</button><button data-section=World>World</button><button data-section=Buildings>Buildings</button><button data-section=Upgrades>Upgrades</button><button data-section=Layouts>Layouts</button></div>
+  <select id=shelfFilter aria-label="Workshop section"></select><input type=search id=shelfSearch placeholder="Search all models" aria-label="Search all models">
+ </div>
+ <div id=shelfGrid></div>
+ <div class="shelfLine shelfFoot"><button id=shelfVisit>View in room</button><span>Pick a model to use it</span><output id=shelfCount></output><button id=shelfBack aria-label="Previous shelf">←</button><button id=shelfForward aria-label="Next shelf">→</button></div>
+ <div id=shelfAsk hidden><p id=shelfPrompt></p><button id=shelfCancel>Cancel</button> <button id=shelfApply>Replace</button></div>
+</dialog>
 <dialog id=addBoard><small id=level></small><small id=slot></small><h2 id=buyTitle></h2>
 <div id=buyFields><label>Starting layout<select id=theme></select></label><p id=blurb></p><label>Track gauge<select id=newGauge></select></label><label>Table name<input id=boardName maxlength=28></label></div>
 <p id=quote></p><button id=cancel>Cancel</button><button class=on id=accept>Buy table</button></dialog>
 <dialog id=settingsBox><small>EXHIBITION YARD</small><h2>Settings</h2><h3>Club saves</h3><p id=saveReport></p><button id=clubDownload>Download club backup</button><label for=restoreInput style="display:block;margin-top:14px">Restore a JSON backup</label><input type=file id=restoreInput accept=".json"><button id=restoreConfirm hidden class=on>Replace club</button><button id=reloadClub hidden>Reload saved club</button> <button id=recoverClub hidden>Review previous club</button><h3>Controls</h3><dl id=keys>
-<dt>Hall</dt><dd>Use the walking pad on touchscreens or WASD to walk. Hold Shift to run. Drag or use the arrow keys to look. Click a table, a floor price or a door, or press E. The house button at the bottom takes you back to the front door of Hall 1 from anywhere. The workshop is through the left doorway of Hall 1 and the administration office through the right one. The office is shut for the first two days, with a notice on its door, and opens on Day 3. To build, walk up to a table in a hall and click it. Click the computer on the office desk to book events or to take out a club loan. The same window keeps the club's records: visitors, events held, money made and where it came from, competitions and trophies. The calendar has five events, from a free open day up to the annual BMRC Show, which needs eight tables. Each one rests for a while after it has been held, so mix them. You can also enter one table for a competition: two judges come and mark it against three other clubs, with prizes for the first three and a trophy for first. Trophies bring more visitors to every event. The bank lends up to £2,000 and adds 2% interest to what is owed at the start of every day until it is repaid. The tea room is through the workshop. Click the urn, the coffee machine or the snack shelf to make a batch. Click the cups beside the urn or the coffee machine to pick one up and carry it round the halls. Click the cup in your hand to take a drink. Five drinks empty it. Visitors can only buy once you have added the serving hatch, on the tea room wall or the left wall of Hall 1. The walls of each hall are timber boards to begin with. Click the decorating corner in the workshop, right of the workbench, to change any hall to bare warehouse steel, or to pay for plasterboard and then for a paint or a wallpaper. Outside, a main road runs past the car park. During an event visitors arrive by car, park and then walk in, and a banner on the front of the building says what is on. A dog bed stands by the workshop door. Click it to get a club dog. Click the sack to buy dog food, the food bowl to serve a scoop and the water bowl to fill it. A fed and watered dog wanders round the halls on its own and makes donations more likely. Click the dog to choose whether it follows you or roams. Click the bed once you have a dog to give it a new name. A hungry or thirsty one stays on its bed. Three arcade machines stand in the middle of the back wall of Hall 3: Snake, Space Invaders and Pac-Man. Click one to play. The exhibition waits while you do, and Esc or Close puts you back in the hall. Some visitors stop at the donations box beside the entrance as they leave. Click the box to collect what they have left. Better tables and more of them bring more donations. Track can break at a corner that is too tight or where a model stands on the line. Click the red marker on the table to pay for the repair. Track left broken during an event means fewer visitors and donations at the next one.</dd>
+<dt>Workshop</dt><dd>Choose a table and pick a free model. Choose View in room to see the same shelf in 3D. Use the arrows above the cabinet or click the workbench to browse. Train, track, gauge and hall finishes are unlocked. Extra tables and halls still cost club funds.</dd><dt>Hall</dt><dd>Drag the circle to walk and push to its rim to run. Use a second finger to look around. On a keyboard, use WASD to walk. Hold Shift to run. Drag or use the arrow keys to look. Click a table, a floor price or a door, or press E. The house button at the bottom takes you back to the front door of Hall 1 from anywhere. The workshop is through the left doorway of Hall 1 and the administration office through the right one. The office is shut for the first two days, with a notice on its door, and opens on Day 3. To build, walk up to a table in a hall and click it. Click the computer on the office desk to book events or to take out a club loan. The same window keeps the club's records: visitors, events held, money made and where it came from, competitions and trophies. The calendar has five events, from a free open day up to the annual BMRC Show, which needs eight tables. Each one rests for a while after it has been held, so mix them. You can also enter one table for a competition: two judges come and mark it against three other clubs, with prizes for the first three and a trophy for first. Trophies bring more visitors to every event. The bank lends up to £2,000 and adds 2% interest to what is owed at the start of every day until it is repaid. The tea room is through the workshop. Click the urn, the coffee machine or the snack shelf to make a batch. Click the cups beside the urn or the coffee machine to pick one up and carry it round the halls. Click the cup in your hand to take a drink. Five drinks empty it. Visitors can only buy once you have added the serving hatch, on the tea room wall or the left wall of Hall 1. The walls of each hall are timber boards to begin with. Click the decorating corner in the workshop, right of the workbench, to change any hall to bare warehouse steel, or to choose plasterboard and apply paint or wallpaper for free. Outside, a main road runs past the car park. During an event visitors arrive by car, park and then walk in, and a banner on the front of the building says what is on. A dog bed stands by the workshop door. Click it to get a club dog. Click the sack to buy dog food, the food bowl to serve a scoop and the water bowl to fill it. A fed and watered dog wanders round the halls on its own and makes donations more likely. Click the dog to choose whether it follows you or roams. Click the bed once you have a dog to give it a new name. A hungry or thirsty one stays on its bed. Three arcade machines stand in the middle of the back wall of Hall 3: Snake, Space Invaders and Pac-Man. Click one to play. The exhibition waits while you do, and Esc or Close puts you back in the hall. Some visitors stop at the donations box beside the entrance as they leave. Click the box to collect what they have left. Better tables and more of them bring more donations. Track can break at a corner that is too tight or where a model stands on the line. Click the red marker on the table to pay for the repair. Track left broken during an event means fewer visitors and donations at the next one.</dd>
 <dt>Drive</dt><dd>Choose Drive from the table list or click the controller at the front of the table. In Build you can also click a train. Pause and open dialogs freeze the simulation. The table list in the bottom bar takes you to stand at any table, and a red dot there marks a table with a fault. Alerts appear in the top right: click one to go to the problem, or its × to put it away. An alert also goes when the problem is fixed. Drag to look round and scroll to zoom. Points buttons send the train down a branch once it is clear of the junction. A tight corner shows a speed limit beside the speed. Take it faster and the train comes off. Click the red marker to put it back. Broken track shows as torn-up rails under a red marker. Click it to start the repair, which takes up to ten seconds while a spanner works at the break. Money spent pops up in red with a minus and money earned in green with a plus. A train that comes off at a corner too sharp for it stays off until the corner is eased in Build. Esc, or Leave table, takes you back to the hall, to stand at the front of this table. H hides the controls and Esc brings them back.</dd>
 <dt>Explore view</dt><dd>WASD to move, Q and E to change height, drag or arrow keys to look. Walk away from the table and you are back on foot in the hall.</dd>
 <dt>Build</dt><dd>Choose Build from the table list or click the scenery from nearby. Hide tools to see more of the board. Use + and − to zoom, and Fit to centre the table. Esc goes back to the hall. Pick a tool or a model from the panel and click the table. Track reshapes the line: drag a gold node, click the line to add one, or lay a ready-made plan. Junction lays a branch between two gold nodes, one section per click, and the mouse wheel bends the section about to be laid. Move drags a model, Turn turns one, and Erase removes a model, a branch or a track node. Press R to turn a model before placing it, and use the Turn and Scale sliders to set its angle and size. Bridges, the tunnel mouth and the level crossing go over the line. Any other model on the line blocks it. The scorecard marks the table on landscape, scenery, variety, a landmark, a junction and the train. Test track checks every route. A red square is a tight corner with a speed limit. A dark red square is a corner too sharp for any train, and Ease tight corners opens it out. WASD moves the view, drag to look and scroll to zoom.</dd>
@@ -140,7 +239,7 @@ input[type=color]{padding:3px;width:72px;height:38px}
 
 <dialog id=bedBox><small>CLUB DOG</small><h2 id=bedTitle></h2><p id=bedNote></p><label>Name<input id=petName maxlength=16 autocomplete=off></label><button class=on id=petSave>Save name</button> <button id=bedClose>Close</button></dialog>
 <dialog id=dogBox><small>CLUB DOG</small><h2 id=dogName></h2><p id=dogNote></p><button id=dogFollow>Follow me</button> <button id=dogRoam>Roam the halls</button> <button id=dogClose>Close</button></dialog>
-<dialog id=arcadeBox><div class=bar><h2 id=arcadeTitle></h2><span id=arcadeScore></span><span id=arcadeBest></span></div><canvas id=arcadeScreen width=448 height=496 tabindex=0></canvas><p id=arcadeHint></p><div id=arcadePad><button data-key=left aria-label=Left>←</button><button data-key=up aria-label=Up>↑</button><button data-key=down aria-label=Down>↓</button><button data-key=right aria-label=Right>→</button><button data-key=fire id=arcadeFire>Fire</button><button id=arcadeClose>Close</button></div></dialog>
+<dialog id=arcadeBox><div class=bar><h2 id=arcadeTitle></h2><span id=arcadeScore></span><span id=arcadeBest></span></div><canvas id=arcadeScreen width=448 height=496 tabindex=0></canvas><p id=arcadeHint></p><div id=arcadePad><div class=stick id=arcadeStick role=group aria-label="Arcade joystick"><i></i></div><button data-key=left aria-label=Left>←</button><button data-key=up aria-label=Up>↑</button><button data-key=down aria-label=Down>↓</button><button data-key=right aria-label=Right>→</button><button data-key=fire id=arcadeFire>Fire</button><button id=arcadeClose>Close</button></div></dialog>
 <script type=module>
 function failure(message){
  const panel=document.createElement('main')
@@ -150,7 +249,7 @@ function failure(message){
  panel.querySelector('button').onclick=()=>location.reload()
  document.body.replaceChildren(panel)
 }
-import('./game.js?v=e1dc0ffd4402').catch(()=>failure('The game could not start. Check your connection and make sure WebGL 2 is enabled. Your browser save has not been cleared.'))
-import('./arcade.js?v=23343f00bf3e').catch(()=>{document.getElementById('arcadeHint')?.replaceChildren('Arcade unavailable. Reload to retry.')})
+import('./game.js?v=e3c850810d26').catch(()=>failure('The game could not start. Check your connection and make sure WebGL 2 is enabled. Your browser save has not been cleared.'))
+import('./arcade.js?v=d01db27ff77f').catch(()=>{document.getElementById('arcadeHint')?.replaceChildren('Arcade unavailable. Reload to retry.')})
 </script>
 </html>

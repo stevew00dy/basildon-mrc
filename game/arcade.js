@@ -1,3 +1,4 @@
+import {thumbstick} from './thumbstick.js?v=e6f2c49a99c2'
 // The three games on the arcade machines in Hall 3. Each game is an object with a score, a step and a draw,
 // and all three share one canvas in the arcade window. The exhibition is paused while the window is open.
 const W=448,H=496,S=16,TAU=Math.PI*2
@@ -297,9 +298,17 @@ for(let b of document.querySelectorAll('#arcadePad button')){
  b.onpointerdown=e=>{e.preventDefault();if(game?.over)return start();held[k]=true;game?.press(k)}
  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>held[k]=false
 }
+let directionKey=''
+const stopArcadeStick=thumbstick($('arcadeStick'),(x,y,power)=>{
+ const next=power<.14?'':Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down')
+ if(directionKey===next)return
+ if(directionKey)held[directionKey]=false
+ directionKey=next
+ if(next&&win.open){if(game.over)start();held[next]=true;game.press(next)}
+})
 screen.onpointerdown=()=>{if(game?.over)start()}
 $('arcadeClose').onclick=()=>win.close()
-win.addEventListener('close',()=>{running=false;if(game&&!game.over)keep(game.score);held={}})
+win.addEventListener('close',()=>{stopArcadeStick();running=false;if(game&&!game.over)keep(game.score);held={}})
 // A click outside the window closes it, like the other windows in the game.
 win.onclick=e=>{let r=win.getBoundingClientRect();if(e.target===win&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))win.close()}
 globalThis.arcadeGames={open,makers,maze,get game(){return game},get held(){return held}}
