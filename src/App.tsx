@@ -28,6 +28,7 @@ import linksData from "./links-data";
 const NAV_LINKS = [
   ["About", "#about"],
   ["Layouts", "#layouts"],
+  ["Game", "/game/"],
   ["Our Show", "#exhibitions"],
   ["Diary", "#diary"],
   ["Links", "#links"],

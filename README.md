@@ -21,6 +21,16 @@ npm run deploy
 
 Builds and publishes to GitHub Pages.
 
+## Exhibition Yard game
+
+The game at [basildonmrc.co.uk/game](https://basildonmrc.co.uk/game/) lives in `public/game/` and uses the bundled Three.js. Progress is local to this browser. Use Settings to export a backup, import it on another device or recover the previous club after a restore. Keep only one active game tab.
+
+```bash
+npm run test:game
+```
+
+The deploy script runs the game and arcade tests on a simulated page. The production build adds content hashes to module URLs and checks the game files, menu link, sitemap and domain. Check WebGL, controls and layout in a browser as well.
+
 ## Built With
 
 - React
