@@ -1,8 +1,8 @@
-import * as T from './three.js'
+import * as T from './three.js?v=08fd7545d13d'
 const $=s=>document.getElementById(s), V=T.Vector3, pi=Math.PI, TAU=2*pi,clamp=T.MathUtils.clamp
 let render
 try{render=new T.WebGLRenderer({antialias:true})}catch(error){
- document.body.innerHTML='<main style="max-width:480px;margin:18vh auto;padding:24px"><h1>Exhibition Yard</h1><p>This 3D game needs WebGL 2. Open the downloaded HTML in Chrome, Edge or Safari with graphics acceleration enabled.</p></main>'
+ document.body.innerHTML='<main style="max-width:480px;margin:18vh auto;padding:24px"><h1>Exhibition Yard</h1><p>This 3D game needs WebGL 2. Try Chrome, Edge or Safari with graphics acceleration enabled. <a href="../">Return to the club</a></p></main>'
  throw error
 }
 const scene=new T.Scene,cam=new T.PerspectiveCamera(40,1,.055,210)
@@ -367,11 +367,17 @@ const flat=['block','road','rail']
 const spans=['Footbridge','Road bridge','Tunnel mouth','Level crossing']
 // What a table is judged on. Each row is [name, score, most it can score, what was found, what would raise it].
 function merits(d){
- let n=d.items.length,kinds=new Set(d.items.map(o=>o[0]).filter(k=>!flat.includes(k))).size,mark=d.items.some(o=>landmarks.includes(o[0])),j=d.branches?.length||0
+ let cells=new Set(),types=new Set()
+ for(const [kind,x,z] of d.items){
+  cells.add(Math.round(x*2)+','+Math.round(z*2))
+  if(!flat.includes(kind))types.add(kind)
+  if(cells.size>=10&&types.size>=4)break
+ }
+ let n=cells.size,kinds=types.size,mark=d.items.some(o=>landmarks.includes(o[0])),j=d.branches?.length||0
  return [
-  ['Landscape',d.blank?0:1.5+(d.water?.25:0)+(d.tunnel?.25:0),2,d.blank?'A bare board':'Finished landscape'+(d.water?', water':'')+(d.tunnel?', tunnel':''),d.blank?'apply a finished layout under Change layout':''],
-  ['Scenery',Math.min(1,n/10),1,n+' of 10 models placed',n<10?'place '+(10-n)+' more models':''],
-  ['Variety',kinds>=4?.25:0,.25,kinds+' of 4 different kinds of model',kinds<4?'use '+(4-kinds)+' more kinds of model':''],
+  ['Landscape',d.blank?Math.min(2,n*.15+Math.min(4,kinds)*.125)*(n?1:0):1.5+(d.water?.25:0)+(d.tunnel?.25:0),2,d.blank?(n?'Custom landscape':'A bare board'):'Finished landscape'+(d.water?', water':'')+(d.tunnel?', tunnel':''),d.blank&&(n<10||kinds<4)?'spread different models across the table':''],
+  ['Scenery',Math.min(1,n/10),1,Math.min(10,n)+' of 10 places filled',n<10?'place '+(10-n)+' more models in separate places':''],
+  ['Variety',kinds>=4?.25:0,.25,Math.min(4,kinds)+' of 4 different kinds of model',kinds<4?'use '+(4-kinds)+' more kinds of model':''],
   ['Landmark',mark?.5:0,.5,mark?'A landmark stands on the table':'No landmark',mark?'':'add a landmark'],
   ['Junction',j?.25:0,.25,j?j+(j>1?' junctions':' junction'):'No junction',j?'':'add a junction'],
   ['Train',d.count/12,.5,d.count+' of 6 trailing vehicles',d.count<6?'add trailing vehicles under Engines in Drive':'']
@@ -544,14 +550,14 @@ function repair(q){
  if(!q.d.fault)return
  let cost=repairCost(q),kind=q.d.fault[2]
  // A corner no train can take is put right in Build, not with money.
- if(kind==='sharp')return notice('That corner is too sharp for any train · Open the table in Build and ease it')
+ if(kind==='sharp')return fixBend(tables.indexOf(q))
  if(kind==='derail'){
   delete q.d.fault;q.held=false;q.target=Math.min(q.target,Math.max(.3,limitAhead(q)*.8));faultMark(q);save();updateHud()
   if(q===t&&mode==='Drive'&&$('power'))$('power').value=q.target
   return notice('The train is back on the rails · Keep under the limit on that corner')
  }
  if(q.fixing)return notice('Repair under way on table '+tag(q.num)+' · About '+Math.ceil(q.fixing.left)+' seconds to go')
- if(ledger.cash<cost)return notice('Repairing this track costs '+money(cost)+' · Club funds are '+money(ledger.cash))
+ if(q.d.fault[3]!=='paid'&&ledger.cash<cost)return notice('Repairing this track costs '+money(cost)+' · Club funds are '+money(ledger.cash))
  // The job takes a few seconds, never more than ten. It is paid for as it starts, and the money shows leaving above the spanner.
  // The fault is marked as paid, so a repair cut short by closing the game is not charged twice.
  let time=2+Math.random()*8,f=q.d.fault,paid=f[3]==='paid';q.fixing={left:time,total:time}
@@ -761,7 +767,7 @@ function parseLedger(v){
  let e=v.event,event=null
  if(e!=null){
   if(!shows[e.type]||!Number.isInteger(e.type)||!Number.isFinite(e.at)||e.at<0||e.at>v.minute+1441)throw Error('Invalid booking')
-  event={type:e.type,at:e.at}
+  event={type:e.type,at:e.at,...(e.scheduled===true&&!e.open?{scheduled:true}:{})}
   if(e.open){
    if(!['end','paid','adults','kids','families'].every(k=>Number.isFinite(e[k])&&e[k]>=0&&e[k]<1e7))throw Error('Invalid booking')
    Object.assign(event,{open:true,end:e.end,paid:e.paid,adults:e.adults,kids:e.kids,families:e.families,note:String(e.note||'').slice(0,80),word:share(e.word),down:Number.isFinite(e.down)&&e.down>0?Math.min(1e6,e.down):0})
@@ -808,8 +814,8 @@ function updateHud(){
  $('venue').textContent=mode==='Hall'?(room?roomName(room):'CAR PARK'):'TABLE '+tag(t.num)
  $('stars')?.replaceChildren(ratingAdvice(t.d)+riskAdvice(t))
  if(mode==='Build'&&$('score'))$('score').innerHTML=scoreCard(t)
- $('info').textContent=ev?.open?'Show open · '+tally(ev,arrivedShare(ev)).visitors+' visitors':mode==='Hall'?tables.length+(tables.length>1?' tables':' table')+(data.some(d=>d.fault)?' · '+data.filter(d=>d.fault).length+' with broken track':''):t.d.fault?(t.d.fault[2]==='sharp'?'Derailed · Ease the corner in Build':t.d.fault[2]==='derail'?'Derailed · Click the red marker':'Track broken · Click the red marker'):(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
- $('events').textContent=ev?'Show open':'Events'
+ $('info').textContent=ev?.open?tally(ev,arrivedShare(ev)).visitors+' visitors · '+Math.max(0,Math.ceil((ev.end-ledger.minute)/3))+'s':mode==='Hall'?tables.length+(tables.length>1?' tables':' table')+(data.some(d=>d.fault)?' · '+data.filter(d=>d.fault).length+' with broken track':''):t.d.fault?(t.d.fault[2]==='sharp'?'Derailed · Ease the corner in Build':t.d.fault[2]==='derail'?'Derailed · Click the red marker':'Track broken · Click the red marker'):(t.d.gauge||'OO')+' gauge · ★ '+rating(t.d).toFixed(1)
+ $('events').textContent=ev?.scheduled?'Booked · '+Math.max(0,Math.ceil((ev.at-ledger.minute)/3))+'s':ev?'Show open':'Events'
  // An alert shows while its problem lasts. Clicking it puts it away until the problem is fixed or changes. raise(id, key) takes
  // the problem as a string, empty for none, and shows the alert unless that same problem has been put away.
  const raise=(id,key)=>{if(!key)delete hushed[id];alerts[id]=key;$(id).hidden=!key||hushed[id]===key}
@@ -834,6 +840,7 @@ $('alert').onclick=()=>{
  let q=tables.find(q=>q.d.fault&&q!==t)||tables.find(q=>q.d.fault)
  if(!q)return
  dismiss('alert')
+ if(q.d.fault[2]==='sharp')return fixBend(tables.indexOf(q))
  if(q!==t||mode==='Hall')goTable(tables.indexOf(q))
  let kind=q.d.fault[2]
  notice('Table '+tag(q.num)+' · '+(kind==='sharp'?'The train came off at a corner too sharp for it · Ease the corner in Build':kind==='derail'?'The train came off the rails · Click the red marker to put it back':'Click the red marker on the track to repair it for '+money(repairCost(q))))
@@ -873,14 +880,16 @@ function closeShow(ev){
 }
 let officeWas=null
 function tick(dt){
- if(noticeTime>0&&(noticeTime-=dt)<=0)$('notice').hidden=true
+
  if(paused)return
  ledger.minute+=dt*3
  if(Math.floor(ledger.minute)===displayMinute)return
  displayMinute=Math.floor(ledger.minute)
  let ev=ledger.event
  // A booking saved by an older version opens straight away.
- if(ev&&!ev.open){ev.at=ledger.minute;openShow(ev)}
+ if(ev&&!ev.open&&(!ev.scheduled||ledger.minute>=ev.at)){
+  ev.at=ledger.minute;delete ev.scheduled;openShow(ev)
+ }
  if(ev?.open){
   let due=tally(ev,arrivedShare(ev)).gross-ev.paid
   ev.paid+=due;ledger.cash+=due;ledger.earned+=due;ledger.life.tickets+=due
@@ -905,8 +914,11 @@ function office(){
  const range=k=>[turnout(k,eventKinds[k].luck[0][1]*.92),turnout(k,eventKinds[k].luck.at(-1)[1]*1.08)]
  const locked=k=>tables.length<minimum[k]||ledger.cash<fees[k]||resting(k)>0
  let k=eventPick,fee=fees[k],kind=eventKinds[k],[low,high]=range(k)
- $('report').textContent=ev?.open?shows[ev.type]+' is open until '+timeOf(ev.end)+' · '+ev.note+' · '+tally(ev,arrivedShare(ev)).visitors+' visitors and '+money(ev.paid)+' so far.':ev?shows[ev.type]+' is about to open.':ledger.receipt
+ $('report').textContent=ev?.open?shows[ev.type]+' is open until '+timeOf(ev.end)+' · '+ev.note+' · '+tally(ev,arrivedShare(ev)).visitors+' visitors and '+money(ev.paid)+' so far.':ev?shows[ev.type]+' · '+dayOf(ev.at)+' at '+timeOf(ev.at)+' · '+Math.ceil((ev.at-ledger.minute)/3)+' seconds of play until opening.':ledger.receipt
  $('booking').hidden=$('book').hidden=!!ev
+ $('cancelEvent').hidden=!ev?.scheduled
+ $('startDelay').onchange=()=>{$('book').textContent=+$('startDelay').value?'Schedule event':'Start event'}
+ $('startDelay').onchange()
  // The loan is arranged in person, at the computer in the administration office.
  let l=ledger.loan,atDesk=mode==='Hall'&&room===7
  $('loanBox').hidden=!atDesk
@@ -921,6 +933,10 @@ function office(){
  }).join('')
  for(let b of $('kinds').children)b.onclick=()=>{eventPick=+b.dataset.kind;office()}
  $('pitch').textContent=kind.blurb+' Your '+tables.length+(tables.length>1?' tables average ★ ':' table rates ★ ')+(appeal()/tables.length).toFixed(1)+' of 5. Better tables bring more visitors.'+(ledger.word?' Visitors saw broken track at your last event, so about '+Math.round(ledger.word*100)+'% fewer will come to the next one and donations will be down.':'')
+ const nextBay=bayPlan.findIndex((b,n)=>b&&has(b[0])&&!data.some(d=>d.bay===n))
+ const nextHall=[2,3,4,5].find(id=>!has(id)&&has(hallPlan[id].from))
+ const needed=nextBay>0?prices[nextBay-1]:hallPlan[nextHall]?.price
+ $('nextGoal').textContent=(needed?(nextBay>0?'Table '+tag(nextBay):'Next hall')+' · '+(ledger.cash<needed?money(needed-ledger.cash)+' to go':'Ready for '+money(needed))+' · ':'')+(ledger.cash<35&&!resting(0)?'Run a free open day to earn ticket income.':resting(0)?'Free open day in '+Math.ceil(resting(0)/3)+' seconds of play.':'Free open day available.')
  $('forecast').textContent='Can be held again '+rest[k]+' hours after it closes. '+money(low.gross-fee)+' to '+money(high.gross-fee)+' profit, depending on the day. '+(paused?'Time is paused.':'One second advances three game minutes.')
  $('book').disabled=locked(k)
  contestMenu()
@@ -983,16 +999,28 @@ function contestMenu(){
 }
 $('events').onclick=()=>{keys={};office();$('eventsBox').showModal()}
 $('eventClose').onclick=()=>$('eventsBox').close()
+$('cancelEvent').onclick=()=>{
+ const ev=ledger.event
+ if(!ev?.scheduled)return
+ ledger.cash+=fees[ev.type];ledger.event=null;ledger.receipt='Booking cancelled · Fee refunded'
+ save();office();updateHud()
+}
 $('book').onclick=()=>{
  let type=eventPick
  if(ledger.event||tables.length<minimum[type]||ledger.cash<fees[type]||resting(type))return
- ledger.cash-=fees[type];ledger.event={type,at:ledger.minute}
- $('eventsBox').close();openShow(ledger.event);updateHud()
+ const delay=Number($('startDelay').value)||0
+ ledger.cash-=fees[type];ledger.event={type,at:ledger.minute+delay}
+ $('eventsBox').close();$('startDelay').value='0'
+ if(delay){
+  ledger.event.scheduled=true;save()
+  notice(shows[type]+' booked · '+dayOf(ledger.event.at)+' at '+timeOf(ledger.event.at))
+ }else openShow(ledger.event)
+ updateHud()
 }
 const limit=12,clubKey='bmrc.exhibition.v1',prices=[0,100,250,450,500,600,900,1000,1200,1400,2500,2500],tag=n=>String(n).padStart(2,'0')
 const money=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB')
 // Hall 1 leads to Hall 2 through its rear wall, and Hall 2 leads on to Halls 3, 4 and 5 through its rear, left and right walls.
-const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'A larger hall with two standard tables, one large 32 by 18 table and doors to three more halls.'},3:{from:2,wall:'rear',price:1500,name:'third',pitch:'A hall for two large 32 by 18 tables, one either side of the aisle.'},4:{from:2,wall:'left',price:2500,name:'fourth',pitch:'A hall given over to one full-size 48 by 28 table.'},5:{from:2,wall:'right',price:2500,name:'fifth',pitch:'A hall given over to one full-size 48 by 28 table.'},
+const hallPlan={2:{from:1,wall:'rear',price:800,name:'second',pitch:'Two standard tables, two large 32 by 18 tables and doors to three more halls.'},3:{from:2,wall:'rear',price:1500,name:'third',pitch:'Two long 24 by 44 tables, one either side of the aisle.'},4:{from:2,wall:'left',price:2500,name:'fourth',pitch:'A hall given over to one full-size 48 by 28 table.'},5:{from:2,wall:'right',price:2500,name:'fifth',pitch:'A hall given over to one full-size 48 by 28 table.'},
  // Two small rooms open off the first hall. They cost nothing, hold no tables and are always open.
  6:{from:1,wall:'left',name:'WORKSHOP'},7:{from:1,wall:'right',name:'ADMINISTRATION OFFICE'},
  // The tea room opens off the workshop.
@@ -1029,31 +1057,69 @@ function parseClub(state){
  let current=moved[state.currentBay]||state.currentBay
  return {schema:4,ledger:parseLedger(state.ledger),tables,halls:[...halls].sort(),currentBay:bays.has(current)?current:1,archived:Array.isArray(state.archived)?state.archived.filter(validBoard).slice(0,4):[]}
 }
+let baseline=null,stale=false,hasWriter=true,revision=0
+const rescueKey=clubKey+'.recovery'
 function readClub(){
  try{
-  const src=localStorage.getItem(clubKey)
-  if(src){let state=parseClub(JSON.parse(src));opened=state.halls;archived=state.archived;currentBay=state.currentBay;ledger=state.ledger;return state.tables}
+  const src=baseline=localStorage.getItem(clubKey)
+  if(src){let raw=JSON.parse(src),state=parseClub(raw);revision=Number.isSafeInteger(raw.revision)?raw.revision:0;opened=state.halls;archived=state.archived;currentBay=state.currentBay;ledger=state.ledger;return state.tables}
   let old=JSON.parse(localStorage.getItem('bmrcYard3')||'null')
   if(Array.isArray(old)&&old.length&&old.every(validBoard)){archived=old.slice(0,4);return [{...old[0],bay:1}]}
  }catch{saveError=true;preventOverwrite=true}
  return [{...newBoard(0),bay:1}]
 }
 let data=readClub()
-window.onpagehide=()=>save()
-function clubState(){return {schema:4,ledger,currentBay,halls:opened,tables:data,archived}}
-function save(){
- try{if(preventOverwrite)throw Error();localStorage.setItem(clubKey,JSON.stringify(clubState()));saveError=false}
- catch{saveError=true}
- $('settings').className=saveError?'warn':''
- $('settings').title=saveError?'Save failed · Open Settings to download a backup':'Settings'
+function clubState(){return {schema:4,revision,ledger,currentBay,halls:opened,tables:data,archived}}
+function saveStatus(){
+ const trouble=saveError||stale||!hasWriter
+ $('settings').className=trouble?'warn':''
+ $('settings').title=trouble?'Open Settings to keep a backup':'Settings'
+ $('saveWarning').hidden=!trouble
+ $('saveWarning').textContent=stale?'Newer club saved elsewhere · Export or reload':!hasWriter?'Another tab is saving · Open Settings':'Cannot save · Download a backup'
 }
+function changedElsewhere(){
+ stale=true;saveStatus()
+}
+function save(){
+ if(stale||!hasWriter||preventOverwrite){saveStatus();return}
+ try{
+  const raw=JSON.stringify({...clubState(),revision:revision+1})
+  if(localStorage.getItem(clubKey)!==baseline)return changedElsewhere()
+  localStorage.setItem(clubKey,raw);baseline=raw;revision++;saveError=false
+ }catch{saveError=true}
+ saveStatus()
+}
+window.addEventListener?.('storage',e=>{
+ if((e.key===clubKey||e.key===null)&&localStorage.getItem(clubKey)!==baseline)changedElsewhere()
+})
+let releaseWriter=null
+function claimWriter(){
+ if(!globalThis.navigator?.locks?.request)return
+ hasWriter=false
+ navigator.locks.request(clubKey,{ifAvailable:true},lock=>{
+  if(!lock){saveStatus();return}
+  hasWriter=true
+  try{if(localStorage.getItem(clubKey)!==baseline)changedElsewhere()}catch{saveError=true}
+  saveStatus()
+  return new Promise(done=>{releaseWriter=done})
+ }).catch(()=>{hasWriter=true;saveStatus()})
+}
+window.onpagehide=()=>{save();releaseWriter?.();releaseWriter=null}
+window.addEventListener?.('pageshow',e=>{if(e.persisted)claimWriter()})
+$('saveWarning').onclick=()=>$('settings').onclick()
+$('reloadClub').onclick=()=>location.reload()
+$('recoverClub').onclick=()=>{try{reviewSave(JSON.parse(localStorage.getItem(rescueKey)))}catch{$('saveReport').textContent='No valid recovery copy is available.'}}
+
 let staging=null
 function modal(){return $('wallsBox').open||$('addBoard').open||$('eventsBox').open||$('settingsBox').open||$('arcadeBox').open||$('dogBox').open||$('bedBox').open}
 // The house button puts the player just inside the front door of Hall 1, from any room or any table.
 $('home').onclick=()=>{if(mode!=='Hall')setMode('Hall');enter(1);notice('You are at the front door')}
 $('settings').onclick=()=>{
  keys={};staging=null;$('restoreInput').value='';$('restoreConfirm').hidden=true
- $('saveReport').textContent=saveError?'Local storage unavailable. Download a backup before leaving.':'This browser saves your tables, names and scenery automatically.'
+ $('reloadClub').hidden=!stale&&hasWriter
+ try{$('recoverClub').hidden=!localStorage.getItem(rescueKey)||stale||!hasWriter}catch{$('recoverClub').hidden=true}
+ $('restoreInput').disabled=stale||!hasWriter
+ $('saveReport').textContent=stale||!hasWriter?'Saving stopped to protect your other tab. Download this version before reloading. Close the other tab first.':saveError?'Local storage unavailable. Download a backup before leaving.':'Progress saves in this browser only. Download a backup before switching devices or clearing site data.'
  $('settingsBox').showModal()
 }
 $('settingsClose').onclick=()=>$('settingsBox').close()
@@ -1075,7 +1141,16 @@ $('restoreInput').onchange=async e=>{
  try{let f=e.target.files[0];if(f.size>9e6)throw Error();reviewSave(JSON.parse(await f.text()))}catch{$('saveReport').textContent='Choose a valid BMRC club backup.'}
 }
 $('restoreConfirm').onclick=()=>{
- if(!staging)return
+ if(!staging||stale||!hasWriter)return
+ try{
+  if(localStorage.getItem(clubKey)!==baseline)return changedElsewhere()
+  localStorage.setItem(rescueKey,JSON.stringify(clubState()))
+ }catch{$('saveReport').textContent='Could not store a recovery copy. Download a backup and free some space before restoring.';return}
+ brewing.tea=brewing.coffee=0;brew=null;gulp=sway=0;showCup()
+ spawnWait=0;arrivals=[];sold=null;dogAt.room=-1;dogAt.goal=null;warming=null
+ for(let car of cars)if(car.mode!=='road'){car.mode='spare';car.g.visible=false}
+ for(let bay of bays)bay.car=null
+ for(let id of Object.keys(hushed))delete hushed[id]
  for(let q of tables){scene.remove(q.g);clear(q.g)}
  preventOverwrite=false;crowd.length=0;spawnKey=null;ledger=staging.ledger;paused=ledger.paused;displayMinute=-1;data=staging.tables;opened=staging.halls;archived=staging.archived;currentBay=staging.currentBay
  tables.splice(0,tables.length,...data.map(createTable));tables.forEach(build)
@@ -2359,8 +2434,8 @@ function aimed(e){
   for(let n of baysIn(room)){
    let p=positionFor(n),owned=data.some(d=>d.bay===n),[hx,hz]=halfSize(n)
    test(p.x,p.z,hx,owned?.35:-2.97,hz,n)
-   // From the hall the control box is part of its table. It drives the train only once the table is open in Build.
-   if(owned)test(p.x+ctlX(hx),p.z+hz+.42,.95,.25,.4,n,.1)
+   // The labelled controller is a separate target from the scenery.
+   if(owned)test(p.x+ctlX(hx),p.z+hz+.42,1,.30,.48,'drive:'+n,.65)
   }
  }else test(0,-26.21,4,5.3,.42,'front')
  return result
@@ -2377,9 +2452,15 @@ function highlight(key){
  }
 }
 function act(key){
+ if(typeof key==='string'&&key.startsWith('drive:')){
+  let i=data.findIndex(d=>d.bay===Number(key.slice(6)))
+  if(i>=0)takeControls(i,'Drive')
+  return
+ }
  if(typeof key==='number'){
   let i=data.findIndex(d=>d.bay===key)
   // A table with broken track is repaired where it stands before it can be opened.
+  if(i>=0&&data[i].fault?.[2]==='sharp')return fixBend(i)
   if(i>=0&&data[i].fault)return repair(tables[i])
   if(i<0)return offer(key)
   // Building is done at the table itself, so the player has to be standing at it.
@@ -2559,7 +2640,7 @@ function workshopPanel(){
  <h2>Layout workshop</h2>
  <input id=name maxlength=28 aria-label="Layout name">
  <label>Track gauge<select id=gauge>${gaugeOptions}</select></label>
- <details><summary>Change layout</summary><select id=template></select><button id=applyScene>Replace scenery and track</button><p>Undo restores your previous layout.</p></details>
+ <details><summary>Change layout</summary><select id=template aria-label="Starting layout"></select><button id=applyScene>Replace scenery and track</button><p>Undo restores your previous layout.</p></details>
  <select id=brush hidden>${[...tools,...models].map(k=>'<option>'+k+'</option>').join('')}</select>
  <div id=palette>${[['Track',tools.slice(0,2)],['Edit',tools.slice(2)],...kit].map(([name,list])=>'<h3>'+name+'</h3><div>'+list.map(k=>'<button data-tool="'+k+'">'+k+'</button>').join('')+'</div>').join('')}</div>
  <p id=help></p>
@@ -2570,15 +2651,34 @@ function workshopPanel(){
  <h3>How good is this table</h3><div id=score></div><p id=stars></p>
  <button id=test>Test track</button> <button id=tryIt>Drive a test train</button><p id=trackReport></p>
  <details><summary>Real places</summary><p>Choose a location for the buildings, roads and railway guides. Importing a map replaces the scenery and keeps the running loop. Add landmarks afterwards.</p>
- <select id=place><option value="51.5682, 0.4568">Basildon</option><option value="51.50073, -0.12463">London · Westminster</option><option value="48.85837, 2.29448">Paris · Champ de Mars</option><option value="">Custom coordinates</option></select>
- <input id=coords value="51.5682, 0.4568" placeholder="Latitude, longitude"><button id=fetch>Fetch 700 m map</button>
- <p>Or choose a small OpenStreetMap XML file</p><input type=file id=file accept=".osm,.xml"></details><p id=status></p>
- <details><summary>Save and manage layout</summary><p>Changes save in this browser. Export a copy to keep it across devices.</p><button id=export>Export layout</button><p>Load layout</p><input type=file id=load accept=".json"><button id=empty>Clear scenery</button> <button id=reset>Restore preset</button></details>`
+ <select id=place aria-label="Map location"><option value="51.5682, 0.4568">Basildon</option><option value="51.50073, -0.12463">London · Westminster</option><option value="48.85837, 2.29448">Paris · Champ de Mars</option><option value="">Custom coordinates</option></select>
+ <input id=coords aria-label="Latitude and longitude" value="51.5682, 0.4568" placeholder="Latitude, longitude"><button id=fetch>Fetch 700 m map</button>
+ <p>Or choose a small OpenStreetMap XML file</p><input type=file aria-label="Import OpenStreetMap file" id=file accept=".osm,.xml"></details><p id=status></p>
+ <details><summary>Save and manage layout</summary><p>Changes save in this browser. Export a copy to keep it across devices.</p><button id=export>Export layout</button><p>Load layout</p><input type=file aria-label="Import layout" id=load accept=".json"><button id=empty>Clear scenery</button> <button id=reset>Restore preset</button></details>`
 }
+// Project the origin into the usable rectangle, leaving the HUD, dock and tools outside it.
 function fit(){
- let w=t.hx/12,k=Math.max(w,t.hz/7*.72)
- yaw=0;pitch=1.36;dist=Math.max(25,35/Math.max(.53,cam.aspect)*1.31)*k;focus.set(innerWidth>850?Math.min(6,17*345/innerWidth)*k:0,0,k>w?t.hz*.09:0)
+ const w=innerWidth,h=innerHeight
+ const pane=$('tools').hidden?null:$('tools').getBoundingClientRect?.()
+ const edge=$('bar').getBoundingClientRect?.().top||h-60
+ const top=($('clubInfo').getBoundingClientRect?.().bottom||60)+8
+ const side=pane&&pane.width<w*.6
+ const right=side?pane.left-10:w-8,bottom=pane&&!side?pane.top-8:edge-8
+ const width=Math.max(100,right-8),height=Math.max(80,bottom-top)
+ cam.fov=40;cam.far=450
+ cam.setViewOffset(w,h,w/2-8-width/2,h/2-top-height/2,w,h)
+ yaw=0;pitch=1.39;focus.set(0,0,0)
+ const focal=h/(2*Math.tan(pi/9))
+ dist=Math.max(8,focal*Math.max((t.hx+1)/width,(t.hz+1.5)/height)*2+t.hz*.2)
 }
+function drawer(){
+ const hide=!$('tools').hidden
+ $('tools').hidden=hide
+ $('toggleTools').textContent=hide?'Tools':'Hide tools'
+ $('toggleTools').setAttribute?.('aria-expanded',String(!hide))
+ fit()
+}
+window.onresize=()=>{resize();if(mode==='Build')fit()}
 
 // The two tables of Hall 3 were 32 by 18 and are now 24 by 44. A layout saved on the old shape is refitted: a stock one is
 // laid again at the new size, and one the player has changed is narrowed to the new width and keeps its length.
@@ -3641,14 +3741,27 @@ function junction(p){
 // and the button carries one too while any table has a fault, so the problem shows before the menu is opened.
 let listShown=''
 const safe=v=>String(v).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';')
+function takeControls(i,m){
+ $('tableMenu').hidden=true
+ if(data[i].fault?.[2]==='sharp')return fixBend(i)
+ openTable(i,m)
+ if(m==='Drive'&&t.d.fault)notice('Click the red marker to repair this table')
+ else if(m==='Drive'&&t.target===0)notice('Stopped · Raise the throttle to move')
+}
 function tableList(){
  let key=idx+'|'+data.map(d=>d.bay+d.name+(d.fault?d.fault[2]:'')).join('|')
  if(key===listShown)return
  listShown=key
  let d=data[idx]
  $('layout').innerHTML=(data.some(d=>d.fault)?'<i class=dot></i>':'')+'<span>'+safe(tag(d.bay)+'   '+d.name)+'</span><b>▾</b>'
- $('tableMenu').innerHTML=data.map((d,i)=>'<button data-i='+i+' class="'+(i===idx?'on':'')+'">'+(d.fault?'<i class=dot></i>':'<i></i>')+'<span>'+safe(tag(d.bay)+'   '+d.name)+'</span><small>'+(d.fault?(['sharp','derail'].includes(d.fault[2])?'Derailed':'Track broken')+' · ':'')+'Hall '+hallFor(d.bay)+'</small></button>').join('')
- for(let b of $('tableMenu').children)b.onclick=()=>{$('tableMenu').hidden=true;goTable(+b.dataset.i)}
+ $('tableMenu').innerHTML=data.map((d,i)=>'<div class=tableRow><button data-i='+i+' class="'+(i===idx?'on':'')+'">'+(d.fault?'<i class=dot></i>':'<i></i>')+'<span>'+safe(tag(d.bay)+'   '+d.name)+'</span><small>'+(d.fault?(['sharp','derail'].includes(d.fault[2])?'Derailed':'Track broken')+' · ':'')+'Hall '+hallFor(d.bay)+'</small></button><button data-i='+i+' data-mode=Drive aria-label="Drive table '+tag(d.bay)+'">Drive</button><button data-i='+i+' data-mode=Build aria-label="Build table '+tag(d.bay)+'">Build</button></div>').join('')
+ $('tableMenu').onclick=e=>{
+  const b=e.target.closest('button[data-i]')
+  if(!b)return
+  $('tableMenu').hidden=true
+  if(b.dataset.mode)takeControls(+b.dataset.i,b.dataset.mode)
+  else goTable(+b.dataset.i)
+ }
 }
 // Picking a table from the list takes the player to stand at it in its hall.
 function goTable(i){
@@ -3681,12 +3794,19 @@ function standBy(q){
  let p=positionFor(q.num),[,hz]=halfSize(q.num),far=27.3*roomScale(hallFor(q.num))-.9
  walk.set(p.x,2.32,Math.min(p.z+hz+3.2,far));yaw=0;pitch=.42
 }
-// Open a table from the hall. Clicking it always opens Build. Drive is reached only from Build.
+// Open a table from the hall. Scenery opens Build and the controller opens Drive.
+function fixBend(i){
+ tool='Track'
+ openTable(i,'Build')
+ $('tools').hidden=false
+ $('ease').scrollIntoView?.({block:'center'})
+ notice('Sharp bend · Choose Ease tight corners or drag the gold nodes')
+}
 function openTable(i,m){
  if(tables[i]!==t){idx=i;t=tables[i];currentBay=t.num;history=[];future=[];list();save()}
  setMode(m)
 }
-function setMode(m){let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
+function setMode(m){cam.clearViewOffset();cam.far=210;cam.updateProjectionMatrix();let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.visible=ghostModel.visible=false;draft=null;$('tools').scrollTop=0;drag=null;picking=-1;keys={};document.body.classList.remove('cinema');document.body.classList.toggle('driving',m==='Drive');document.body.classList.toggle('building',m==='Build');if(mode==="Build")build(t);mode=m;updateHud();focus.set(0,0,0);yaw=.874;pitch=.328;dist=5.93;view='Follow';$('tools').hidden=true
  // There are no mode buttons. A table is clicked to build on it, its control box or its train is clicked to drive, and Esc leaves.
  // The one button is for a phone, which has no Esc key.
  $('modes').hidden=m==='Hall';$('modes').innerHTML='<button title="Back to the hall · Esc">Leave table</button>'
@@ -3694,8 +3814,16 @@ function setMode(m){let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.v
  let dock=$('dock');dock.innerHTML=''
  // Coming back from a table, the player stands at that table.
  if(m==='Hall'){hallMode();if(booted&&from!=='Hall'){standBy(t);updateHud()}booted=true;return}
- if(m==='Build'){view='Orbit';fit();editor();return}
- dock.innerHTML='<div class=panel><select id=view><option>Follow</option><option>Detail</option><option>Orbit</option><option>Explore</option><option>Cab</option></select><button id=stock><small>ENGINES</small><span id=model></span></button></div><div class=panel><span id=speed></span><small>KM/H</small><small id=limit></small><label>Throttle <input id=power type=range min=0 max=5 step=.01 value="'+t.target+'"></label><button id=reverse>'+(t.dir>0?'Forward':'Reverse')+'</button><button id=brake>Stop</button></div>'+(t.d.branches?.length?'<div class=panel id=points>'+t.d.branches.map(()=>'<button></button>').join('')+'</div>':'')
+ if(m==='Build'){
+  view='Orbit'
+  dock.innerHTML='<div class="panel" id="buildActions"><button id=toggleTools aria-controls=tools aria-expanded=true>Hide tools</button><button id=outZoom aria-label="Zoom out">−</button><button id=inZoom aria-label="Zoom in">+</button><button id=centre>Fit</button><button id=quickDrive class=on>Drive</button></div>'
+  $('toggleTools').onclick=drawer;$('centre').onclick=fit
+  $('inZoom').onclick=()=>dist=clamp(dist*.78,2.35,350)
+  $('outZoom').onclick=()=>dist=clamp(dist/.78,2.35,350)
+  $('quickDrive').onclick=()=>takeControls(idx,'Drive')
+  editor();fit();return
+ }
+ dock.innerHTML='<div class=panel><select id=view aria-label="Camera view"><option>Follow</option><option>Detail</option><option>Orbit</option><option>Explore</option><option>Cab</option></select><button id=stock><small>ENGINES</small><span id=model></span></button></div><div class=panel><span id=speed></span><small>KM/H</small><small id=limit></small><label>Throttle <input id=power type=range min=0 max=5 step=.01 value="'+t.target+'"></label><button id=reverse>'+(t.dir>0?'Forward':'Reverse')+'</button><button id=brake>Stop</button></div>'+(t.d.branches?.length?'<div class=panel id=points>'+t.d.branches.map(()=>'<button></button>').join('')+'</div>':'')
  for(let [i,b] of Array.from($('points')?.children||[]).entries()){
   let br=t.d.branches[i]
   ;(b.onclick=e=>{if(e){br.on=!br.on;save()}b.textContent='Points '+(i+1)+' · '+(br.on?'Branch':'Main');b.title='Changes once the train is clear of the junction'})()
@@ -3704,7 +3832,7 @@ function setMode(m){let from=mode;room=hallFor(t.num);cv.style.cursor='';ghost.v
  $('view').onchange=e=>changeView(e.target.value)
  $('power').oninput=e=>t.target=+e.target.value;$('brake').onclick=()=>{t.target=t.speed=0;$('power').value=0}
  $('reverse').onclick=()=>{t.dir*=-1;$('reverse').textContent=t.dir>0?'Forward':'Reverse'}
- $('stock').onclick=()=>{let el=$('tools');if(!el.hidden){el.hidden=true;return}el.hidden=false;el.innerHTML='<h2>Engine shed</h2><select id=kind><option>Electric</option><option>Diesel</option><option>Steam</option><option>Freight</option></select><p>Body colour</p><input id=paint type=color><p>Trailing vehicles</p><input type=range id=count min=0 max=6>'
+ $('stock').onclick=()=>{let el=$('tools');if(!el.hidden){el.hidden=true;return}el.hidden=false;el.innerHTML='<h2>Engine shed</h2><select id=kind aria-label="Engine type"><option>Electric</option><option>Diesel</option><option>Steam</option><option>Freight</option></select><p>Body colour</p><input id=paint aria-label="Engine colour" type=color><p>Trailing vehicles</p><input type=range aria-label="Trailing vehicles" id=count min=0 max=6>'
  for(let [key,id] of [['stock','kind'],['paint','paint'],['count','count']]){$(id).value=t.d[key];$(id).oninput=e=>{t.d[key]=key==='count'?+e.target.value:e.target.value;build(t);$('model').textContent=spec[t.d.stock][2];save();updateHud()}}}}
 function snapshot(){history.push(structuredClone(t.d));if(history.length>30)history.shift();future=[]}
 function replace(d){fitBoard(d,t.num);t.set=draft=null;d.bay=t.num;d.gauge=exists(gauges,d.gauge)?d.gauge:'OO';data[idx]=t.d=d;build(t);list();save();updateHud()}
@@ -3734,7 +3862,12 @@ function editor(){let el=$('tools');el.hidden=false;el.innerHTML=workshopPanel()
   notice(left?left+' tight '+(left>1?'corners remain':'corner remains')+' · Drag the gold nodes apart to open '+(left>1?'them':'it')+' out':'Every corner eased · The track runs clean')
  }
  $('test').onclick=()=>{let r=trackTest(t);$('trackReport').textContent=r.say+' · Tightest curve '+(r.minR>50?'straight':'radius '+r.minR.toFixed(2))+' · Lap '+Math.round(r.lap)+' long'+(t.d.branches?.length?' · '+t.d.branches.length+' junction route'+(t.d.branches.length>1?'s':'')+' checked':'');notice('Track test · '+r.say)}
- $('tryIt').onclick=()=>{setMode('Drive');notice(trackTest(t).sharp?'Test train running · It will come off at the sharp corner':'Test train running · Watch the limit beside the speed')}
+ $('tryIt').onclick=()=>{
+  if(t.d.fault?.[2]==='sharp')return fixBend(idx)
+  if(!t.d.fault)t.target=Math.max(.3,Math.min(t.target||1.19,1.19,limitAhead(t)*.8))
+  setMode('Drive')
+  notice(t.d.fault?'Repair the track before testing':paused?'Paused · Press Play to run the test':trackTest(t).sharp?'Sharp corner ahead · Ease it in Build':'Test train running · Watch the limit beside the speed')
+ }
  $('redo').onclick=()=>{if(future.length){let keep=future;history.push(structuredClone(t.d));replace(keep.pop());future=keep;editor()}}
  $('undo').onclick=()=>{if(history.length){future.push(structuredClone(t.d));replace(history.pop());editor()}}
  $('empty').onclick=()=>{snapshot();replace({...t.d,items:[],blank:true,osm:false});editor()}
@@ -3779,7 +3912,7 @@ const cv=render.domElement,ray=new T.Raycaster,ground=new T.Plane(new V(0,1,0),0
 function hit(e){ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);return ray.ray.intersectPlane(ground,new V)}
 function onTrain(e){
  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
- return !t.d.blank&&ray.intersectObjects(t.cars,true).length>0
+ return ray.intersectObjects(t.cars,true).length>0
 }
 function onControl(e){
  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
@@ -3837,8 +3970,9 @@ else if(isModel(tool))a.push([tool,Math.round(p.x*100)/100,Math.round(p.z*100)/1
 cv.onwheel=e=>{
  // While a branch is being laid the wheel bends the next section instead of zooming.
  if(mode==='Build'&&tool==='Junction'&&draft){draft.bend=clamp(Math.round(draft.bend*10+Math.sign(e.deltaY))/10,-1,1);showSection();e.preventDefault?.();return}
- if(view==='Explore')free.y=clamp(free.y+e.deltaY*.006,.23,11);else dist=clamp(dist*Math.exp(e.deltaY*.001),2.35,100)}
-window.onkeydown=e=>{if(modal()||e.target.tagName==='INPUT'&&e.target.type!=='range')return
+ if(view==='Explore')free.y=clamp(free.y+e.deltaY*.006,.23,11);else dist=clamp(dist*Math.exp(e.deltaY*.001),2.35,350)}
+window.onkeydown=e=>{if(modal())return
+ if(e.key!=='Escape'&&(e.target.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)))return
  if(mode==='Hall'&&e.key.toLowerCase()==='e'&&!e.repeat){act(aimed());return}
  if(e.key.startsWith('Arrow'))e.preventDefault()
  if(e.key.toLowerCase()==='r'&&mode==='Build'&&isModel(tool)){spin=mod(spin+(e.shiftKey?-1:1)*pi/4,TAU);$('propTurn')?.oninput?.({target:{value:Math.round(spin*180/pi)}});ghostKey=''}
@@ -3851,27 +3985,38 @@ cv.style??={}
 cv.onpointercancel=()=>{drag=null;picking=-1;keys={}}
 cv.onpointerleave=()=>{ghost.visible=ghostModel.visible=false;showSection(null);if(mode==='Hall'&&!drag)highlight(null)}
 const shade=document.createElement('div');shade.className='lens';document.body.append(shade)
-let last=performance.now(),hallShown=true
+let last=performance.now(),hallShown=true,accumulator=0
+const timeStep=1/60
+document.addEventListener?.('visibilitychange',()=>{last=performance.now();accumulator=0;if(document.hidden)save()})
 function loop(now){let real=Math.min(1,Math.max(0,(now-last)/1000)),dt=Math.min(.065,real);last=now
 // The hall is not redrawn behind an arcade game, so the game has the whole frame to itself.
 if($('arcadeBox').open){requestAnimationFrame(loop);return}
 if(pace(real,mode==='Hall'&&room>5))resize()
-if(!modal()){cameraMove(dt);tick(dt)}
+const frozen=modal()||paused||document.hidden
+if(!modal())cameraMove(dt)
+if(!modal()&&noticeTime>0&&(noticeTime-=real)<=0)$('notice').hidden=true
+if(!frozen){
+ // Bound catch-up after a stall, but preserve elapsed time down to four frames per second.
+ accumulator+=Math.min(real,.25)
+ while(accumulator+1e-10>=timeStep){
+  accumulator-=timeStep;tick(timeStep)
+  for(let q of tables){advance(q,timeStep);setPoints(q)}
+  stepCrowd(timeStep);stepStaff(timeStep);stepDog(timeStep,now)
+  stepRepairs(timeStep,now);brewStep(timeStep)
+ }
+}
 if(sectionLine.visible&&!(draft&&mode==='Build'&&tool==='Junction'))sectionLine.visible=false
 let outside=mode==='Hall'&&room===0
-carpark.visible=outside;potSign();eventSign();cafeArt();dogArt();stepDog(dt,now)
+carpark.visible=outside;potSign();eventSign();cafeArt();dogArt()
 scene.fog.density=outside?.013:mode==='Hall'?.016:view==='Orbit'?.004:.024
 let angleOfView=mode==='Hall'?69:40;if(cam.fov!==angleOfView){cam.fov=angleOfView;cam.updateProjectionMatrix()}
 hallShown=mode==='Hall'&&!outside||mode==='Drive'&&view!=='Orbit'&&dist<12;warehouse.visible=hallShown
-// Seen from the hall floor the beacon stands taller than any building on the table.
-// Repairs are timed by the clock on the wall, so a slow machine does not stretch a ten second job.
-stepRepairs(real,now);cashWatch(now)
-for(let q of tables){
- if(!paused){advance(q,dt);setPoints(q)}
- if(mode!=='Build'||q===t){runTrain(q);puff(q,paused?0:dt)}
+cashWatch(now)
+// Pose only the visible trains. stage() handles adjoining rooms and the first frame after a transition.
+for(let q of tables)if(q===t||q.g.visible){
+ runTrain(q);q.posedAt=now;puff(q,frozen?0:Math.min(real,.25))
 }
-if(!paused){stepCrowd(dt);stepStaff(dt)}
-brewStep(dt)
+
 sun.target.position.copy(mode==="Hall"?walk:t.g.position)
 sun.position.copy(sun.target.position).add(new V(7,16,8))
 let pos=t.g.position.clone(),car=t.cars[0]
@@ -3962,7 +4107,7 @@ function stage(r,rect,back,sealed=false){
    if(rect&&rect!==wholeScreen&&!overlap(rect,boxOnScreen(tableBox)))here=false
    near=tableBox.distanceToPoint(cam.position)<fineReach
   }
-  q.g.visible=here;if(here)drawn.tables++
+  q.g.visible=here;if(here){drawn.tables++;if(q.posedAt!==last){runTrain(q);q.posedAt=last}}
   if(here&&q.fineShown!==near){q.fineShown=near;q.g.traverse(o=>{if(o.userData.fine)o.visible=near})}
  }
  drawCrowd(r)
@@ -3981,9 +4126,9 @@ function warm(){
  render.setScissorTest?.(true);render.setScissor?.(0,0,1,1);render.render(scene,warmCam)
  carpark.visible=outside;clip(null);shadows(true)
 }
-list();setMode('Hall')
+list();setMode('Hall');saveStatus();claimWriter()
 // The game always opens at the main door of Hall 1, whichever table was last used.
 enter(1)
 if(saveError)notice('Previous save unavailable. Open Settings to restore a backup.')
-else if(!ledger.shows&&!ledger.event)notice('Welcome · Open Events to hold your first open day')
+else if(!ledger.shows&&!ledger.event)notice('Choose Table to drive or build · Open Events to earn ticket income')
 loop(last)
