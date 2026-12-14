@@ -2608,7 +2608,7 @@ $('accept').onclick=()=>{
  if(!$('addBoard').open||ledger.cash<price||!price||(hatch?hatch.has():hall?has(n-100):data.some(d=>d.bay===n)))return
  $('addBoard').close();ledger.cash-=price
  if(hatch){hatch.buy();save();updateHud();return}
- if(hall){opened.push(n-100);opened.sort();if(mode==='Hall')rebuildHall();else setMode('Hall');save();notice('Hall '+(n-100)+' is open · Walk through the door');return}
+ if(hall){opened.push(n-100);opened.sort();if(mode==='Hall')rebuildHall();else setMode('Hall');save();updateHud();notice('Hall '+(n-100)+' is open · Walk through the door');return}
  let d=fitBoard(k>=100?structuredClone(archived[k-100]):growBoard(newBoard(k),n),n)
  Object.assign(d,{bay:n,name:$('boardName').value.trim()||$('boardName').placeholder,gauge:$('newGauge').value})
  data.push(d);let q=createTable(d);tables.push(q);build(q)

@@ -88,6 +88,15 @@ goTable(0);act(1);assert.equal(mode,'Build')
  assert(!t.d.fault&&t.travel-start>=t.railLen)
 }
 restoreAudit(fresh)
+// Buying a hall shows the new club funds straight away, even with the clock stopped.
+{
+ const keep=opened.slice(),was=paused
+ opened=[];setMode('Hall');paused=true;ledger.cash=hallPlan[2].price+40
+ offer(102);assert($('addBoard').open);$('accept').onclick()
+ assert(has(2));assert.equal(ledger.cash,40);assert.equal($('cash').textContent,money(40))
+ opened=keep;paused=was;rebuildHall()
+}
+restoreAudit(fresh)
 const updated=clubCopy()
 updated.tables[0].name='New title'
 restoreAudit(updated)
