@@ -94,6 +94,7 @@ restoreAudit(fresh)
  opened=[];setMode('Hall');paused=true;ledger.cash=hallPlan[2].price+40
  offer(102);assert($('addBoard').open);$('accept').onclick()
  assert(has(2));assert.equal(ledger.cash,40);assert.equal($('cash').textContent,money(40))
+ assert.deepEqual(milestones().at(-1),['All five halls',2,5])
  opened=keep;paused=was;rebuildHall()
 }
 restoreAudit(fresh)

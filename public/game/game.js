@@ -800,7 +800,7 @@ function records(){
  ]
 }
 function milestones(){
- return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+has(2),1],['Show organiser',ledger.shows,10],['First trophy',ledger.trophies,1],['The BMRC Show',+(ledger.ran[4]!=null),1],['Grand exhibition',tables.length,8],['All five halls',opened.length,4]]
+ return [['First open day',ledger.shows,1],['A growing club',tables.length,2],['100 visitors',ledger.visitors,100],['Full first hall',data.filter(d=>d.bay<=4).length,4],['Second hall',+has(2),1],['Show organiser',ledger.shows,10],['First trophy',ledger.trophies,1],['The BMRC Show',+(ledger.ran[4]!=null),1],['Grand exhibition',tables.length,8],['All five halls',1+opened.length,5]]
 }
 let pauseShown=null
 function updateHud(){
