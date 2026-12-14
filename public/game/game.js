@@ -1059,7 +1059,7 @@ function parseClub(state){
  let current=moved[state.currentBay]||state.currentBay
  return {schema:4,ledger:parseLedger(state.ledger),tables,halls:[...halls].sort(),currentBay:bays.has(current)?current:1,archived:Array.isArray(state.archived)?state.archived.filter(validBoard).slice(0,4):[]}
 }
-let baseline=null,stale=false,hasWriter=true,revision=0
+let baseline=null,stale=false,hasWriter=true,claiming=false,revision=0
 const rescueKey=clubKey+'.recovery'
 function readClub(){
  try{
@@ -1073,7 +1073,7 @@ function readClub(){
 let data=readClub()
 function clubState(){return {schema:4,revision,ledger,currentBay,halls:opened,tables:data,archived}}
 function saveStatus(){
- const trouble=saveError||stale||!hasWriter
+ const trouble=saveError||stale||!hasWriter&&!claiming
  $('settings').className=trouble?'warn':''
  $('settings').title=trouble?'Open Settings to keep a backup':'Settings'
  $('saveWarning').hidden=!trouble
@@ -1094,19 +1094,26 @@ function save(){
 window.addEventListener?.('storage',e=>{
  if((e.key===clubKey||e.key===null)&&localStorage.getItem(clubKey)!==baseline)changedElsewhere()
 })
-let releaseWriter=null
-function claimWriter(){
- if(!globalThis.navigator?.locks?.request)return
- hasWriter=false
- navigator.locks.request(clubKey,{ifAvailable:true},lock=>{
-  if(!lock){saveStatus();return}
-  hasWriter=true
-  try{if(localStorage.getItem(clubKey)!==baseline)changedElsewhere()}catch{saveError=true}
-  saveStatus()
-  return new Promise(done=>{releaseWriter=done})
- }).catch(()=>{hasWriter=true;saveStatus()})
+let releaseWriter=null,queued=null
+function holdWriter(){
+ hasWriter=true;claiming=false
+ try{if(localStorage.getItem(clubKey)!==baseline)changedElsewhere()}catch{saveError=true}
+ saveStatus()
+ return new Promise(done=>{releaseWriter=done})
 }
-window.onpagehide=()=>{save();releaseWriter?.();releaseWriter=null}
+// Only one tab may write the club. A tab that misses the lock waits in line, so it takes over when the other one closes.
+function claimWriter(){
+ if(!globalThis.navigator?.locks?.request||releaseWriter||queued||claiming)return
+ hasWriter=false;claiming=true
+ navigator.locks.request(clubKey,{ifAvailable:true},lock=>{
+  if(lock)return holdWriter()
+  claiming=false;saveStatus()
+  if(!globalThis.AbortController)return
+  const wait=queued=new AbortController
+  navigator.locks.request(clubKey,{signal:wait.signal},()=>{if(queued===wait)queued=null;return holdWriter()}).catch(()=>{if(queued===wait)queued=null})
+ }).catch(()=>{hasWriter=true;claiming=false;saveStatus()})
+}
+window.onpagehide=()=>{save();queued?.abort();queued=null;releaseWriter?.();releaseWriter=null}
 window.addEventListener?.('pageshow',e=>{if(e.persisted)claimWriter()})
 $('saveWarning').onclick=()=>$('settings').onclick()
 $('reloadClub').onclick=()=>location.reload()
