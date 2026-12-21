@@ -32,14 +32,6 @@ npm install
 # Set secrets once (production): wrangler secret put SITE_PASSWORD && wrangler secret put SESSION_SECRET
 ```
 
-**Important:** `public/` is empty in git. A normal `npm run deploy` would **replace** the live SPA with only what is in `public/`. Before a full deploy, copy the built frontend into `public/`, or deploy **worker code only**:
-
-```bash
-npm run deploy:worker
-```
-
-(`deploy:worker` uses `wrangler.worker.jsonc`, which omits the assets upload so the existing production UI stays in place.)
-
-Worker source was recovered from the deployed bundle. Restore the frontend into `public/` when you have it so full deploys stay reproducible.
+**Important:** `public/` is empty in git. Do **not** run `npm run deploy` until the SPA build is copied into `public/`, or Wrangler will replace the live UI with an almost-empty assets bundle. To ship **only** the worker change (e.g. zip backup), use the Cloudflare dashboard script upload or restore frontend files into `public/` first.
 
 Worker source was recovered from the deployed bundle and is maintained under `worker/`.
