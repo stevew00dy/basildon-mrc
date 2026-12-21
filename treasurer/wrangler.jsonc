@@ -1,0 +1,22 @@
+{
+  "name": "bmrc-treasurer",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-20",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bmrc-treasurer",
+      "database_id": "3e9414f2-baca-4c4c-8b9e-c1cdfe6ffabf"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "accounts.basildonmrc.co.uk",
+      "custom_domain": true
+    }
+  ]
+}
