@@ -17,7 +17,7 @@ export async function buildBackupDump(db, all) {
     assetCategories: await all(db, `SELECT * FROM "AssetCategory"`),
     liabilities: (await all(db, `SELECT * FROM "Liability"`)).map((row) => mapDates(row, ["dueDate", "dateRecorded", "createdAt", "updatedAt"])),
     todos: (await all(db, `SELECT * FROM "Todo"`)).map((row) => mapTodo(row)),
-    settings: await all(db, `SELECT * FROM "Setting"`),
+    settings: await all(db, `SELECT * FROM "Setting" WHERE id NOT LIKE 'ratelimit:%'`),
   };
 }
 
@@ -26,6 +26,7 @@ export function backupJsonResponse(dump) {
     headers: {
       "Content-Type": "application/json",
       "Content-Disposition": `attachment; filename="bmrc-backup-${day(new Date())}.json"`,
+      "Cache-Control": "no-store",
     },
   });
 }
@@ -133,6 +134,7 @@ export async function backupZipResponse(env, db, all) {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="bmrc-full-backup-${day(new Date())}.zip"`,
+      "Cache-Control": "no-store",
     },
   });
 }

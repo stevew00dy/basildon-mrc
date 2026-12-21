@@ -921,7 +921,7 @@ async function buildBackupDump(db, all2) {
     assetCategories: await all2(db, `SELECT * FROM "AssetCategory"`),
     liabilities: (await all2(db, `SELECT * FROM "Liability"`)).map((row) => mapDates(row, ["dueDate", "dateRecorded", "createdAt", "updatedAt"])),
     todos: (await all2(db, `SELECT * FROM "Todo"`)).map((row) => mapTodo(row)),
-    settings: await all2(db, `SELECT * FROM "Setting"`)
+    settings: await all2(db, `SELECT * FROM "Setting" WHERE id NOT LIKE 'ratelimit:%'`)
   };
 }
 __name(buildBackupDump, "buildBackupDump");
@@ -929,7 +929,8 @@ function backupJsonResponse(dump) {
   return new Response(JSON.stringify(dump, null, 2), {
     headers: {
       "Content-Type": "application/json",
-      "Content-Disposition": `attachment; filename="bmrc-backup-${day(/* @__PURE__ */ new Date())}.json"`
+      "Content-Disposition": `attachment; filename="bmrc-backup-${day(/* @__PURE__ */ new Date())}.json"`,
+      "Cache-Control": "no-store"
     }
   });
 }
@@ -1026,7 +1027,8 @@ async function backupZipResponse(env, db, all2) {
   return new Response(zipped, {
     headers: {
       "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="bmrc-full-backup-${day(/* @__PURE__ */ new Date())}.zip"`
+      "Content-Disposition": `attachment; filename="bmrc-full-backup-${day(/* @__PURE__ */ new Date())}.zip"`,
+      "Cache-Control": "no-store"
     }
   });
 }
@@ -1112,6 +1114,88 @@ function money(n) {
   return "\xA3" + Number(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 __name(money, "money");
+
+// worker/security.js
+function clientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
+}
+__name(clientIp, "clientIp");
+async function ipToken(secret, ip) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${secret}:ip:${ip}`));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+__name(ipToken, "ipToken");
+function rateLimitSecret(env) {
+  return env.SESSION_SECRET || env.SITE_PASSWORD || "";
+}
+__name(rateLimitSecret, "rateLimitSecret");
+async function readBucket(db, id) {
+  return db.prepare(`SELECT value FROM "Setting" WHERE id = ?`).bind(id).first();
+}
+__name(readBucket, "readBucket");
+async function writeBucket(db, id, key, value) {
+  await db.prepare(
+    `INSERT INTO "Setting" (id, key, value) VALUES (?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET value = excluded.value`
+  ).bind(id, key, value).run();
+}
+__name(writeBucket, "writeBucket");
+async function consumeRateLimit(db, env, bucket, ip, { max, windowMs }) {
+  const secret = rateLimitSecret(env);
+  if (!secret) return { allowed: true };
+  const token = await ipToken(secret, ip);
+  const settingId = `ratelimit:${bucket}:${token}`;
+  const now = Date.now();
+  const row = await readBucket(db, settingId);
+  let data = row?.value ? JSON.parse(row.value) : { count: 0, windowStart: now };
+  if (now - data.windowStart > windowMs) {
+    data = { count: 0, windowStart: now };
+  }
+  if (data.count >= max) {
+    const retryAfterSec = Math.max(1, Math.ceil((data.windowStart + windowMs - now) / 1e3));
+    return { allowed: false, retryAfterSec };
+  }
+  data.count += 1;
+  await writeBucket(db, settingId, settingId, JSON.stringify(data));
+  return { allowed: true };
+}
+__name(consumeRateLimit, "consumeRateLimit");
+async function clearRateLimit(db, env, bucket, ip) {
+  const secret = rateLimitSecret(env);
+  if (!secret) return;
+  const token = await ipToken(secret, ip);
+  const settingId = `ratelimit:${bucket}:${token}`;
+  await db.prepare(`DELETE FROM "Setting" WHERE id = ?`).bind(settingId).run();
+}
+__name(clearRateLimit, "clearRateLimit");
+function rateLimitResponse(retryAfterSec) {
+  return new Response(JSON.stringify({ error: "Too many requests. Please wait and try again." }), {
+    status: 429,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Retry-After": String(retryAfterSec),
+      "Cache-Control": "no-store"
+    }
+  });
+}
+__name(rateLimitResponse, "rateLimitResponse");
+function withSecurityHeaders(response, { noStore = true } = {}) {
+  const headers = new Headers(response.headers);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (noStore && !headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "no-store");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+__name(withSecurityHeaders, "withSecurityHeaders");
 
 // worker/api.js
 var incomeCategories = [
@@ -1676,9 +1760,15 @@ async function handleApi(request, env, url) {
       return handleReports(request, env, url);
     }
     if (path === "/api/backup" && method === "GET") {
+      const ip = clientIp(request);
+      const limited = await consumeRateLimit(db, env, "backup-json", ip, { max: 10, windowMs: 60 * 60 * 1e3 });
+      if (!limited.allowed) return rateLimitResponse(limited.retryAfterSec);
       return backupJsonResponse(await buildBackupDump(db, all));
     }
     if (path === "/api/backup.zip" && method === "GET") {
+      const ip = clientIp(request);
+      const limited = await consumeRateLimit(db, env, "backup-zip", ip, { max: 5, windowMs: 60 * 60 * 1e3 });
+      if (!limited.allowed) return rateLimitResponse(limited.retryAfterSec);
       return backupZipResponse(env, db, all);
     }
     return error("Not found", 404);
@@ -2079,6 +2169,7 @@ function loginPage(message = "") {
 __name(loginPage, "loginPage");
 
 // worker/index.js
+var LOGIN_LIMIT = { max: 12, windowMs: 15 * 60 * 1e3 };
 function sessionSecret(env) {
   return env.SESSION_SECRET || env.SITE_PASSWORD || "";
 }
@@ -2089,6 +2180,9 @@ function isSecureRequest(request) {
 __name(isSecureRequest, "isSecureRequest");
 async function handleLogin(request, env) {
   if (!env.SITE_PASSWORD) return error("Password is not configured", 503);
+  const ip = clientIp(request);
+  const limited = await consumeRateLimit(env.DB, env, "login", ip, LOGIN_LIMIT);
+  if (!limited.allowed) return rateLimitResponse(limited.retryAfterSec);
   let password = "";
   const contentType = request.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
@@ -2106,6 +2200,7 @@ async function handleLogin(request, env) {
       headers: { "Content-Type": "text/html; charset=utf-8" }
     });
   }
+  await clearRateLimit(env.DB, env, "login", ip);
   const cookie = await createSessionCookie(sessionSecret(env), isSecureRequest(request));
   if (contentType.includes("application/json")) {
     return json({ ok: true }, 200, { "Set-Cookie": cookie });
@@ -2113,35 +2208,43 @@ async function handleLogin(request, env) {
   return new Response(null, { status: 302, headers: { Location: "/", "Set-Cookie": cookie } });
 }
 __name(handleLogin, "handleLogin");
+function wrap(response, options) {
+  return withSecurityHeaders(response, options);
+}
+__name(wrap, "wrap");
 var index_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!env.SITE_PASSWORD) {
-      return new Response("This site is locked until a password is configured.", { status: 503 });
+      return wrap(new Response("This site is locked until a password is configured.", { status: 503 }));
     }
-    if (url.pathname === "/api/login" && request.method === "POST") {
-      return handleLogin(request, env);
+    if (url.pathname === "/api/login") {
+      if (request.method !== "POST") {
+        return wrap(error("Method not allowed", 405));
+      }
+      return wrap(await handleLogin(request, env));
     }
     if (url.pathname === "/api/logout" && request.method === "POST") {
-      return json({ ok: true }, 200, { "Set-Cookie": clearSessionCookie(isSecureRequest(request)) });
+      return wrap(json({ ok: true }, 200, { "Set-Cookie": clearSessionCookie(isSecureRequest(request)) }));
     }
     const authed = await hasValidSession(request, sessionSecret(env));
     if (url.pathname === "/api/auth/me") {
-      return authed ? json({ ok: true }) : error("Unauthorised", 401);
+      return wrap(authed ? json({ ok: true }) : error("Unauthorised", 401));
     }
     if (!authed) {
       if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/receipts/")) {
-        return error("Unauthorised", 401);
+        return wrap(error("Unauthorised", 401));
       }
-      return new Response(loginPage(), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return wrap(new Response(loginPage(), { headers: { "Content-Type": "text/html; charset=utf-8" } }));
     }
     if (url.pathname.startsWith("/api/")) {
-      return handleApi(request, env, url);
+      return wrap(await handleApi(request, env, url));
     }
     if (url.pathname.startsWith("/receipts/")) {
-      return serveReceipt(env, url.pathname);
+      return wrap(await serveReceipt(env, url.pathname));
     }
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    return wrap(assetResponse, { noStore: false });
   }
 };
 export {

@@ -1,5 +1,6 @@
 import { backupJsonResponse, backupZipResponse, buildBackupDump } from "./backup.js";
 import { csvResponse, money, pdfResponse } from "./pdf.js";
+import { clientIp, consumeRateLimit, rateLimitResponse } from "./security.js";
 import { day, isoDate, parsePeriod } from "./period.js";
 import { asBool, error, json, mapDates, mapMember, mapTodo, newId, nowIso, readBody } from "./util.js";
 
@@ -565,9 +566,15 @@ export async function handleApi(request, env, url) {
     }
 
     if (path === "/api/backup" && method === "GET") {
+      const ip = clientIp(request);
+      const limited = await consumeRateLimit(db, env, "backup-json", ip, { max: 10, windowMs: 60 * 60 * 1000 });
+      if (!limited.allowed) return rateLimitResponse(limited.retryAfterSec);
       return backupJsonResponse(await buildBackupDump(db, all));
     }
     if (path === "/api/backup.zip" && method === "GET") {
+      const ip = clientIp(request);
+      const limited = await consumeRateLimit(db, env, "backup-zip", ip, { max: 5, windowMs: 60 * 60 * 1000 });
+      if (!limited.allowed) return rateLimitResponse(limited.retryAfterSec);
       return backupZipResponse(env, db, all);
     }
 

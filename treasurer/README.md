@@ -43,3 +43,18 @@ npm run deploy:code
 This uses `wrangler.code.jsonc`, which sets `keep_assets: true` so existing Assets are not replaced.
 
 Worker source was recovered from the deployed bundle and is maintained under `worker/`.
+
+## Security (for dad and abuse protection)
+
+- **HTTPS only** on `accounts.basildonmrc.co.uk` (Cloudflare proxy).
+- **Club password** → short-lived **signed session cookie** (`HttpOnly`, `Secure`, `SameSite=Lax`, 14 days). Password check uses a constant-time compare; session cookies are HMAC-signed.
+- **All API and backups** require that session. There is no public backup link.
+- **Rate limits** (per IP, stored in D1, not in exports):
+  - Login: 12 attempts per 15 minutes, then a short “wait and try again” message.
+  - JSON backup: 10 per hour.
+  - Zip backup: 5 per hour (enough for normal use; blocks hammering).
+- **Security headers** on responses (`no-store` on sensitive routes, `noindex`, frame denial, etc.).
+
+For your dad: log in once with the club password, then use the app or open `/api/backup` or `/api/backup.zip` in the same browser session.
+
+Optional extra hardening in the Cloudflare dashboard: **Bot Fight Mode** or a rate-limit rule on `accounts.basildonmrc.co.uk/api/login` (does not change how dad logs in).
