@@ -30,9 +30,16 @@ Both require an authenticated session (same as the rest of the API). Download fr
 cd treasurer
 npm install
 # Set secrets once (production): wrangler secret put SITE_PASSWORD && wrangler secret put SESSION_SECRET
-npm run deploy
 ```
 
-Place the built SPA files under `public/` before deploy so they upload with the Worker. The live UI assets are already on Cloudflare; this folder can be filled when the frontend source is recovered.
+**Important:** `public/` is empty in git. A normal `npm run deploy` would **replace** the live SPA with only what is in `public/`. Before a full deploy, copy the built frontend into `public/`, or deploy **worker code only**:
+
+```bash
+npm run deploy:worker
+```
+
+(`deploy:worker` uses `wrangler.worker.jsonc`, which omits the assets upload so the existing production UI stays in place.)
+
+Worker source was recovered from the deployed bundle. Restore the frontend into `public/` when you have it so full deploys stay reproducible.
 
 Worker source was recovered from the deployed bundle and is maintained under `worker/`.

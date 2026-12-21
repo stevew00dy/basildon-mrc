@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "deploy:worker": "wrangler deploy -c wrangler.worker.jsonc",
     "types": "wrangler types"
   },
   "dependencies": {
