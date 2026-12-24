@@ -5,10 +5,9 @@ const SETTING_ACTIVE_YEAR = "activeFinancialYearId";
 
 export const BUILDING_RENT_CATEGORY = {
   name: "OVERHEADS-Building Rent",
-  code: "7200",
+  code: "700",
   type: "expense",
   parentGroup: "OVERHEADS",
-  sortOrder: 33,
 };
 
 export async function ensureTreasurerMigrations(db, run, first) {
@@ -26,9 +25,15 @@ export async function ensureTreasurerMigrations(db, run, first) {
     )`,
   );
 
-  const cols = await allRows(db, `PRAGMA table_info("Transaction")`);
-  if (!cols.some((c) => c.name === "financialYearId")) {
-    await run(db, `ALTER TABLE "Transaction" ADD COLUMN financialYearId TEXT`);
+  const cols = await allRows(db, `SELECT name FROM pragma_table_info('Transaction')`);
+  const hasFinancialYearId = cols.some((c) => c.name === "financialYearId");
+  if (!hasFinancialYearId) {
+    try {
+      await run(db, `ALTER TABLE "Transaction" ADD COLUMN financialYearId TEXT`);
+    } catch (e) {
+      const msg = String(e?.message || e);
+      if (!/duplicate column name/i.test(msg)) throw e;
+    }
   }
 }
 
@@ -38,20 +43,22 @@ async function allRows(db, sql, binds = []) {
   return result.results || [];
 }
 
-export async function ensureDefaultCategories(db, run, first, expenseCategories) {
-  const templates = [...expenseCategories];
+export async function ensureDefaultCategories(db, run, first, incomeCategories, expenseCategories) {
+  const templates = [...incomeCategories, ...expenseCategories];
   if (!templates.some((c) => c.code === BUILDING_RENT_CATEGORY.code)) {
     templates.push(BUILDING_RENT_CATEGORY);
   }
   for (const c of templates) {
     if (!c.code) continue;
     const existing = await first(db, `SELECT id FROM "Category" WHERE code = ?`, [c.code]);
-    if (existing) continue;
-    await run(
-      db,
-      `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`,
-      [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder],
-    );
+    if (!existing) {
+      await run(
+        db,
+        `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`,
+        [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder],
+      );
+    }
+    await run(db, `UPDATE "Category" SET sortOrder = ? WHERE code = ?`, [c.sortOrder, c.code]);
   }
 }
 

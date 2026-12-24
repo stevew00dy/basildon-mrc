@@ -26,7 +26,7 @@ Both require an authenticated session (same as the rest of the API). Download fr
 
 ## Chart of accounts — building rent
 
-The worker seeds a default overhead line **`OVERHEADS-Building Rent`** with cost code **`7200`** (clubhouse / property rent). Existing databases pick it up automatically on the next API request via the category migration helper.
+The worker seeds a default overhead line **`OVERHEADS-Building Rent`** with cost code **`700`** (clubhouse / property rent). Default chart lines are ordered by ascending numeric code via `sortOrder` (synced on each API request). Existing databases pick up missing lines automatically on the next API request via the category migration helper.
 
 ## Financial years (archive)
 
