@@ -17,6 +17,7 @@ export async function buildBackupDump(db, all) {
     assetCategories: await all(db, `SELECT * FROM "AssetCategory"`),
     liabilities: (await all(db, `SELECT * FROM "Liability"`)).map((row) => mapDates(row, ["dueDate", "dateRecorded", "createdAt", "updatedAt"])),
     todos: (await all(db, `SELECT * FROM "Todo"`)).map((row) => mapTodo(row)),
+    financialYears: (await all(db, `SELECT * FROM "FinancialYear"`)).map((row) => mapDates(row, ["startDate", "endDate", "closedAt", "createdAt"])),
     settings: await all(db, `SELECT * FROM "Setting" WHERE id NOT LIKE 'ratelimit:%'`),
   };
 }

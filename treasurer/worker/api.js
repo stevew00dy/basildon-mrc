@@ -1,4 +1,17 @@
 import { backupJsonResponse, backupZipResponse, buildBackupDump } from "./backup.js";
+import {
+  accountantYearsTable,
+  assertFinancialYearOpen,
+  closeFinancialYear,
+  ensureDefaultCategories,
+  ensureFinancialYearsInitialized,
+  ensureTreasurerMigrations,
+  getActiveFinancialYearId,
+  getFinancialYear,
+  listFinancialYears,
+  requireActiveOpenYearId,
+  resolveReportWindow,
+} from "./financialYear.js";
 import { csvResponse, money, pdfResponse } from "./pdf.js";
 import { clientIp, consumeRateLimit, rateLimitResponse } from "./security.js";
 import { day, isoDate, parsePeriod } from "./period.js";
@@ -58,6 +71,7 @@ const expenseCategories = [
   { name: "OVERHEADS-Purchase of Clothing (not for resale)", code: "7220", type: "expense", parentGroup: "OVERHEADS", sortOrder: 30 },
   { name: "OVERHEADS-Purchase of Equipment (not for resale)", code: "7221", type: "expense", parentGroup: "OVERHEADS", sortOrder: 31 },
   { name: "OVERHEADS-Council Tax / Rates", code: "7222", type: "expense", parentGroup: "OVERHEADS", sortOrder: 32 },
+  { name: "OVERHEADS-Building Rent", code: "7200", type: "expense", parentGroup: "OVERHEADS", sortOrder: 33 },
 ];
 const assetCategories = [
   { name: "Layout", sortOrder: 1 }, { name: "Rolling stock", sortOrder: 2 },
@@ -130,12 +144,21 @@ async function saveReceipt(env, file) {
   return `/receipts/${key}`;
 }
 
+async function transactionYearGuard(db, first, financialYearId) {
+  if (!financialYearId) return null;
+  return assertFinancialYearOpen(db, first, financialYearId);
+}
+
 export async function handleApi(request, env, url) {
   const db = env.DB;
   const path = url.pathname;
   const method = request.method;
 
   try {
+    await ensureTreasurerMigrations(db, run, first);
+    await ensureDefaultCategories(db, run, first, expenseCategories);
+    await ensureFinancialYearsInitialized(db, run, first, all);
+
     if (path === "/api/accounts" && method === "GET") {
       return json((await all(db, `SELECT * FROM "Account" ORDER BY name ASC`)).map((row) => mapDates(row, ["createdAt", "updatedAt"])));
     }
@@ -187,8 +210,16 @@ export async function handleApi(request, env, url) {
       const limit = url.searchParams.get("limit");
       const type = url.searchParams.get("type");
       const accountId = url.searchParams.get("accountId");
+      const financialYearId =
+        url.searchParams.get("financialYearId") ||
+        url.searchParams.get("yearId") ||
+        (url.searchParams.get("allYears") === "true" ? null : await requireActiveOpenYearId(db, first));
       let sql = `SELECT * FROM "Transaction" WHERE 1=1`;
       const binds = [];
+      if (financialYearId) {
+        sql += ` AND financialYearId = ?`;
+        binds.push(financialYearId);
+      }
       if (type) { sql += ` AND type = ?`; binds.push(type); }
       if (accountId) { sql += ` AND (accountId = ? OR fromAccountId = ? OR toAccountId = ?)`; binds.push(accountId, accountId, accountId); }
       sql += ` ORDER BY date DESC`;
@@ -206,6 +237,10 @@ export async function handleApi(request, env, url) {
     }
     if (path === "/api/transactions" && method === "POST") {
       const { body, receipt } = await readBody(request);
+      const activeYearId = await requireActiveOpenYearId(db, first);
+      if (!activeYearId) return error("No open financial year", 400);
+      const yearError = await assertFinancialYearOpen(db, first, activeYearId);
+      if (yearError) return error(yearError, 400);
       const type = body.type || "income";
       const amount = Math.abs(Number(body.amount));
       const receiptPath = (await saveReceipt(env, receipt)) || body.receiptPath || null;
@@ -220,10 +255,11 @@ export async function handleApi(request, env, url) {
           type: "transfer",
           fromAccountId: body.fromAccountId,
           toAccountId: body.toAccountId,
+          financialYearId: activeYearId,
           createdAt: nowIso(),
           updatedAt: nowIso(),
         };
-        await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, fromAccountId, toAccountId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx.id, tx.date, tx.amount, tx.description, tx.type, tx.fromAccountId, tx.toAccountId, tx.createdAt, tx.updatedAt]);
+        await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, fromAccountId, toAccountId, financialYearId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx.id, tx.date, tx.amount, tx.description, tx.type, tx.fromAccountId, tx.toAccountId, tx.financialYearId, tx.createdAt, tx.updatedAt]);
         return json(tx);
       }
       if (!body.accountId) return error("accountId required", 400);
@@ -240,10 +276,11 @@ export async function handleApi(request, env, url) {
         categoryId: body.categoryId || null,
         accountId: body.accountId,
         memberId: body.memberId || null,
+        financialYearId: activeYearId,
         createdAt: nowIso(),
         updatedAt: nowIso(),
       };
-      await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, paymentMethod, receiptPath, categoryId, accountId, memberId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx.id, tx.date, tx.amount, tx.description, tx.type, tx.paymentMethod, tx.receiptPath, tx.categoryId, tx.accountId, tx.memberId, tx.createdAt, tx.updatedAt]);
+      await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, paymentMethod, receiptPath, categoryId, accountId, memberId, financialYearId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx.id, tx.date, tx.amount, tx.description, tx.type, tx.paymentMethod, tx.receiptPath, tx.categoryId, tx.accountId, tx.memberId, tx.financialYearId, tx.createdAt, tx.updatedAt]);
       if (body.memberId && type === "income") {
         await run(db, `INSERT INTO "MemberPayment" (id, memberId, transactionId, periodStart, periodEnd) VALUES (?, ?, ?, ?, ?)`, [newId(), body.memberId, tx.id, tx.date, tx.date]);
       }
@@ -261,6 +298,8 @@ export async function handleApi(request, env, url) {
       const id = path.split("/")[3];
       const existing = await first(db, `SELECT * FROM "Transaction" WHERE id = ?`, [id]);
       if (!existing) return error("Not found", 404);
+      const guard = await transactionYearGuard(db, first, existing.financialYearId);
+      if (guard) return error(guard, 400);
       const { body, receipt } = await readBody(request);
       const receiptPath = (await saveReceipt(env, receipt)) || body.receiptPath || existing.receiptPath;
       const date = body.date ? isoDate(body.date) : existing.date;
@@ -276,6 +315,8 @@ export async function handleApi(request, env, url) {
       const id = path.split("/")[3];
       const tx = await first(db, `SELECT * FROM "Transaction" WHERE id = ?`, [id]);
       if (!tx) return error("Not found", 404);
+      const guard = await transactionYearGuard(db, first, tx.financialYearId);
+      if (guard) return error(guard, 400);
       if (tx.type === "transfer") {
         await run(db, `UPDATE "Account" SET currentBalance = currentBalance + ?, updatedAt = ? WHERE id = ?`, [tx.amount, nowIso(), tx.fromAccountId]);
         await run(db, `UPDATE "Account" SET currentBalance = currentBalance - ?, updatedAt = ? WHERE id = ?`, [tx.amount, nowIso(), tx.toAccountId]);
@@ -536,6 +577,8 @@ export async function handleApi(request, env, url) {
         for (const c of [...incomeCategories, ...expenseCategories]) {
           await run(db, `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`, [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder]);
         }
+      } else {
+        await ensureDefaultCategories(db, run, first, expenseCategories);
       }
       const assetCatCount = await first(db, `SELECT COUNT(*) AS n FROM "AssetCategory"`);
       if ((assetCatCount?.n || 0) === 0) {
@@ -559,6 +602,32 @@ export async function handleApi(request, env, url) {
         }
       }
       return json({ ok: true });
+    }
+
+    if (path === "/api/financial-years" && method === "GET") {
+      const accountant = url.searchParams.get("accountant") === "true";
+      if (accountant) return json({ years: await accountantYearsTable(db, all) });
+      const years = await listFinancialYears(db, all);
+      const activeFinancialYearId = await getActiveFinancialYearId(db, first);
+      return json({ activeFinancialYearId, years });
+    }
+    if (path === "/api/financial-years/active" && method === "GET") {
+      const activeFinancialYearId = await requireActiveOpenYearId(db, first);
+      if (!activeFinancialYearId) return error("No open financial year", 404);
+      return json(await getFinancialYear(db, first, activeFinancialYearId));
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+$/) && method === "GET") {
+      const id = path.split("/")[3];
+      const year = await getFinancialYear(db, first, id);
+      if (!year) return error("Not found", 404);
+      return json(year);
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+\/close$/) && method === "POST") {
+      const id = path.split("/")[3];
+      const { body } = await readBody(request);
+      const result = await closeFinancialYear(db, run, first, all, id, body);
+      if (result.error) return error(result.error, result.status);
+      return json(result);
     }
 
     if (path.startsWith("/api/reports/")) {
@@ -587,12 +656,16 @@ export async function handleApi(request, env, url) {
 async function handleReports(request, env, url) {
   const db = env.DB;
   const path = url.pathname;
-  const { start, end } = parsePeriod(url);
+  const window = await resolveReportWindow(db, first, url, parsePeriod);
+  if (window.error) return error(window.error, window.status);
+  const { start, end, financialYear } = window;
   const startIso = start.toISOString();
   const endIso = end.toISOString();
 
   if (path === "/api/reports/summary") {
-    const transactions = await all(db, `SELECT t.*, c.id AS catId, c.name AS catName, c.code AS catCode FROM "Transaction" t LEFT JOIN "Category" c ON c.id = t.categoryId WHERE t.date >= ? AND t.date <= ? AND t.type IN ('income','expense')`, [startIso, endIso]);
+    const transactions = financialYear
+      ? await all(db, `SELECT t.*, c.id AS catId, c.name AS catName, c.code AS catCode FROM "Transaction" t LEFT JOIN "Category" c ON c.id = t.categoryId WHERE t.financialYearId = ? AND t.type IN ('income','expense')`, [financialYear.id])
+      : await all(db, `SELECT t.*, c.id AS catId, c.name AS catName, c.code AS catCode FROM "Transaction" t LEFT JOIN "Category" c ON c.id = t.categoryId WHERE t.date >= ? AND t.date <= ? AND t.type IN ('income','expense')`, [startIso, endIso]);
     const byCategory = {};
     let incomeTotal = 0;
     let expenseTotal = 0;
@@ -607,6 +680,7 @@ async function handleReports(request, env, url) {
     const liabilities = await all(db, `SELECT * FROM "Liability" WHERE status != 'paid'`);
     return json({
       period: { start: day(start), end: day(end) },
+      financialYear: financialYear ? { id: financialYear.id, label: financialYear.label, status: financialYear.status } : null,
       incomeTotal,
       expenseTotal,
       netSurplus: incomeTotal - expenseTotal,
@@ -650,12 +724,23 @@ async function handleReports(request, env, url) {
 
   if (path === "/api/reports/transactions") {
     const type = url.searchParams.get("type");
-    let sql = `SELECT * FROM "Transaction" WHERE date >= ? AND date <= ?`;
-    const binds = [startIso, endIso];
+    let sql;
+    const binds = [];
+    if (financialYear) {
+      sql = `SELECT * FROM "Transaction" WHERE financialYearId = ?`;
+      binds.push(financialYear.id);
+    } else {
+      sql = `SELECT * FROM "Transaction" WHERE date >= ? AND date <= ?`;
+      binds.push(startIso, endIso);
+    }
     if (type && type !== "all") { sql += ` AND type = ?`; binds.push(type); }
     sql += ` ORDER BY date ASC`;
     const transactions = await hydrateTransactions(db, await all(db, sql, binds));
-    return json({ period: { start: day(start), end: day(end) }, transactions });
+    return json({
+      period: { start: day(start), end: day(end) },
+      financialYear: financialYear ? { id: financialYear.id, label: financialYear.label, status: financialYear.status } : null,
+      transactions,
+    });
   }
 
   if (path === "/api/reports/members") {
