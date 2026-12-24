@@ -5,7 +5,7 @@ const SETTING_ACTIVE_YEAR = "activeFinancialYearId";
 
 export const BUILDING_RENT_CATEGORY = {
   name: "OVERHEADS-Building Rent",
-  code: "700",
+  code: "7000",
   type: "expense",
   parentGroup: "OVERHEADS",
 };

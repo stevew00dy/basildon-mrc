@@ -5,7 +5,7 @@ import {
 } from "./financialYear.js";
 
 /** Bump when seed/migration logic changes so production runs it once, not every API call. */
-export const TREASURER_SCHEMA_VERSION = 4;
+export const TREASURER_SCHEMA_VERSION = 5;
 const VERSION_SETTING_ID = "treasurerSchemaVersion";
 
 /** Per-isolate fast path after DB reports current schema. */
@@ -26,29 +26,44 @@ async function writeSchemaVersion(db, run, version) {
   );
 }
 
-async function cleanupCategoryChartOrder(db, run, first, all) {
-  const keep700 = await first(
+const BUILDING_RENT_CODE = "7000";
+const BUILDING_RENT_NAME = "OVERHEADS-Building Rent";
+
+async function consolidateBuildingRentCategory(db, run, first, all) {
+  const rentRows = await all(
     db,
-    `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC LIMIT 1`,
+    `SELECT id, code, name FROM "Category"
+     WHERE name LIKE '%Building Rent%'
+        OR code IN ('700', '7000', '7200')`,
   );
-  const legacyRent7200 = await all(
+  if (!rentRows.length) return;
+
+  let keep =
+    rentRows.find((r) => r.code === BUILDING_RENT_CODE) ||
+    rentRows.find((r) => String(r.name).includes("Building Rent")) ||
+    rentRows[0];
+
+  await run(
     db,
-    `SELECT id FROM "Category" WHERE code = '7200' AND name LIKE '%Building Rent%'`,
+    `UPDATE "Category" SET code = ?, name = ?, type = 'expense', parentGroup = 'OVERHEADS' WHERE id = ?`,
+    [BUILDING_RENT_CODE, BUILDING_RENT_NAME, keep.id],
   );
-  for (const row of legacyRent7200) {
-    if (keep700) {
-      await run(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
-    }
+
+  for (const row of rentRows) {
+    if (row.id === keep.id) continue;
+    await run(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep.id, row.id]);
     await run(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
   }
 
-  const dup700 = await all(db, `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC`);
-  if (dup700.length > 1 && keep700) {
-    for (const row of dup700.slice(1)) {
-      await run(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
-      await run(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
-    }
+  const stray700 = await all(db, `SELECT id FROM "Category" WHERE code = '700'`);
+  for (const row of stray700) {
+    if (row.id === keep.id) continue;
+    await run(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
   }
+}
+
+async function cleanupCategoryChartOrder(db, run, first, all) {
+  await consolidateBuildingRentCategory(db, run, first, all);
 
   for (const type of ["income", "expense"]) {
     const rows = await all(db, `SELECT id, code, name FROM "Category" WHERE type = ?`, [type]);

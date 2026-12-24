@@ -1060,7 +1060,7 @@ __name(backupZipResponse, "backupZipResponse");
 var SETTING_ACTIVE_YEAR = "activeFinancialYearId";
 var BUILDING_RENT_CATEGORY = {
   name: "OVERHEADS-Building Rent",
-  code: "700",
+  code: "7000",
   type: "expense",
   parentGroup: "OVERHEADS"
 };
@@ -1524,7 +1524,7 @@ function withSecurityHeaders(response, { noStore = true } = {}) {
 __name(withSecurityHeaders, "withSecurityHeaders");
 
 // worker/migrations.js
-var TREASURER_SCHEMA_VERSION = 4;
+var TREASURER_SCHEMA_VERSION = 5;
 var VERSION_SETTING_ID = "treasurerSchemaVersion";
 var isolateSchemaVersion = null;
 async function readSchemaVersion(db, first2) {
@@ -1542,28 +1542,36 @@ async function writeSchemaVersion(db, run2, version) {
   );
 }
 __name(writeSchemaVersion, "writeSchemaVersion");
-async function cleanupCategoryChartOrder(db, run2, first2, all2) {
-  const keep700 = await first2(
+var BUILDING_RENT_CODE = "7000";
+var BUILDING_RENT_NAME = "OVERHEADS-Building Rent";
+async function consolidateBuildingRentCategory(db, run2, first2, all2) {
+  const rentRows = await all2(
     db,
-    `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC LIMIT 1`
+    `SELECT id, code, name FROM "Category"
+     WHERE name LIKE '%Building Rent%'
+        OR code IN ('700', '7000', '7200')`
   );
-  const legacyRent7200 = await all2(
+  if (!rentRows.length) return;
+  let keep = rentRows.find((r) => r.code === BUILDING_RENT_CODE) || rentRows.find((r) => String(r.name).includes("Building Rent")) || rentRows[0];
+  await run2(
     db,
-    `SELECT id FROM "Category" WHERE code = '7200' AND name LIKE '%Building Rent%'`
+    `UPDATE "Category" SET code = ?, name = ?, type = 'expense', parentGroup = 'OVERHEADS' WHERE id = ?`,
+    [BUILDING_RENT_CODE, BUILDING_RENT_NAME, keep.id]
   );
-  for (const row of legacyRent7200) {
-    if (keep700) {
-      await run2(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
-    }
+  for (const row of rentRows) {
+    if (row.id === keep.id) continue;
+    await run2(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep.id, row.id]);
     await run2(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
   }
-  const dup700 = await all2(db, `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC`);
-  if (dup700.length > 1 && keep700) {
-    for (const row of dup700.slice(1)) {
-      await run2(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
-      await run2(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
-    }
+  const stray700 = await all2(db, `SELECT id FROM "Category" WHERE code = '700'`);
+  for (const row of stray700) {
+    if (row.id === keep.id) continue;
+    await run2(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
   }
+}
+__name(consolidateBuildingRentCategory, "consolidateBuildingRentCategory");
+async function cleanupCategoryChartOrder(db, run2, first2, all2) {
+  await consolidateBuildingRentCategory(db, run2, first2, all2);
   for (const type of ["income", "expense"]) {
     const rows = await all2(db, `SELECT id, code, name FROM "Category" WHERE type = ?`, [type]);
     rows.sort((a, b) => {
@@ -1634,7 +1642,7 @@ var incomeCategories = sortSeedCategories([
   { name: "SPONSORSHIP INCOME-Sponsorship", code: "5102", type: "income", parentGroup: "SPONSORSHIP INCOME" }
 ]);
 var expenseCategories = sortSeedCategories([
-  { name: "OVERHEADS-Building Rent", code: "700", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Building Rent", code: "7000", type: "expense", parentGroup: "OVERHEADS" },
   { name: "COST OF SALES-Food and Drink Expenses", code: "7001", type: "expense", parentGroup: "COST OF SALES" },
   { name: "COST OF SALES-License Costs", code: "7002", type: "expense", parentGroup: "COST OF SALES" },
   { name: "COST OF SALES-Event Hire and Rental Costs", code: "7003", type: "expense", parentGroup: "COST OF SALES" },

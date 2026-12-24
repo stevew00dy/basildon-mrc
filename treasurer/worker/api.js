@@ -55,7 +55,7 @@ const incomeCategories = sortSeedCategories([
   { name: "SPONSORSHIP INCOME-Sponsorship", code: "5102", type: "income", parentGroup: "SPONSORSHIP INCOME" },
 ]);
 const expenseCategories = sortSeedCategories([
-  { name: "OVERHEADS-Building Rent", code: "700", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Building Rent", code: "7000", type: "expense", parentGroup: "OVERHEADS" },
   { name: "COST OF SALES-Food and Drink Expenses", code: "7001", type: "expense", parentGroup: "COST OF SALES" },
   { name: "COST OF SALES-License Costs", code: "7002", type: "expense", parentGroup: "COST OF SALES" },
   { name: "COST OF SALES-Event Hire and Rental Costs", code: "7003", type: "expense", parentGroup: "COST OF SALES" },
