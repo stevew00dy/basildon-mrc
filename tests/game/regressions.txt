@@ -88,6 +88,33 @@ goTable(0);act(1);assert.equal(mode,'Build')
  assert(!t.d.fault&&t.travel-start>=t.railLen)
 }
 restoreAudit(fresh)
+// Buying a hall shows the new club funds straight away, even with the clock stopped.
+{
+ const keep=opened.slice(),was=paused
+ opened=[];setMode('Hall');paused=true;ledger.cash=hallPlan[2].price+40
+ offer(102);assert($('addBoard').open);$('accept').onclick()
+ assert(has(2));assert.equal(ledger.cash,40);assert.equal($('cash').textContent,money(40))
+ assert.deepEqual(milestones().at(-1),['All five halls',2,5])
+ opened=keep;paused=was;rebuildHall()
+}
+// A tab that is still asking for the save lock does not claim another tab is saving, and a tab that misses the lock takes over when it is free.
+{
+ const keepNav=Object.getOwnPropertyDescriptor(globalThis,'navigator'),asks=[]
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks:{request:(key,opts,run)=>{asks.push({opts,run});return new Promise(()=>{})}}}})
+ claimWriter();assert.equal(asks.length,1);assert(asks[0].opts.ifAvailable)
+ save();assert($('saveWarning').hidden)
+ claimWriter();assert.equal(asks.length,1)
+ asks[0].run(null)
+ assert(!hasWriter&&!$('saveWarning').hidden);assert.equal($('saveWarning').textContent,'Another tab is saving · Open Settings')
+ assert.equal(asks.length,2);assert(!asks[1].opts.ifAvailable)
+ const before=localStorage[clubKey];ledger.cash+=7;save();assert.equal(localStorage[clubKey],before)
+ asks[1].run({})
+ assert(hasWriter&&!stale&&$('saveWarning').hidden)
+ save();assert.notEqual(localStorage[clubKey],before);ledger.cash-=7;save()
+ window.onpagehide()
+ if(keepNav)Object.defineProperty(globalThis,'navigator',keepNav);else delete globalThis.navigator
+}
+restoreAudit(fresh)
 const updated=clubCopy()
 updated.tables[0].name='New title'
 restoreAudit(updated)

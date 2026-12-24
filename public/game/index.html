@@ -102,6 +102,8 @@ input[type=color]{padding:3px;width:72px;height:38px}
  #clubInfo{max-width:98vw;overflow:auto}
  #flags{top:62px}
  #saveWarning{top:60px;font-size:12px}
+ #saveWarning:not([hidden])~#notice{top:100px}
+ #saveWarning:not([hidden])~#flags{top:98px}
 }
 @media(max-width:600px){
  #bar{bottom:max(4px,env(safe-area-inset-bottom))}
