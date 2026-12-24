@@ -1039,10 +1039,9 @@ __name(backupZipResponse, "backupZipResponse");
 var SETTING_ACTIVE_YEAR = "activeFinancialYearId";
 var BUILDING_RENT_CATEGORY = {
   name: "OVERHEADS-Building Rent",
-  code: "7200",
+  code: "700",
   type: "expense",
-  parentGroup: "OVERHEADS",
-  sortOrder: 33
+  parentGroup: "OVERHEADS"
 };
 async function ensureTreasurerMigrations(db, run2, first2) {
   await run2(
@@ -1058,9 +1057,15 @@ async function ensureTreasurerMigrations(db, run2, first2) {
       createdAt TEXT NOT NULL
     )`
   );
-  const cols = await allRows(db, `PRAGMA table_info("Transaction")`);
-  if (!cols.some((c) => c.name === "financialYearId")) {
-    await run2(db, `ALTER TABLE "Transaction" ADD COLUMN financialYearId TEXT`);
+  const cols = await allRows(db, `SELECT name FROM pragma_table_info('Transaction')`);
+  const hasFinancialYearId = cols.some((c) => c.name === "financialYearId");
+  if (!hasFinancialYearId) {
+    try {
+      await run2(db, `ALTER TABLE "Transaction" ADD COLUMN financialYearId TEXT`);
+    } catch (e) {
+      const msg = String(e?.message || e);
+      if (!/duplicate column name/i.test(msg)) throw e;
+    }
   }
 }
 __name(ensureTreasurerMigrations, "ensureTreasurerMigrations");
@@ -1070,20 +1075,22 @@ async function allRows(db, sql, binds = []) {
   return result.results || [];
 }
 __name(allRows, "allRows");
-async function ensureDefaultCategories(db, run2, first2, expenseCategories2) {
-  const templates = [...expenseCategories2];
+async function ensureDefaultCategories(db, run2, first2, incomeCategories2, expenseCategories2) {
+  const templates = [...incomeCategories2, ...expenseCategories2];
   if (!templates.some((c) => c.code === BUILDING_RENT_CATEGORY.code)) {
     templates.push(BUILDING_RENT_CATEGORY);
   }
   for (const c of templates) {
     if (!c.code) continue;
     const existing = await first2(db, `SELECT id FROM "Category" WHERE code = ?`, [c.code]);
-    if (existing) continue;
-    await run2(
-      db,
-      `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`,
-      [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder]
-    );
+    if (!existing) {
+      await run2(
+        db,
+        `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`,
+        [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder]
+      );
+    }
+    await run2(db, `UPDATE "Category" SET sortOrder = ? WHERE code = ?`, [c.sortOrder, c.code]);
   }
 }
 __name(ensureDefaultCategories, "ensureDefaultCategories");
@@ -1488,62 +1495,66 @@ function withSecurityHeaders(response, { noStore = true } = {}) {
 __name(withSecurityHeaders, "withSecurityHeaders");
 
 // worker/api.js
-var incomeCategories = [
-  { name: "REVENUES-Food and Drink Sales", code: "4005", type: "income", parentGroup: "REVENUES", sortOrder: 1 },
-  { name: "REVENUES-Clothing Sales", code: "4015", type: "income", parentGroup: "REVENUES", sortOrder: 2 },
-  { name: "REVENUES-Equipment Sales", code: "4020", type: "income", parentGroup: "REVENUES", sortOrder: 3 },
-  { name: "REVENUES-Ticket Sales", code: "4025", type: "income", parentGroup: "REVENUES", sortOrder: 4 },
-  { name: "OTHER INCOME-Miscellaneous Donations", code: "4105", type: "income", parentGroup: "OTHER INCOME", sortOrder: 5 },
-  { name: "OTHER INCOME-Gift Aid Donations", code: "4115", type: "income", parentGroup: "OTHER INCOME", sortOrder: 6 },
-  { name: "OTHER INCOME-Tax Reclaimed on Gift Aid", code: "4120", type: "income", parentGroup: "OTHER INCOME", sortOrder: 7 },
-  { name: "OTHER INCOME-Bank Interest", code: "4125", type: "income", parentGroup: "OTHER INCOME", sortOrder: 8 },
-  { name: "OTHER INCOME-Donations Rec'd for Charitable Causes", code: "4130", type: "income", parentGroup: "OTHER INCOME", sortOrder: 9 },
-  { name: "OTHER INCOME-Cash Back Rec'd", code: "4135", type: "income", parentGroup: "OTHER INCOME", sortOrder: 10 },
-  { name: "OTHER INCOME-Income from Assets sold", code: "4136", type: "income", parentGroup: "OTHER INCOME", sortOrder: 11 },
-  { name: "OTHER INCOME-Misc. Receipts", code: "4140", type: "income", parentGroup: "OTHER INCOME", sortOrder: 12 },
-  { name: "FUNDRAISING INCOME-Entrance Fees / Ticket Sales", code: "4305", type: "income", parentGroup: "FUNDRAISING INCOME", sortOrder: 13 },
-  { name: "FUNDRAISING INCOME-Raffle Ticket Sales", code: "4310", type: "income", parentGroup: "FUNDRAISING INCOME", sortOrder: 14 },
-  { name: "FUNDRAISING INCOME-General Event Sales", code: "4315", type: "income", parentGroup: "FUNDRAISING INCOME", sortOrder: 15 },
-  { name: "FUNDRAISING INCOME-Misc Event Income", code: "4320", type: "income", parentGroup: "FUNDRAISING INCOME", sortOrder: 16 },
-  { name: "MEMBERSHIP INCOME-Membership Fees", code: "5001", type: "income", parentGroup: "MEMBERSHIP INCOME", sortOrder: 17 },
-  { name: "SPONSORSHIP INCOME-Advertising Income", code: "5101", type: "income", parentGroup: "SPONSORSHIP INCOME", sortOrder: 18 },
-  { name: "SPONSORSHIP INCOME-Sponsorship", code: "5102", type: "income", parentGroup: "SPONSORSHIP INCOME", sortOrder: 19 }
-];
-var expenseCategories = [
-  { name: "COST OF SALES-Food and Drink Expenses", code: "7001", type: "expense", parentGroup: "COST OF SALES", sortOrder: 1 },
-  { name: "COST OF SALES-License Costs", code: "7002", type: "expense", parentGroup: "COST OF SALES", sortOrder: 2 },
-  { name: "COST OF SALES-Event Hire and Rental Costs", code: "7003", type: "expense", parentGroup: "COST OF SALES", sortOrder: 3 },
-  { name: "COST OF SALES-General Program/Event Expenses", code: "7004", type: "expense", parentGroup: "COST OF SALES", sortOrder: 4 },
-  { name: "COST OF SALES-Payments to 3rd Parties", code: "7008", type: "expense", parentGroup: "COST OF SALES", sortOrder: 5 },
-  { name: "COST OF SALES-Purchase of Equipment for Resale", code: "7009", type: "expense", parentGroup: "COST OF SALES", sortOrder: 6 },
-  { name: "COST OF SALES-Purchase of Clothing for Resale", code: "7010", type: "expense", parentGroup: "COST OF SALES", sortOrder: 7 },
-  { name: "COST OF SALES-Fundraising Costs", code: "7011", type: "expense", parentGroup: "COST OF SALES", sortOrder: 8 },
-  { name: "COST OF SALES-Bar Expenses", code: "7012", type: "expense", parentGroup: "COST OF SALES", sortOrder: 9 },
-  { name: "COST OF SALES-Other Costs", code: "7013", type: "expense", parentGroup: "COST OF SALES", sortOrder: 10 },
-  { name: "OVERHEADS-Postage", code: "7201", type: "expense", parentGroup: "OVERHEADS", sortOrder: 11 },
-  { name: "OVERHEADS-Heat and Light", code: "7202", type: "expense", parentGroup: "OVERHEADS", sortOrder: 12 },
-  { name: "OVERHEADS-Professional Fees", code: "7203", type: "expense", parentGroup: "OVERHEADS", sortOrder: 13 },
-  { name: "OVERHEADS-Printing & Stationary", code: "7204", type: "expense", parentGroup: "OVERHEADS", sortOrder: 14 },
-  { name: "OVERHEADS-Repair & Maintenance", code: "7205", type: "expense", parentGroup: "OVERHEADS", sortOrder: 15 },
-  { name: "OVERHEADS-Insurance Costs", code: "7206", type: "expense", parentGroup: "OVERHEADS", sortOrder: 16 },
-  { name: "OVERHEADS-Bank Charges & Expenses", code: "7207", type: "expense", parentGroup: "OVERHEADS", sortOrder: 17 },
-  { name: "OVERHEADS-Audit Fees", code: "7208", type: "expense", parentGroup: "OVERHEADS", sortOrder: 18 },
-  { name: "OVERHEADS-Electricity Costs", code: "7209", type: "expense", parentGroup: "OVERHEADS", sortOrder: 19 },
-  { name: "OVERHEADS-Gas Costs", code: "7210", type: "expense", parentGroup: "OVERHEADS", sortOrder: 20 },
-  { name: "OVERHEADS-Water Rates", code: "7211", type: "expense", parentGroup: "OVERHEADS", sortOrder: 21 },
-  { name: "OVERHEADS-Salaries", code: "7212", type: "expense", parentGroup: "OVERHEADS", sortOrder: 22 },
-  { name: "OVERHEADS-Telephone Costs", code: "7213", type: "expense", parentGroup: "OVERHEADS", sortOrder: 23 },
-  { name: "OVERHEADS-Travel and Accommodation", code: "7214", type: "expense", parentGroup: "OVERHEADS", sortOrder: 24 },
-  { name: "OVERHEADS-Bad Debts", code: "7215", type: "expense", parentGroup: "OVERHEADS", sortOrder: 25 },
-  { name: "OVERHEADS-Computer Expenses", code: "7216", type: "expense", parentGroup: "OVERHEADS", sortOrder: 26 },
-  { name: "OVERHEADS-Maintenance of Clubhouse", code: "7217", type: "expense", parentGroup: "OVERHEADS", sortOrder: 27 },
-  { name: "OVERHEADS-Maintenance of Fields and Tractor", code: "7218", type: "expense", parentGroup: "OVERHEADS", sortOrder: 28 },
-  { name: "OVERHEADS-Photocopier Lease Payment", code: "7219", type: "expense", parentGroup: "OVERHEADS", sortOrder: 29 },
-  { name: "OVERHEADS-Purchase of Clothing (not for resale)", code: "7220", type: "expense", parentGroup: "OVERHEADS", sortOrder: 30 },
-  { name: "OVERHEADS-Purchase of Equipment (not for resale)", code: "7221", type: "expense", parentGroup: "OVERHEADS", sortOrder: 31 },
-  { name: "OVERHEADS-Council Tax / Rates", code: "7222", type: "expense", parentGroup: "OVERHEADS", sortOrder: 32 },
-  { name: "OVERHEADS-Building Rent", code: "7200", type: "expense", parentGroup: "OVERHEADS", sortOrder: 33 }
-];
+function sortSeedCategories(categories) {
+  return [...categories].sort((a, b) => Number(a.code) - Number(b.code)).map((c, index) => ({ ...c, sortOrder: index + 1 }));
+}
+__name(sortSeedCategories, "sortSeedCategories");
+var incomeCategories = sortSeedCategories([
+  { name: "REVENUES-Food and Drink Sales", code: "4005", type: "income", parentGroup: "REVENUES" },
+  { name: "REVENUES-Clothing Sales", code: "4015", type: "income", parentGroup: "REVENUES" },
+  { name: "REVENUES-Equipment Sales", code: "4020", type: "income", parentGroup: "REVENUES" },
+  { name: "REVENUES-Ticket Sales", code: "4025", type: "income", parentGroup: "REVENUES" },
+  { name: "OTHER INCOME-Miscellaneous Donations", code: "4105", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "OTHER INCOME-Gift Aid Donations", code: "4115", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "OTHER INCOME-Tax Reclaimed on Gift Aid", code: "4120", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "OTHER INCOME-Bank Interest", code: "4125", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "OTHER INCOME-Donations Rec'd for Charitable Causes", code: "4130", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "OTHER INCOME-Cash Back Rec'd", code: "4135", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "OTHER INCOME-Income from Assets sold", code: "4136", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "OTHER INCOME-Misc. Receipts", code: "4140", type: "income", parentGroup: "OTHER INCOME" },
+  { name: "FUNDRAISING INCOME-Entrance Fees / Ticket Sales", code: "4305", type: "income", parentGroup: "FUNDRAISING INCOME" },
+  { name: "FUNDRAISING INCOME-Raffle Ticket Sales", code: "4310", type: "income", parentGroup: "FUNDRAISING INCOME" },
+  { name: "FUNDRAISING INCOME-General Event Sales", code: "4315", type: "income", parentGroup: "FUNDRAISING INCOME" },
+  { name: "FUNDRAISING INCOME-Misc Event Income", code: "4320", type: "income", parentGroup: "FUNDRAISING INCOME" },
+  { name: "MEMBERSHIP INCOME-Membership Fees", code: "5001", type: "income", parentGroup: "MEMBERSHIP INCOME" },
+  { name: "SPONSORSHIP INCOME-Advertising Income", code: "5101", type: "income", parentGroup: "SPONSORSHIP INCOME" },
+  { name: "SPONSORSHIP INCOME-Sponsorship", code: "5102", type: "income", parentGroup: "SPONSORSHIP INCOME" }
+]);
+var expenseCategories = sortSeedCategories([
+  { name: "OVERHEADS-Building Rent", code: "700", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "COST OF SALES-Food and Drink Expenses", code: "7001", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-License Costs", code: "7002", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-Event Hire and Rental Costs", code: "7003", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-General Program/Event Expenses", code: "7004", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-Payments to 3rd Parties", code: "7008", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-Purchase of Equipment for Resale", code: "7009", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-Purchase of Clothing for Resale", code: "7010", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-Fundraising Costs", code: "7011", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-Bar Expenses", code: "7012", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "COST OF SALES-Other Costs", code: "7013", type: "expense", parentGroup: "COST OF SALES" },
+  { name: "OVERHEADS-Postage", code: "7201", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Heat and Light", code: "7202", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Professional Fees", code: "7203", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Printing & Stationary", code: "7204", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Repair & Maintenance", code: "7205", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Insurance Costs", code: "7206", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Bank Charges & Expenses", code: "7207", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Audit Fees", code: "7208", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Electricity Costs", code: "7209", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Gas Costs", code: "7210", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Water Rates", code: "7211", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Salaries", code: "7212", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Telephone Costs", code: "7213", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Travel and Accommodation", code: "7214", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Bad Debts", code: "7215", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Computer Expenses", code: "7216", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Maintenance of Clubhouse", code: "7217", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Maintenance of Fields and Tractor", code: "7218", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Photocopier Lease Payment", code: "7219", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Purchase of Clothing (not for resale)", code: "7220", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Purchase of Equipment (not for resale)", code: "7221", type: "expense", parentGroup: "OVERHEADS" },
+  { name: "OVERHEADS-Council Tax / Rates", code: "7222", type: "expense", parentGroup: "OVERHEADS" }
+]);
 var assetCategories = [
   { name: "Layout", sortOrder: 1 },
   { name: "Rolling stock", sortOrder: 2 },
@@ -1629,7 +1640,7 @@ async function handleApi(request, env, url) {
   const method = request.method;
   try {
     await ensureTreasurerMigrations(db, run, first);
-    await ensureDefaultCategories(db, run, first, expenseCategories);
+    await ensureDefaultCategories(db, run, first, incomeCategories, expenseCategories);
     await ensureFinancialYearsInitialized(db, run, first, all);
     if (path === "/api/accounts" && method === "GET") {
       return json((await all(db, `SELECT * FROM "Account" ORDER BY name ASC`)).map((row) => mapDates(row, ["createdAt", "updatedAt"])));
@@ -1656,7 +1667,8 @@ async function handleApi(request, env, url) {
     }
     if (path === "/api/categories" && method === "GET") {
       const type = url.searchParams.get("type");
-      const rows = type ? await all(db, `SELECT * FROM "Category" WHERE type = ? ORDER BY type ASC, sortOrder ASC, name ASC`, [type]) : await all(db, `SELECT * FROM "Category" ORDER BY type ASC, sortOrder ASC, name ASC`);
+      const orderBy = `ORDER BY type ASC, sortOrder ASC, CAST(code AS INTEGER), name ASC`;
+      const rows = type ? await all(db, `SELECT * FROM "Category" WHERE type = ? ${orderBy}`, [type]) : await all(db, `SELECT * FROM "Category" ${orderBy}`);
       return json(rows);
     }
     if (path === "/api/categories" && method === "POST") {
@@ -2047,7 +2059,7 @@ async function handleApi(request, env, url) {
           await run(db, `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`, [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder]);
         }
       } else {
-        await ensureDefaultCategories(db, run, first, expenseCategories);
+        await ensureDefaultCategories(db, run, first, incomeCategories, expenseCategories);
       }
       const assetCatCount = await first(db, `SELECT COUNT(*) AS n FROM "AssetCategory"`);
       if ((assetCatCount?.n || 0) === 0) {
