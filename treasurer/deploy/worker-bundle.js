@@ -921,6 +921,7 @@ async function buildBackupDump(db, all2) {
     assetCategories: await all2(db, `SELECT * FROM "AssetCategory"`),
     liabilities: (await all2(db, `SELECT * FROM "Liability"`)).map((row) => mapDates(row, ["dueDate", "dateRecorded", "createdAt", "updatedAt"])),
     todos: (await all2(db, `SELECT * FROM "Todo"`)).map((row) => mapTodo(row)),
+    financialYears: (await all2(db, `SELECT * FROM "FinancialYear"`)).map((row) => mapDates(row, ["startDate", "endDate", "closedAt", "createdAt"])),
     settings: await all2(db, `SELECT * FROM "Setting" WHERE id NOT LIKE 'ratelimit:%'`)
   };
 }
@@ -1033,6 +1034,295 @@ async function backupZipResponse(env, db, all2) {
   });
 }
 __name(backupZipResponse, "backupZipResponse");
+
+// worker/financialYear.js
+var SETTING_ACTIVE_YEAR = "activeFinancialYearId";
+var BUILDING_RENT_CATEGORY = {
+  name: "OVERHEADS-Building Rent",
+  code: "7200",
+  type: "expense",
+  parentGroup: "OVERHEADS",
+  sortOrder: 33
+};
+async function ensureTreasurerMigrations(db, run2, first2) {
+  await run2(
+    db,
+    `CREATE TABLE IF NOT EXISTS "FinancialYear" (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      startDate TEXT NOT NULL,
+      endDate TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      closedAt TEXT,
+      summaryJson TEXT,
+      createdAt TEXT NOT NULL
+    )`
+  );
+  const cols = await allRows(db, `PRAGMA table_info("Transaction")`);
+  if (!cols.some((c) => c.name === "financialYearId")) {
+    await run2(db, `ALTER TABLE "Transaction" ADD COLUMN financialYearId TEXT`);
+  }
+}
+__name(ensureTreasurerMigrations, "ensureTreasurerMigrations");
+async function allRows(db, sql, binds = []) {
+  const stmt = db.prepare(sql);
+  const result = binds.length ? await stmt.bind(...binds).all() : await stmt.all();
+  return result.results || [];
+}
+__name(allRows, "allRows");
+async function ensureDefaultCategories(db, run2, first2, expenseCategories2) {
+  const templates = [...expenseCategories2];
+  if (!templates.some((c) => c.code === BUILDING_RENT_CATEGORY.code)) {
+    templates.push(BUILDING_RENT_CATEGORY);
+  }
+  for (const c of templates) {
+    if (!c.code) continue;
+    const existing = await first2(db, `SELECT id FROM "Category" WHERE code = ?`, [c.code]);
+    if (existing) continue;
+    await run2(
+      db,
+      `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`,
+      [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder]
+    );
+  }
+}
+__name(ensureDefaultCategories, "ensureDefaultCategories");
+function calendarYearBounds(year) {
+  const start = new Date(year, 0, 1);
+  const end = new Date(year, 11, 31, 23, 59, 59, 999);
+  return { start, end };
+}
+__name(calendarYearBounds, "calendarYearBounds");
+function mapFinancialYear(row) {
+  if (!row) return null;
+  let summary = null;
+  if (row.summaryJson) {
+    try {
+      summary = JSON.parse(row.summaryJson);
+    } catch {
+      summary = null;
+    }
+  }
+  return {
+    ...mapDates(row, ["startDate", "endDate", "closedAt", "createdAt"]),
+    summary
+  };
+}
+__name(mapFinancialYear, "mapFinancialYear");
+async function setActiveYearId(db, run2, yearId) {
+  await run2(
+    db,
+    `INSERT INTO "Setting" (id, key, value) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET value = excluded.value`,
+    [SETTING_ACTIVE_YEAR, SETTING_ACTIVE_YEAR, yearId]
+  );
+}
+__name(setActiveYearId, "setActiveYearId");
+async function getActiveFinancialYearId(db, first2) {
+  const row = await first2(db, `SELECT value FROM "Setting" WHERE id = ?`, [SETTING_ACTIVE_YEAR]);
+  return row?.value || null;
+}
+__name(getActiveFinancialYearId, "getActiveFinancialYearId");
+async function getFinancialYear(db, first2, id) {
+  return mapFinancialYear(await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [id]));
+}
+__name(getFinancialYear, "getFinancialYear");
+async function listFinancialYears(db, all2) {
+  const rows = await all2(db, `SELECT * FROM "FinancialYear" ORDER BY startDate DESC`);
+  return rows.map(mapFinancialYear);
+}
+__name(listFinancialYears, "listFinancialYears");
+async function computeYearSummary(db, all2, yearId, startIso, endIso) {
+  const transactions = await all2(
+    db,
+    `SELECT t.amount, t.type, c.name AS catName, c.code AS catCode
+     FROM "Transaction" t
+     LEFT JOIN "Category" c ON c.id = t.categoryId
+     WHERE t.financialYearId = ? AND t.type IN ('income', 'expense')`,
+    [yearId]
+  );
+  let incomeTotal = 0;
+  let expenseTotal = 0;
+  const byCategory = {};
+  for (const t of transactions) {
+    const key = t.catCode || t.catName || "other";
+    if (!byCategory[key]) byCategory[key] = { name: t.catName || "Other", code: t.catCode || null, income: 0, expense: 0 };
+    if (t.amount > 0) {
+      incomeTotal += t.amount;
+      byCategory[key].income += t.amount;
+    } else {
+      expenseTotal += Math.abs(t.amount);
+      byCategory[key].expense += Math.abs(t.amount);
+    }
+  }
+  const accounts = await all2(db, `SELECT name, currentBalance FROM "Account" ORDER BY name ASC`);
+  return {
+    incomeTotal,
+    expenseTotal,
+    netSurplus: incomeTotal - expenseTotal,
+    transactionCount: transactions.length,
+    byCategory: Object.values(byCategory).sort((a, b) => b.income + b.expense - (a.income + a.expense)),
+    accountBalances: accounts.map((a) => ({ name: a.name, balance: a.currentBalance })),
+    period: { start: day(startIso), end: day(endIso) }
+  };
+}
+__name(computeYearSummary, "computeYearSummary");
+async function findOrCreateYearForCalendar(db, run2, first2, all2, calendarYear, nowYear) {
+  const { start, end } = calendarYearBounds(calendarYear);
+  const startIso = start.toISOString();
+  let row = await first2(db, `SELECT * FROM "FinancialYear" WHERE label = ?`, [String(calendarYear)]);
+  if (row) return row;
+  const status = calendarYear < nowYear ? "closed" : "open";
+  const id = newId();
+  const endIso = status === "closed" ? end.toISOString() : null;
+  row = {
+    id,
+    label: String(calendarYear),
+    startDate: startIso,
+    endDate: endIso,
+    status,
+    closedAt: status === "closed" ? endIso : null,
+    summaryJson: null,
+    createdAt: nowIso()
+  };
+  await run2(
+    db,
+    `INSERT INTO "FinancialYear" (id, label, startDate, endDate, status, closedAt, summaryJson, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.label, row.startDate, row.endDate, row.status, row.closedAt, row.summaryJson, row.createdAt]
+  );
+  if (status === "closed") {
+    const summary = await computeYearSummary(db, all2, id, startIso, endIso);
+    await run2(db, `UPDATE "FinancialYear" SET summaryJson = ? WHERE id = ?`, [JSON.stringify(summary), id]);
+  }
+  return row;
+}
+__name(findOrCreateYearForCalendar, "findOrCreateYearForCalendar");
+async function ensureFinancialYearsInitialized(db, run2, first2, all2) {
+  const nowYear = (/* @__PURE__ */ new Date()).getFullYear();
+  const yearsWithTx = await all2(
+    db,
+    `SELECT DISTINCT CAST(strftime('%Y', date) AS INTEGER) AS y FROM "Transaction" WHERE date IS NOT NULL`
+  );
+  const calendarYears = /* @__PURE__ */ new Set([nowYear]);
+  for (const row of yearsWithTx) {
+    if (row.y) calendarYears.add(Number(row.y));
+  }
+  for (const y of [...calendarYears].sort((a, b) => a - b)) {
+    await findOrCreateYearForCalendar(db, run2, first2, all2, y, nowYear);
+  }
+  const open = await first2(db, `SELECT * FROM "FinancialYear" WHERE status = 'open' ORDER BY startDate DESC LIMIT 1`);
+  if (!open) {
+    const created = await findOrCreateYearForCalendar(db, run2, first2, all2, nowYear, nowYear);
+    await run2(db, `UPDATE "FinancialYear" SET status = 'open', endDate = NULL, closedAt = NULL WHERE id = ?`, [created.id]);
+    await setActiveYearId(db, run2, created.id);
+  } else {
+    const activeId = await getActiveFinancialYearId(db, first2);
+    if (!activeId) await setActiveYearId(db, run2, open.id);
+  }
+  const years = await all2(db, `SELECT * FROM "FinancialYear"`);
+  const byLabel = Object.fromEntries(years.map((y) => [y.label, y]));
+  const orphans = await all2(db, `SELECT id, date FROM "Transaction" WHERE financialYearId IS NULL OR financialYearId = ''`);
+  for (const tx of orphans) {
+    const y = new Date(tx.date).getFullYear();
+    const fy = byLabel[String(y)];
+    if (fy) {
+      await run2(db, `UPDATE "Transaction" SET financialYearId = ? WHERE id = ?`, [fy.id, tx.id]);
+    }
+  }
+  const openYears = await all2(db, `SELECT * FROM "FinancialYear" WHERE status = 'open' ORDER BY startDate DESC`);
+  if (openYears.length > 1) {
+    for (let i2 = 1; i2 < openYears.length; i2++) {
+      const y = openYears[i2];
+      const { end } = calendarYearBounds(parseInt(y.label, 10));
+      const endIso = end.toISOString();
+      const summary = await computeYearSummary(db, all2, y.id, y.startDate, endIso);
+      await run2(
+        db,
+        `UPDATE "FinancialYear" SET status = 'closed', endDate = COALESCE(endDate, ?), closedAt = COALESCE(closedAt, ?), summaryJson = COALESCE(summaryJson, ?) WHERE id = ?`,
+        [endIso, nowIso(), JSON.stringify(summary), y.id]
+      );
+    }
+    await setActiveYearId(db, run2, openYears[0].id);
+  }
+}
+__name(ensureFinancialYearsInitialized, "ensureFinancialYearsInitialized");
+async function resolveReportWindow(db, first2, url, parsePeriodFn) {
+  const financialYearId = url.searchParams.get("financialYearId");
+  if (financialYearId) {
+    const year = await getFinancialYear(db, first2, financialYearId);
+    if (!year) return { error: "Unknown financial year", status: 404 };
+    const start2 = new Date(year.startDate);
+    const end2 = year.endDate ? new Date(year.endDate) : /* @__PURE__ */ new Date();
+    return { start: start2, end: end2, financialYear: year };
+  }
+  const { start, end } = parsePeriodFn(url);
+  return { start, end, financialYear: null };
+}
+__name(resolveReportWindow, "resolveReportWindow");
+async function assertFinancialYearOpen(db, first2, yearId) {
+  const year = await first2(db, `SELECT status FROM "FinancialYear" WHERE id = ?`, [yearId]);
+  if (!year) return "Unknown financial year";
+  if (year.status !== "open") return "That financial year is closed. Open the current year to add transactions.";
+  return null;
+}
+__name(assertFinancialYearOpen, "assertFinancialYearOpen");
+async function requireActiveOpenYearId(db, first2) {
+  let id = await getActiveFinancialYearId(db, first2);
+  if (!id) return null;
+  const year = await first2(db, `SELECT status FROM "FinancialYear" WHERE id = ?`, [id]);
+  if (year?.status === "open") return id;
+  const open = await first2(db, `SELECT id FROM "FinancialYear" WHERE status = 'open' ORDER BY startDate DESC LIMIT 1`);
+  return open?.id || null;
+}
+__name(requireActiveOpenYearId, "requireActiveOpenYearId");
+async function closeFinancialYear(db, run2, first2, all2, yearId, body = {}) {
+  const year = await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId]);
+  if (!year) return { error: "Not found", status: 404 };
+  if (year.status !== "open") return { error: "Year is already closed", status: 400 };
+  const end = body.endDate ? new Date(body.endDate) : /* @__PURE__ */ new Date();
+  if (Number.isNaN(end.getTime())) return { error: "Invalid endDate", status: 400 };
+  const endIso = isoDate(end);
+  const summary = await computeYearSummary(db, all2, yearId, year.startDate, endIso);
+  await run2(
+    db,
+    `UPDATE "FinancialYear" SET status = 'closed', endDate = ?, closedAt = ?, summaryJson = ? WHERE id = ?`,
+    [endIso, nowIso(), JSON.stringify(summary), yearId]
+  );
+  const nextLabel = String(parseInt(year.label, 10) + 1);
+  const nextStart = new Date(end);
+  nextStart.setDate(nextStart.getDate() + 1);
+  nextStart.setHours(0, 0, 0, 0);
+  const newId_ = newId();
+  await run2(
+    db,
+    `INSERT INTO "FinancialYear" (id, label, startDate, endDate, status, closedAt, summaryJson, createdAt)
+     VALUES (?, ?, ?, ?, 'open', NULL, NULL, ?)`,
+    [newId_, nextLabel, nextStart.toISOString(), null, nowIso()]
+  );
+  await setActiveYearId(db, run2, newId_);
+  return {
+    closed: mapFinancialYear(await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId])),
+    opened: mapFinancialYear(await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [newId_]))
+  };
+}
+__name(closeFinancialYear, "closeFinancialYear");
+async function accountantYearsTable(db, all2) {
+  const years = await listFinancialYears(db, all2);
+  return years.map((y) => ({
+    id: y.id,
+    label: y.label,
+    status: y.status,
+    startDate: day(y.startDate),
+    endDate: y.endDate ? day(y.endDate) : null,
+    closedAt: y.closedAt ? day(y.closedAt) : null,
+    incomeTotal: y.summary?.incomeTotal ?? null,
+    expenseTotal: y.summary?.expenseTotal ?? null,
+    netSurplus: y.summary?.netSurplus ?? null,
+    transactionCount: y.summary?.transactionCount ?? null
+  }));
+}
+__name(accountantYearsTable, "accountantYearsTable");
 
 // worker/pdf.js
 function escapePdf(text) {
@@ -1251,7 +1541,8 @@ var expenseCategories = [
   { name: "OVERHEADS-Photocopier Lease Payment", code: "7219", type: "expense", parentGroup: "OVERHEADS", sortOrder: 29 },
   { name: "OVERHEADS-Purchase of Clothing (not for resale)", code: "7220", type: "expense", parentGroup: "OVERHEADS", sortOrder: 30 },
   { name: "OVERHEADS-Purchase of Equipment (not for resale)", code: "7221", type: "expense", parentGroup: "OVERHEADS", sortOrder: 31 },
-  { name: "OVERHEADS-Council Tax / Rates", code: "7222", type: "expense", parentGroup: "OVERHEADS", sortOrder: 32 }
+  { name: "OVERHEADS-Council Tax / Rates", code: "7222", type: "expense", parentGroup: "OVERHEADS", sortOrder: 32 },
+  { name: "OVERHEADS-Building Rent", code: "7200", type: "expense", parentGroup: "OVERHEADS", sortOrder: 33 }
 ];
 var assetCategories = [
   { name: "Layout", sortOrder: 1 },
@@ -1327,11 +1618,19 @@ async function saveReceipt(env, file) {
   return `/receipts/${key}`;
 }
 __name(saveReceipt, "saveReceipt");
+async function transactionYearGuard(db, first2, financialYearId) {
+  if (!financialYearId) return null;
+  return assertFinancialYearOpen(db, first2, financialYearId);
+}
+__name(transactionYearGuard, "transactionYearGuard");
 async function handleApi(request, env, url) {
   const db = env.DB;
   const path = url.pathname;
   const method = request.method;
   try {
+    await ensureTreasurerMigrations(db, run, first);
+    await ensureDefaultCategories(db, run, first, expenseCategories);
+    await ensureFinancialYearsInitialized(db, run, first, all);
     if (path === "/api/accounts" && method === "GET") {
       return json((await all(db, `SELECT * FROM "Account" ORDER BY name ASC`)).map((row) => mapDates(row, ["createdAt", "updatedAt"])));
     }
@@ -1379,8 +1678,13 @@ async function handleApi(request, env, url) {
       const limit = url.searchParams.get("limit");
       const type = url.searchParams.get("type");
       const accountId = url.searchParams.get("accountId");
+      const financialYearId = url.searchParams.get("financialYearId") || url.searchParams.get("yearId") || (url.searchParams.get("allYears") === "true" ? null : await requireActiveOpenYearId(db, first));
       let sql = `SELECT * FROM "Transaction" WHERE 1=1`;
       const binds = [];
+      if (financialYearId) {
+        sql += ` AND financialYearId = ?`;
+        binds.push(financialYearId);
+      }
       if (type) {
         sql += ` AND type = ?`;
         binds.push(type);
@@ -1407,6 +1711,10 @@ async function handleApi(request, env, url) {
     }
     if (path === "/api/transactions" && method === "POST") {
       const { body, receipt } = await readBody(request);
+      const activeYearId = await requireActiveOpenYearId(db, first);
+      if (!activeYearId) return error("No open financial year", 400);
+      const yearError = await assertFinancialYearOpen(db, first, activeYearId);
+      if (yearError) return error(yearError, 400);
       const type = body.type || "income";
       const amount = Math.abs(Number(body.amount));
       const receiptPath = await saveReceipt(env, receipt) || body.receiptPath || null;
@@ -1421,10 +1729,11 @@ async function handleApi(request, env, url) {
           type: "transfer",
           fromAccountId: body.fromAccountId,
           toAccountId: body.toAccountId,
+          financialYearId: activeYearId,
           createdAt: nowIso(),
           updatedAt: nowIso()
         };
-        await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, fromAccountId, toAccountId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx2.id, tx2.date, tx2.amount, tx2.description, tx2.type, tx2.fromAccountId, tx2.toAccountId, tx2.createdAt, tx2.updatedAt]);
+        await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, fromAccountId, toAccountId, financialYearId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx2.id, tx2.date, tx2.amount, tx2.description, tx2.type, tx2.fromAccountId, tx2.toAccountId, tx2.financialYearId, tx2.createdAt, tx2.updatedAt]);
         return json(tx2);
       }
       if (!body.accountId) return error("accountId required", 400);
@@ -1441,10 +1750,11 @@ async function handleApi(request, env, url) {
         categoryId: body.categoryId || null,
         accountId: body.accountId,
         memberId: body.memberId || null,
+        financialYearId: activeYearId,
         createdAt: nowIso(),
         updatedAt: nowIso()
       };
-      await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, paymentMethod, receiptPath, categoryId, accountId, memberId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx.id, tx.date, tx.amount, tx.description, tx.type, tx.paymentMethod, tx.receiptPath, tx.categoryId, tx.accountId, tx.memberId, tx.createdAt, tx.updatedAt]);
+      await run(db, `INSERT INTO "Transaction" (id, date, amount, description, type, paymentMethod, receiptPath, categoryId, accountId, memberId, financialYearId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [tx.id, tx.date, tx.amount, tx.description, tx.type, tx.paymentMethod, tx.receiptPath, tx.categoryId, tx.accountId, tx.memberId, tx.financialYearId, tx.createdAt, tx.updatedAt]);
       if (body.memberId && type === "income") {
         await run(db, `INSERT INTO "MemberPayment" (id, memberId, transactionId, periodStart, periodEnd) VALUES (?, ?, ?, ?, ?)`, [newId(), body.memberId, tx.id, tx.date, tx.date]);
       }
@@ -1462,6 +1772,8 @@ async function handleApi(request, env, url) {
       const id = path.split("/")[3];
       const existing = await first(db, `SELECT * FROM "Transaction" WHERE id = ?`, [id]);
       if (!existing) return error("Not found", 404);
+      const guard = await transactionYearGuard(db, first, existing.financialYearId);
+      if (guard) return error(guard, 400);
       const { body, receipt } = await readBody(request);
       const receiptPath = await saveReceipt(env, receipt) || body.receiptPath || existing.receiptPath;
       const date = body.date ? isoDate(body.date) : existing.date;
@@ -1477,6 +1789,8 @@ async function handleApi(request, env, url) {
       const id = path.split("/")[3];
       const tx = await first(db, `SELECT * FROM "Transaction" WHERE id = ?`, [id]);
       if (!tx) return error("Not found", 404);
+      const guard = await transactionYearGuard(db, first, tx.financialYearId);
+      if (guard) return error(guard, 400);
       if (tx.type === "transfer") {
         await run(db, `UPDATE "Account" SET currentBalance = currentBalance + ?, updatedAt = ? WHERE id = ?`, [tx.amount, nowIso(), tx.fromAccountId]);
         await run(db, `UPDATE "Account" SET currentBalance = currentBalance - ?, updatedAt = ? WHERE id = ?`, [tx.amount, nowIso(), tx.toAccountId]);
@@ -1732,6 +2046,8 @@ async function handleApi(request, env, url) {
         for (const c of [...incomeCategories, ...expenseCategories]) {
           await run(db, `INSERT INTO "Category" (id, name, code, type, parentGroup, sortOrder) VALUES (?, ?, ?, ?, ?, ?)`, [newId(), c.name, c.code, c.type, c.parentGroup, c.sortOrder]);
         }
+      } else {
+        await ensureDefaultCategories(db, run, first, expenseCategories);
       }
       const assetCatCount = await first(db, `SELECT COUNT(*) AS n FROM "AssetCategory"`);
       if ((assetCatCount?.n || 0) === 0) {
@@ -1755,6 +2071,31 @@ async function handleApi(request, env, url) {
         }
       }
       return json({ ok: true });
+    }
+    if (path === "/api/financial-years" && method === "GET") {
+      const accountant = url.searchParams.get("accountant") === "true";
+      if (accountant) return json({ years: await accountantYearsTable(db, all) });
+      const years = await listFinancialYears(db, all);
+      const activeFinancialYearId = await getActiveFinancialYearId(db, first);
+      return json({ activeFinancialYearId, years });
+    }
+    if (path === "/api/financial-years/active" && method === "GET") {
+      const activeFinancialYearId = await requireActiveOpenYearId(db, first);
+      if (!activeFinancialYearId) return error("No open financial year", 404);
+      return json(await getFinancialYear(db, first, activeFinancialYearId));
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+$/) && method === "GET") {
+      const id = path.split("/")[3];
+      const year = await getFinancialYear(db, first, id);
+      if (!year) return error("Not found", 404);
+      return json(year);
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+\/close$/) && method === "POST") {
+      const id = path.split("/")[3];
+      const { body } = await readBody(request);
+      const result = await closeFinancialYear(db, run, first, all, id, body);
+      if (result.error) return error(result.error, result.status);
+      return json(result);
     }
     if (path.startsWith("/api/reports/")) {
       return handleReports(request, env, url);
@@ -1780,11 +2121,13 @@ __name(handleApi, "handleApi");
 async function handleReports(request, env, url) {
   const db = env.DB;
   const path = url.pathname;
-  const { start, end } = parsePeriod(url);
+  const window = await resolveReportWindow(db, first, url, parsePeriod);
+  if (window.error) return error(window.error, window.status);
+  const { start, end, financialYear } = window;
   const startIso = start.toISOString();
   const endIso = end.toISOString();
   if (path === "/api/reports/summary") {
-    const transactions = await all(db, `SELECT t.*, c.id AS catId, c.name AS catName, c.code AS catCode FROM "Transaction" t LEFT JOIN "Category" c ON c.id = t.categoryId WHERE t.date >= ? AND t.date <= ? AND t.type IN ('income','expense')`, [startIso, endIso]);
+    const transactions = financialYear ? await all(db, `SELECT t.*, c.id AS catId, c.name AS catName, c.code AS catCode FROM "Transaction" t LEFT JOIN "Category" c ON c.id = t.categoryId WHERE t.financialYearId = ? AND t.type IN ('income','expense')`, [financialYear.id]) : await all(db, `SELECT t.*, c.id AS catId, c.name AS catName, c.code AS catCode FROM "Transaction" t LEFT JOIN "Category" c ON c.id = t.categoryId WHERE t.date >= ? AND t.date <= ? AND t.type IN ('income','expense')`, [startIso, endIso]);
     const byCategory = {};
     let incomeTotal = 0;
     let expenseTotal = 0;
@@ -1804,6 +2147,7 @@ async function handleReports(request, env, url) {
     const liabilities = await all(db, `SELECT * FROM "Liability" WHERE status != 'paid'`);
     return json({
       period: { start: day(start), end: day(end) },
+      financialYear: financialYear ? { id: financialYear.id, label: financialYear.label, status: financialYear.status } : null,
       incomeTotal,
       expenseTotal,
       netSurplus: incomeTotal - expenseTotal,
@@ -1844,15 +2188,26 @@ async function handleReports(request, env, url) {
   }
   if (path === "/api/reports/transactions") {
     const type = url.searchParams.get("type");
-    let sql = `SELECT * FROM "Transaction" WHERE date >= ? AND date <= ?`;
-    const binds = [startIso, endIso];
+    let sql;
+    const binds = [];
+    if (financialYear) {
+      sql = `SELECT * FROM "Transaction" WHERE financialYearId = ?`;
+      binds.push(financialYear.id);
+    } else {
+      sql = `SELECT * FROM "Transaction" WHERE date >= ? AND date <= ?`;
+      binds.push(startIso, endIso);
+    }
     if (type && type !== "all") {
       sql += ` AND type = ?`;
       binds.push(type);
     }
     sql += ` ORDER BY date ASC`;
     const transactions = await hydrateTransactions(db, await all(db, sql, binds));
-    return json({ period: { start: day(start), end: day(end) }, transactions });
+    return json({
+      period: { start: day(start), end: day(end) },
+      financialYear: financialYear ? { id: financialYear.id, label: financialYear.label, status: financialYear.status } : null,
+      transactions
+    });
   }
   if (path === "/api/reports/members") {
     const members = await memberReportRows(db);

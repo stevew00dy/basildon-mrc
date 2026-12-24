@@ -24,6 +24,24 @@ Receipt uploads use an optional **R2** binding `RECEIPTS` in code; production cu
 
 Both require an authenticated session (same as the rest of the API). Download from the browser while logged in, or use a client that sends the session cookie.
 
+## Chart of accounts — building rent
+
+The worker seeds a default overhead line **`OVERHEADS-Building Rent`** with cost code **`7200`** (clubhouse / property rent). Existing databases pick it up automatically on the next API request via the category migration helper.
+
+## Financial years (archive)
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/financial-years` | List years; includes `activeFinancialYearId` for the open year |
+| `GET /api/financial-years?accountant=true` | **Years table** for the accountant (label, dates, income/expense totals, transaction counts) |
+| `GET /api/financial-years/active` | Current open year |
+| `GET /api/financial-years/:id` | One year (includes stored close summary when closed) |
+| `POST /api/financial-years/:id/close` | Close a year, store summary, open the next year |
+| `GET /api/transactions?financialYearId=:id` | View a past (archived) year’s transactions |
+| `GET /api/reports/*?financialYearId=:id` | Reports scoped to that year |
+
+New transactions are tagged with the active open year. Closed years are read-only for transaction edits.
+
 ## Develop and deploy
 
 ```bash
