@@ -1,7 +1,7 @@
 import { handleApi, serveReceipt } from "./api.js";
 import { clearSessionCookie, createSessionCookie, hasValidSession, loginPage, passwordsMatch } from "./auth.js";
 import { clearRateLimit, clientIp, consumeRateLimit, rateLimitResponse, withSecurityHeaders } from "./security.js";
-import { financialYearsPageResponse } from "./financialYearsUi.js";
+import { financialYearsSpaPageResponse } from "./financialYearsSpaMount.js";
 import { SETTINGS_NAV_PATCH } from "./settingsNavPatch.js";
 import { error, json } from "./util.js";
 
@@ -100,7 +100,7 @@ export default {
       return wrap(await serveReceipt(env, url.pathname));
     }
     if (url.pathname === "/financial-years" && request.method === "GET") {
-      return wrap(financialYearsPageResponse());
+      return wrap(await financialYearsSpaPageResponse(env, request, injectSpaHelpers));
     }
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.ok && request.method === "GET") {
