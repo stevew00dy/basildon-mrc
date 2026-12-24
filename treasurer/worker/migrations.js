@@ -5,7 +5,7 @@ import {
 } from "./financialYear.js";
 
 /** Bump when seed/migration logic changes so production runs it once, not every API call. */
-export const TREASURER_SCHEMA_VERSION = 3;
+export const TREASURER_SCHEMA_VERSION = 4;
 const VERSION_SETTING_ID = "treasurerSchemaVersion";
 
 /** Per-isolate fast path after DB reports current schema. */
@@ -24,6 +24,46 @@ async function writeSchemaVersion(db, run, version) {
      ON CONFLICT(id) DO UPDATE SET value = excluded.value`,
     [VERSION_SETTING_ID, VERSION_SETTING_ID, String(version)],
   );
+}
+
+async function cleanupCategoryChartOrder(db, run, first, all) {
+  const keep700 = await first(
+    db,
+    `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC LIMIT 1`,
+  );
+  const legacyRent7200 = await all(
+    db,
+    `SELECT id FROM "Category" WHERE code = '7200' AND name LIKE '%Building Rent%'`,
+  );
+  for (const row of legacyRent7200) {
+    if (keep700) {
+      await run(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
+    }
+    await run(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
+  }
+
+  const dup700 = await all(db, `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC`);
+  if (dup700.length > 1 && keep700) {
+    for (const row of dup700.slice(1)) {
+      await run(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
+      await run(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
+    }
+  }
+
+  for (const type of ["income", "expense"]) {
+    const rows = await all(db, `SELECT id, code, name FROM "Category" WHERE type = ?`, [type]);
+    rows.sort((a, b) => {
+      const na = parseInt(String(a.code), 10);
+      const nb = parseInt(String(b.code), 10);
+      const ca = Number.isFinite(na) ? na : Number.MAX_SAFE_INTEGER;
+      const cb = Number.isFinite(nb) ? nb : Number.MAX_SAFE_INTEGER;
+      if (ca !== cb) return ca - cb;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    for (let i = 0; i < rows.length; i++) {
+      await run(db, `UPDATE "Category" SET sortOrder = ? WHERE id = ?`, [i + 1, rows[i].id]);
+    }
+  }
 }
 
 async function ensureIndexes(db, run) {
@@ -52,6 +92,7 @@ export async function ensureTreasurerReady(db, run, first, all, { incomeCategori
   await ensureIndexes(db, run);
   await ensureDefaultCategories(db, run, first, incomeCategories, expenseCategories);
   await ensureFinancialYearsInitialized(db, run, first, all);
+  await cleanupCategoryChartOrder(db, run, first, all);
   await writeSchemaVersion(db, run, TREASURER_SCHEMA_VERSION);
   isolateSchemaVersion = TREASURER_SCHEMA_VERSION;
 }

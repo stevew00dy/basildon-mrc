@@ -14,7 +14,18 @@ import { csvResponse, money, pdfResponse } from "./pdf.js";
 import { clientIp, consumeRateLimit, rateLimitResponse } from "./security.js";
 import { ensureTreasurerReady } from "./migrations.js";
 import { day, isoDate, parsePeriod } from "./period.js";
-import { asBool, error, json, mapDates, mapMember, mapTodo, newId, nowIso, readBody } from "./util.js";
+import {
+  asBool,
+  error,
+  json,
+  mapDates,
+  mapMember,
+  mapTodo,
+  newId,
+  nowIso,
+  readBody,
+  sortCategoriesByNumericCode,
+} from "./util.js";
 
 function sortSeedCategories(categories) {
   return [...categories]
@@ -188,11 +199,11 @@ export async function handleApi(request, env, url) {
 
     if (path === "/api/categories" && method === "GET") {
       const type = url.searchParams.get("type");
-      const orderBy = `ORDER BY type ASC, sortOrder ASC, CAST(code AS INTEGER), name ASC`;
       const rows = type
-        ? await all(db, `SELECT * FROM "Category" WHERE type = ? ${orderBy}`, [type])
-        : await all(db, `SELECT * FROM "Category" ${orderBy}`);
-      return json(rows);
+        ? await all(db, `SELECT * FROM "Category" WHERE type = ?`, [type])
+        : await all(db, `SELECT * FROM "Category"`);
+      const sorted = sortCategoriesByNumericCode(rows, { groupByType: !type });
+      return json(sorted);
     }
     if (path === "/api/categories" && method === "POST") {
       const { body } = await readBody(request);

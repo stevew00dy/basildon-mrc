@@ -5,6 +5,14 @@ import { error, json } from "./util.js";
 
 const LOGIN_LIMIT = { max: 12, windowMs: 15 * 60 * 1000 };
 
+const CATEGORY_SORT_PATCH = `<script id="bmrc-category-sort-patch">(function(){if(window.__bmrcCategorySortPatch)return;window.__bmrcCategorySortPatch=1;const num=c=>{const n=parseInt(String(c&&c.code!=null?c.code:""),10);return Number.isFinite(n)?n:1/0};const sortRows=a=>Array.isArray(a)?[...a].sort((x,y)=>num(x)-num(y)||String(x.name||"").localeCompare(String(y.name||""))):a;const orig=fetch;window.fetch=async function(input,init){const res=await orig(input,init);try{const url=typeof input==="string"?input:input&&input.url||"";if(url.includes("/api/categories")){const data=sortRows(await res.clone().json());return new Response(JSON.stringify(data),{status:res.status,statusText:res.statusText,headers:res.headers});}}catch{}return res;};})();</script>`;
+
+function injectCategorySortPatch(html) {
+  if (html.includes("bmrc-category-sort-patch")) return html;
+  if (html.includes("</head>")) return html.replace("</head>", `${CATEGORY_SORT_PATCH}</head>`);
+  return html;
+}
+
 function sessionSecret(env) {
   return env.SESSION_SECRET || env.SITE_PASSWORD || "";
 }
@@ -87,12 +95,19 @@ export default {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.ok && request.method === "GET") {
       const headers = new Headers(assetResponse.headers);
+      const contentType = headers.get("content-type") || "";
+      const isHtml =
+        contentType.includes("text/html") || url.pathname === "/" || url.pathname.endsWith(".html");
       if (!headers.has("Cache-Control") && /\.[a-f0-9]{8,}\.(js|css|woff2?)$/i.test(url.pathname)) {
         headers.set("Cache-Control", "public, max-age=31536000, immutable");
-      } else if (!headers.has("Cache-Control") && (url.pathname === "/" || url.pathname.endsWith(".html"))) {
+      } else if (!headers.has("Cache-Control") && isHtml) {
         headers.set("Cache-Control", "no-cache");
       }
-      return wrap(new Response(assetResponse.body, { status: assetResponse.status, headers }), { noStore: false });
+      let body = assetResponse.body;
+      if (isHtml) {
+        body = injectCategorySortPatch(await assetResponse.text());
+      }
+      return wrap(new Response(body, { status: assetResponse.status, headers }), { noStore: false });
     }
     return wrap(assetResponse, { noStore: false });
   },

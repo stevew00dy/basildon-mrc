@@ -847,6 +847,27 @@ function error(message, status = 500) {
   return json({ error: message }, status);
 }
 __name(error, "error");
+function categoryCodeNumber(code) {
+  if (code === null || code === void 0 || code === "") return Number.MAX_SAFE_INTEGER;
+  const n = parseInt(String(code).trim(), 10);
+  return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
+}
+__name(categoryCodeNumber, "categoryCodeNumber");
+function compareCategoriesByCode(a, b) {
+  const byCode = categoryCodeNumber(a?.code) - categoryCodeNumber(b?.code);
+  if (byCode !== 0) return byCode;
+  return String(a?.name || "").localeCompare(String(b?.name || ""));
+}
+__name(compareCategoriesByCode, "compareCategoriesByCode");
+function sortCategoriesByNumericCode(categories, { groupByType = false } = {}) {
+  return [...categories].sort((a, b) => {
+    if (groupByType && a.type !== b.type) {
+      return String(a.type).localeCompare(String(b.type));
+    }
+    return compareCategoriesByCode(a, b);
+  });
+}
+__name(sortCategoriesByNumericCode, "sortCategoriesByNumericCode");
 async function readBody(request) {
   const contentType = request.headers.get("content-type") || "";
   if (contentType.includes("multipart/form-data")) {
@@ -1503,7 +1524,7 @@ function withSecurityHeaders(response, { noStore = true } = {}) {
 __name(withSecurityHeaders, "withSecurityHeaders");
 
 // worker/migrations.js
-var TREASURER_SCHEMA_VERSION = 3;
+var TREASURER_SCHEMA_VERSION = 4;
 var VERSION_SETTING_ID = "treasurerSchemaVersion";
 var isolateSchemaVersion = null;
 async function readSchemaVersion(db, first2) {
@@ -1521,6 +1542,44 @@ async function writeSchemaVersion(db, run2, version) {
   );
 }
 __name(writeSchemaVersion, "writeSchemaVersion");
+async function cleanupCategoryChartOrder(db, run2, first2, all2) {
+  const keep700 = await first2(
+    db,
+    `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC LIMIT 1`
+  );
+  const legacyRent7200 = await all2(
+    db,
+    `SELECT id FROM "Category" WHERE code = '7200' AND name LIKE '%Building Rent%'`
+  );
+  for (const row of legacyRent7200) {
+    if (keep700) {
+      await run2(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
+    }
+    await run2(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
+  }
+  const dup700 = await all2(db, `SELECT id FROM "Category" WHERE code = '700' ORDER BY sortOrder ASC, name ASC`);
+  if (dup700.length > 1 && keep700) {
+    for (const row of dup700.slice(1)) {
+      await run2(db, `UPDATE "Transaction" SET categoryId = ? WHERE categoryId = ?`, [keep700.id, row.id]);
+      await run2(db, `DELETE FROM "Category" WHERE id = ?`, [row.id]);
+    }
+  }
+  for (const type of ["income", "expense"]) {
+    const rows = await all2(db, `SELECT id, code, name FROM "Category" WHERE type = ?`, [type]);
+    rows.sort((a, b) => {
+      const na = parseInt(String(a.code), 10);
+      const nb = parseInt(String(b.code), 10);
+      const ca = Number.isFinite(na) ? na : Number.MAX_SAFE_INTEGER;
+      const cb = Number.isFinite(nb) ? nb : Number.MAX_SAFE_INTEGER;
+      if (ca !== cb) return ca - cb;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    for (let i2 = 0; i2 < rows.length; i2++) {
+      await run2(db, `UPDATE "Category" SET sortOrder = ? WHERE id = ?`, [i2 + 1, rows[i2].id]);
+    }
+  }
+}
+__name(cleanupCategoryChartOrder, "cleanupCategoryChartOrder");
 async function ensureIndexes(db, run2) {
   await run2(db, `CREATE INDEX IF NOT EXISTS idx_category_code ON "Category" (code)`);
   await run2(db, `CREATE INDEX IF NOT EXISTS idx_category_type_sort ON "Category" (type, sortOrder)`);
@@ -1542,6 +1601,7 @@ async function ensureTreasurerReady(db, run2, first2, all2, { incomeCategories: 
   await ensureIndexes(db, run2);
   await ensureDefaultCategories(db, run2, first2, incomeCategories2, expenseCategories2);
   await ensureFinancialYearsInitialized(db, run2, first2, all2);
+  await cleanupCategoryChartOrder(db, run2, first2, all2);
   await writeSchemaVersion(db, run2, TREASURER_SCHEMA_VERSION);
   isolateSchemaVersion = TREASURER_SCHEMA_VERSION;
 }
@@ -1718,9 +1778,9 @@ async function handleApi(request, env, url) {
     }
     if (path === "/api/categories" && method === "GET") {
       const type = url.searchParams.get("type");
-      const orderBy = `ORDER BY type ASC, sortOrder ASC, CAST(code AS INTEGER), name ASC`;
-      const rows = type ? await all(db, `SELECT * FROM "Category" WHERE type = ? ${orderBy}`, [type]) : await all(db, `SELECT * FROM "Category" ${orderBy}`);
-      return json(rows);
+      const rows = type ? await all(db, `SELECT * FROM "Category" WHERE type = ?`, [type]) : await all(db, `SELECT * FROM "Category"`);
+      const sorted = sortCategoriesByNumericCode(rows, { groupByType: !type });
+      return json(sorted);
     }
     if (path === "/api/categories" && method === "POST") {
       const { body } = await readBody(request);
@@ -2588,6 +2648,13 @@ __name(loginPage, "loginPage");
 
 // worker/index.js
 var LOGIN_LIMIT = { max: 12, windowMs: 15 * 60 * 1e3 };
+var CATEGORY_SORT_PATCH = `<script id="bmrc-category-sort-patch">(function(){if(window.__bmrcCategorySortPatch)return;window.__bmrcCategorySortPatch=1;const num=c=>{const n=parseInt(String(c&&c.code!=null?c.code:""),10);return Number.isFinite(n)?n:1/0};const sortRows=a=>Array.isArray(a)?[...a].sort((x,y)=>num(x)-num(y)||String(x.name||"").localeCompare(String(y.name||""))):a;const orig=fetch;window.fetch=async function(input,init){const res=await orig(input,init);try{const url=typeof input==="string"?input:input&&input.url||"";if(url.includes("/api/categories")){const data=sortRows(await res.clone().json());return new Response(JSON.stringify(data),{status:res.status,statusText:res.statusText,headers:res.headers});}}catch{}return res;};})();<\/script>`;
+function injectCategorySortPatch(html) {
+  if (html.includes("bmrc-category-sort-patch")) return html;
+  if (html.includes("</head>")) return html.replace("</head>", `${CATEGORY_SORT_PATCH}</head>`);
+  return html;
+}
+__name(injectCategorySortPatch, "injectCategorySortPatch");
 function sessionSecret(env) {
   return env.SESSION_SECRET || env.SITE_PASSWORD || "";
 }
@@ -2664,12 +2731,18 @@ var index_default = {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.ok && request.method === "GET") {
       const headers = new Headers(assetResponse.headers);
+      const contentType = headers.get("content-type") || "";
+      const isHtml = contentType.includes("text/html") || url.pathname === "/" || url.pathname.endsWith(".html");
       if (!headers.has("Cache-Control") && /\.[a-f0-9]{8,}\.(js|css|woff2?)$/i.test(url.pathname)) {
         headers.set("Cache-Control", "public, max-age=31536000, immutable");
-      } else if (!headers.has("Cache-Control") && (url.pathname === "/" || url.pathname.endsWith(".html"))) {
+      } else if (!headers.has("Cache-Control") && isHtml) {
         headers.set("Cache-Control", "no-cache");
       }
-      return wrap(new Response(assetResponse.body, { status: assetResponse.status, headers }), { noStore: false });
+      let body = assetResponse.body;
+      if (isHtml) {
+        body = injectCategorySortPatch(await assetResponse.text());
+      }
+      return wrap(new Response(body, { status: assetResponse.status, headers }), { noStore: false });
     }
     return wrap(assetResponse, { noStore: false });
   }
