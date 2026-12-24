@@ -73,6 +73,8 @@ Worker source was recovered from the deployed bundle and is maintained under `wo
   - Zip backup: 5 per hour (enough for normal use; blocks hammering).
 - **Security headers** on responses (`no-store` on sensitive routes, `noindex`, frame denial, etc.).
 
-For your dad: log in once with the club password, then use the app or open `/api/backup` or `/api/backup.zip` in the same browser session.
+For your dad: log in once with the club password, then use the app. Use the green **“Year end & past years”** button (bottom-right of the screen) or open **`/financial-years`** to close the current year and view past years — no API or terminal needed.
+
+JSON/zip backups: `/api/backup` or `/api/backup.zip` in the same browser session.
 
 Optional extra hardening in the Cloudflare dashboard: **Bot Fight Mode** or a rate-limit rule on `accounts.basildonmrc.co.uk/api/login` (does not change how dad logs in).

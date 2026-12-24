@@ -1,16 +1,23 @@
 import { handleApi, serveReceipt } from "./api.js";
 import { clearSessionCookie, createSessionCookie, hasValidSession, loginPage, passwordsMatch } from "./auth.js";
 import { clearRateLimit, clientIp, consumeRateLimit, rateLimitResponse, withSecurityHeaders } from "./security.js";
+import { financialYearsPageResponse } from "./financialYearsUi.js";
 import { error, json } from "./util.js";
 
 const LOGIN_LIMIT = { max: 12, windowMs: 15 * 60 * 1000 };
 
+const YEARS_NAV_PATCH = `<div id="bmrc-years-nav" style="position:fixed;bottom:16px;right:16px;z-index:99999;font-family:Inter,system-ui,sans-serif"><a href="/financial-years" style="display:inline-block;background:#2d5a27;color:#fff;text-decoration:none;padding:12px 16px;border-radius:999px;font-size:15px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.18)">Year end &amp; past years</a></div>`;
+
 const CATEGORY_SORT_PATCH = `<script id="bmrc-category-sort-patch">(function(){if(window.__bmrcCategorySortPatch)return;window.__bmrcCategorySortPatch=1;const num=c=>{const n=parseInt(String(c&&c.code!=null?c.code:""),10);return Number.isFinite(n)?n:1/0};const sortRows=a=>Array.isArray(a)?[...a].sort((x,y)=>num(x)-num(y)||String(x.name||"").localeCompare(String(y.name||""))):a;const orig=fetch;window.fetch=async function(input,init){const res=await orig(input,init);try{const url=typeof input==="string"?input:input&&input.url||"";if(url.includes("/api/categories")){const data=sortRows(await res.clone().json());return new Response(JSON.stringify(data),{status:res.status,statusText:res.statusText,headers:res.headers});}}catch{}return res;};})();</script>`;
 
-function injectCategorySortPatch(html) {
+function injectSpaHelpers(html) {
   if (html.includes("bmrc-category-sort-patch")) return html;
-  if (html.includes("</head>")) return html.replace("</head>", `${CATEGORY_SORT_PATCH}</head>`);
-  return html;
+  let out = html;
+  if (out.includes("</head>")) out = out.replace("</head>", `${CATEGORY_SORT_PATCH}</head>`);
+  if (out.includes("</body>") && !out.includes("bmrc-years-nav")) {
+    out = out.replace("</body>", `${YEARS_NAV_PATCH}</body>`);
+  }
+  return out;
 }
 
 function sessionSecret(env) {
@@ -92,6 +99,9 @@ export default {
     if (url.pathname.startsWith("/receipts/")) {
       return wrap(await serveReceipt(env, url.pathname));
     }
+    if (url.pathname === "/financial-years" && request.method === "GET") {
+      return wrap(financialYearsPageResponse());
+    }
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.ok && request.method === "GET") {
       const headers = new Headers(assetResponse.headers);
@@ -105,7 +115,7 @@ export default {
       }
       let body = assetResponse.body;
       if (isHtml) {
-        body = injectCategorySortPatch(await assetResponse.text());
+        body = injectSpaHelpers(await assetResponse.text());
       }
       return wrap(new Response(body, { status: assetResponse.status, headers }), { noStore: false });
     }
