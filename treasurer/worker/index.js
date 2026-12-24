@@ -1,0 +1,99 @@
+import { handleApi, serveReceipt } from "./api.js";
+import { clearSessionCookie, createSessionCookie, hasValidSession, loginPage, passwordsMatch } from "./auth.js";
+import { clearRateLimit, clientIp, consumeRateLimit, rateLimitResponse, withSecurityHeaders } from "./security.js";
+import { error, json } from "./util.js";
+
+const LOGIN_LIMIT = { max: 12, windowMs: 15 * 60 * 1000 };
+
+function sessionSecret(env) {
+  return env.SESSION_SECRET || env.SITE_PASSWORD || "";
+}
+
+function isSecureRequest(request) {
+  return new URL(request.url).protocol === "https:";
+}
+
+async function handleLogin(request, env) {
+  if (!env.SITE_PASSWORD) return error("Password is not configured", 503);
+  const ip = clientIp(request);
+  const limited = await consumeRateLimit(env.DB, env, "login", ip, LOGIN_LIMIT);
+  if (!limited.allowed) return rateLimitResponse(limited.retryAfterSec);
+
+  let password = "";
+  const contentType = request.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    const body = await request.json();
+    password = body.password || "";
+  } else {
+    const form = await request.formData();
+    password = String(form.get("password") || "");
+  }
+  const ok = await passwordsMatch(password, env.SITE_PASSWORD);
+  if (!ok) {
+    if (contentType.includes("application/json")) return error("Wrong password", 401);
+    return new Response(loginPage("Wrong password. Try again."), {
+      status: 401,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+  await clearRateLimit(env.DB, env, "login", ip);
+  const cookie = await createSessionCookie(sessionSecret(env), isSecureRequest(request));
+  if (contentType.includes("application/json")) {
+    return json({ ok: true }, 200, { "Set-Cookie": cookie });
+  }
+  return new Response(null, { status: 302, headers: { Location: "/", "Set-Cookie": cookie } });
+}
+
+function wrap(response, options) {
+  return withSecurityHeaders(response, options);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (!env.SITE_PASSWORD) {
+      return wrap(new Response("This site is locked until a password is configured.", { status: 503 }));
+    }
+
+    if (url.pathname === "/api/login") {
+      if (request.method !== "POST") {
+        return wrap(error("Method not allowed", 405));
+      }
+      return wrap(await handleLogin(request, env));
+    }
+    if (url.pathname === "/api/logout" && request.method === "POST") {
+      return wrap(json({ ok: true }, 200, { "Set-Cookie": clearSessionCookie(isSecureRequest(request)) }));
+    }
+
+    const authed = await hasValidSession(request, sessionSecret(env));
+    if (url.pathname === "/api/auth/me") {
+      return wrap(authed ? json({ ok: true }) : error("Unauthorised", 401));
+    }
+
+    if (!authed) {
+      if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/receipts/")) {
+        return wrap(error("Unauthorised", 401));
+      }
+      return wrap(new Response(loginPage(), { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+    }
+
+    if (url.pathname.startsWith("/api/")) {
+      return wrap(await handleApi(request, env, url));
+    }
+    if (url.pathname.startsWith("/receipts/")) {
+      return wrap(await serveReceipt(env, url.pathname));
+    }
+    const assetResponse = await env.ASSETS.fetch(request);
+    if (assetResponse.ok && request.method === "GET") {
+      const headers = new Headers(assetResponse.headers);
+      if (!headers.has("Cache-Control") && /\.[a-f0-9]{8,}\.(js|css|woff2?)$/i.test(url.pathname)) {
+        headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      } else if (!headers.has("Cache-Control") && (url.pathname === "/" || url.pathname.endsWith(".html"))) {
+        headers.set("Cache-Control", "no-cache");
+      }
+      return wrap(new Response(assetResponse.body, { status: assetResponse.status, headers }), { noStore: false });
+    }
+    return wrap(assetResponse, { noStore: false });
+  },
+};
