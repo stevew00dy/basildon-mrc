@@ -218,21 +218,6 @@ export async function ensureFinancialYearsInitialized(db, run, first, all) {
        )`,
   );
 
-  const openYears = await all(db, `SELECT * FROM "FinancialYear" WHERE status = 'open' ORDER BY startDate DESC`);
-  if (openYears.length > 1) {
-    for (let i = 1; i < openYears.length; i++) {
-      const y = openYears[i];
-      const { end } = calendarYearBounds(parseInt(y.label, 10));
-      const endIso = end.toISOString();
-      const summary = await computeYearSummary(db, all, y.id, y.startDate, endIso);
-      await run(
-        db,
-        `UPDATE "FinancialYear" SET status = 'closed', endDate = COALESCE(endDate, ?), closedAt = COALESCE(closedAt, ?), summaryJson = COALESCE(summaryJson, ?) WHERE id = ?`,
-        [endIso, nowIso(), JSON.stringify(summary), y.id],
-      );
-    }
-    await setActiveYearId(db, run, openYears[0].id);
-  }
 }
 
 export async function resolveReportWindow(db, first, url, parsePeriodFn) {
@@ -251,17 +236,38 @@ export async function resolveReportWindow(db, first, url, parsePeriodFn) {
 export async function assertFinancialYearOpen(db, first, yearId) {
   const year = await first(db, `SELECT status FROM "FinancialYear" WHERE id = ?`, [yearId]);
   if (!year) return "Unknown financial year";
-  if (year.status !== "open") return "That financial year is closed. Open the current year to add transactions.";
+  if (year.status !== "open") return "That financial year is closed. Reopen it or choose another active year to add or change entries.";
   return null;
 }
 
-export async function requireActiveOpenYearId(db, first) {
-  let id = await getActiveFinancialYearId(db, first);
-  if (!id) return null;
-  const year = await first(db, `SELECT status FROM "FinancialYear" WHERE id = ?`, [id]);
-  if (year?.status === "open") return id;
+/** Active year from settings (treasurer’s choice). Falls back to newest open year only when unset. */
+export async function requireActiveYearId(db, first) {
+  const id = await getActiveFinancialYearId(db, first);
+  if (id) {
+    const year = await first(db, `SELECT id FROM "FinancialYear" WHERE id = ?`, [id]);
+    if (year) return id;
+  }
   const open = await first(db, `SELECT id FROM "FinancialYear" WHERE status = 'open' ORDER BY startDate DESC LIMIT 1`);
   return open?.id || null;
+}
+
+export async function setActiveFinancialYear(db, run, first, yearId) {
+  const year = await first(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId]);
+  if (!year) return { error: "Not found", status: 404 };
+  await setActiveYearId(db, run, yearId);
+  return { active: mapFinancialYear(year), activeFinancialYearId: yearId };
+}
+
+export async function reopenFinancialYear(db, run, first, yearId) {
+  const year = await first(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId]);
+  if (!year) return { error: "Not found", status: 404 };
+  if (year.status === "open") return { error: "Year is already open", status: 400 };
+  await run(
+    db,
+    `UPDATE "FinancialYear" SET status = 'open', closedAt = NULL WHERE id = ?`,
+    [yearId],
+  );
+  return { year: mapFinancialYear(await first(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId])) };
 }
 
 export async function closeFinancialYear(db, run, first, all, yearId, body = {}) {

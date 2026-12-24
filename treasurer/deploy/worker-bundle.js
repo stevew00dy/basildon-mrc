@@ -1266,21 +1266,6 @@ async function ensureFinancialYearsInitialized(db, run2, first2, all2) {
          WHERE fy.label = CAST(strftime('%Y', "Transaction".date) AS TEXT)
        )`
   );
-  const openYears = await all2(db, `SELECT * FROM "FinancialYear" WHERE status = 'open' ORDER BY startDate DESC`);
-  if (openYears.length > 1) {
-    for (let i2 = 1; i2 < openYears.length; i2++) {
-      const y = openYears[i2];
-      const { end } = calendarYearBounds(parseInt(y.label, 10));
-      const endIso = end.toISOString();
-      const summary = await computeYearSummary(db, all2, y.id, y.startDate, endIso);
-      await run2(
-        db,
-        `UPDATE "FinancialYear" SET status = 'closed', endDate = COALESCE(endDate, ?), closedAt = COALESCE(closedAt, ?), summaryJson = COALESCE(summaryJson, ?) WHERE id = ?`,
-        [endIso, nowIso(), JSON.stringify(summary), y.id]
-      );
-    }
-    await setActiveYearId(db, run2, openYears[0].id);
-  }
 }
 __name(ensureFinancialYearsInitialized, "ensureFinancialYearsInitialized");
 async function resolveReportWindow(db, first2, url, parsePeriodFn) {
@@ -1299,19 +1284,39 @@ __name(resolveReportWindow, "resolveReportWindow");
 async function assertFinancialYearOpen(db, first2, yearId) {
   const year = await first2(db, `SELECT status FROM "FinancialYear" WHERE id = ?`, [yearId]);
   if (!year) return "Unknown financial year";
-  if (year.status !== "open") return "That financial year is closed. Open the current year to add transactions.";
+  if (year.status !== "open") return "That financial year is closed. Reopen it or choose another active year to add or change entries.";
   return null;
 }
 __name(assertFinancialYearOpen, "assertFinancialYearOpen");
-async function requireActiveOpenYearId(db, first2) {
-  let id = await getActiveFinancialYearId(db, first2);
-  if (!id) return null;
-  const year = await first2(db, `SELECT status FROM "FinancialYear" WHERE id = ?`, [id]);
-  if (year?.status === "open") return id;
+async function requireActiveYearId(db, first2) {
+  const id = await getActiveFinancialYearId(db, first2);
+  if (id) {
+    const year = await first2(db, `SELECT id FROM "FinancialYear" WHERE id = ?`, [id]);
+    if (year) return id;
+  }
   const open = await first2(db, `SELECT id FROM "FinancialYear" WHERE status = 'open' ORDER BY startDate DESC LIMIT 1`);
   return open?.id || null;
 }
-__name(requireActiveOpenYearId, "requireActiveOpenYearId");
+__name(requireActiveYearId, "requireActiveYearId");
+async function setActiveFinancialYear(db, run2, first2, yearId) {
+  const year = await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId]);
+  if (!year) return { error: "Not found", status: 404 };
+  await setActiveYearId(db, run2, yearId);
+  return { active: mapFinancialYear(year), activeFinancialYearId: yearId };
+}
+__name(setActiveFinancialYear, "setActiveFinancialYear");
+async function reopenFinancialYear(db, run2, first2, yearId) {
+  const year = await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId]);
+  if (!year) return { error: "Not found", status: 404 };
+  if (year.status === "open") return { error: "Year is already open", status: 400 };
+  await run2(
+    db,
+    `UPDATE "FinancialYear" SET status = 'open', closedAt = NULL WHERE id = ?`,
+    [yearId]
+  );
+  return { year: mapFinancialYear(await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId])) };
+}
+__name(reopenFinancialYear, "reopenFinancialYear");
 async function closeFinancialYear(db, run2, first2, all2, yearId, body = {}) {
   const year = await first2(db, `SELECT * FROM "FinancialYear" WHERE id = ?`, [yearId]);
   if (!year) return { error: "Not found", status: 404 };
@@ -1809,7 +1814,7 @@ async function handleApi(request, env, url) {
       const limit = url.searchParams.get("limit");
       const type = url.searchParams.get("type");
       const accountId = url.searchParams.get("accountId");
-      const financialYearId = url.searchParams.get("financialYearId") || url.searchParams.get("yearId") || (url.searchParams.get("allYears") === "true" ? null : await requireActiveOpenYearId(db, first));
+      const financialYearId = url.searchParams.get("financialYearId") || url.searchParams.get("yearId") || (url.searchParams.get("allYears") === "true" ? null : await requireActiveYearId(db, first));
       let sql = `SELECT * FROM "Transaction" WHERE 1=1`;
       const binds = [];
       if (financialYearId) {
@@ -1842,7 +1847,7 @@ async function handleApi(request, env, url) {
     }
     if (path === "/api/transactions" && method === "POST") {
       const { body, receipt } = await readBody(request);
-      const activeYearId = await requireActiveOpenYearId(db, first);
+      const activeYearId = await requireActiveYearId(db, first);
       if (!activeYearId) return error("No open financial year", 400);
       const yearError = await assertFinancialYearOpen(db, first, activeYearId);
       if (yearError) return error(yearError, 400);
@@ -2211,9 +2216,11 @@ async function handleApi(request, env, url) {
       return json({ activeFinancialYearId, years });
     }
     if (path === "/api/financial-years/active" && method === "GET") {
-      const activeFinancialYearId = await requireActiveOpenYearId(db, first);
-      if (!activeFinancialYearId) return error("No open financial year", 404);
-      return json(await getFinancialYear(db, first, activeFinancialYearId));
+      const activeFinancialYearId = await requireActiveYearId(db, first);
+      if (!activeFinancialYearId) return error("No financial year is set", 404);
+      const activeYear = await getFinancialYear(db, first, activeFinancialYearId);
+      if (!activeYear) return error("Not found", 404);
+      return json(activeYear);
     }
     if (path.match(/^\/api\/financial-years\/[^/]+$/) && method === "GET") {
       const id = path.split("/")[3];
@@ -2225,6 +2232,18 @@ async function handleApi(request, env, url) {
       const id = path.split("/")[3];
       const { body } = await readBody(request);
       const result = await closeFinancialYear(db, run, first, all, id, body);
+      if (result.error) return error(result.error, result.status);
+      return json(result);
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+\/reopen$/) && method === "POST") {
+      const id = path.split("/")[3];
+      const result = await reopenFinancialYear(db, run, first, id);
+      if (result.error) return error(result.error, result.status);
+      return json(result);
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+\/activate$/) && method === "POST") {
+      const id = path.split("/")[3];
+      const result = await setActiveFinancialYear(db, run, first, id);
       if (result.error) return error(result.error, result.status);
       return json(result);
     }
@@ -2702,15 +2721,25 @@ var FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
     .stat label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
     .stat strong { font-size: 1.15rem; }
     .loading { color: var(--muted); }
+    .year-select { width: 100%; font-size: 1.1rem; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: #fff; margin-top: 4px; }
+    .btn-inline { display: inline-block; width: auto; padding: 12px 18px; font-size: 1rem; margin-top: 12px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
     @media (min-width: 480px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <a class="back" href="/">\u2190 Back to club accounts</a>
     <h1>Year end &amp; past years</h1>
-    <p class="muted">When you finish a calendar year in the books, close it here. Past years stay available to look up.</p>
+    <p class="muted">Choose which year you are working in, close a year when it is finished, or reopen a closed year to change its entries.</p>
     <div id="flash" class="msg" role="status"></div>
+
+    <section class="card" id="active-card" tabindex="-1">
+      <h2>Working in (new entries)</h2>
+      <p class="muted">Money in and money out you add in the club accounts go into this year.</p>
+      <label class="sr-only" for="active-year-select">Active financial year</label>
+      <select id="active-year-select" class="year-select"></select>
+      <p class="muted" id="active-closed-warn" hidden>If this year is closed, reopen it below before you can add or change entries.</p>
+    </section>
 
     <section class="card" id="current-card">
       <h2>This year (the one you are working in now)</h2>
@@ -2720,6 +2749,7 @@ var FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
         <span class="status-pill" id="current-status">Open</span>
         <p class="muted" id="current-dates"></p>
         <button type="button" class="btn btn-primary" id="btn-start-close">Close this year and start the next</button>
+        <button type="button" class="btn btn-ghost btn-inline" id="btn-reopen-current" hidden>Reopen this year</button>
         <div class="confirm-box" id="confirm-box" aria-live="polite">
           <p id="confirm-text"><strong>Please check:</strong> closing locks this year so you cannot add more entries to it. The club will move on to the next year for new entries.</p>
           <button type="button" class="btn btn-primary" id="btn-confirm-close">Yes \u2014 close this year</button>
@@ -2773,6 +2803,37 @@ var FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
       return res.json();
     }
 
+    function renderActiveSelect(years, activeFinancialYearId) {
+      const sel = document.getElementById('active-year-select');
+      const sorted = [...years].sort((a, b) => Number(b.label) - Number(a.label));
+      sel.innerHTML = '';
+      for (const y of sorted) {
+        const opt = document.createElement('option');
+        opt.value = y.id;
+        const status = y.status === 'open' ? 'open' : 'closed';
+        opt.textContent = 'Year ' + y.label + (y.id === activeFinancialYearId ? ' \u2014 working in now' : '') + ' (' + status + ')';
+        opt.selected = y.id === activeFinancialYearId;
+        sel.appendChild(opt);
+      }
+      const active = years.find((y) => y.id === activeFinancialYearId);
+      document.getElementById('active-closed-warn').hidden = !active || active.status === 'open';
+    }
+
+    async function activateYear(id) {
+      const res = await fetch('/api/financial-years/' + encodeURIComponent(id) + '/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not switch year');
+      activeId = body.activeFinancialYearId || id;
+      flash('You are now working in year ' + (body.active?.label || '') + '.', true);
+    }
+
+    async function reopenYear(id) {
+      const res = await fetch('/api/financial-years/' + encodeURIComponent(id) + '/reopen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not reopen year');
+      flash('Year ' + (body.year?.label || '') + ' is open again. You can change its entries.', true);
+    }
+
     function renderPast(years, activeFinancialYearId) {
       const closed = years.filter((y) => y.status === 'closed').sort((a, b) => Number(b.label) - Number(a.label));
       const list = document.getElementById('past-list');
@@ -2785,14 +2846,32 @@ var FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
       empty.hidden = true;
       for (const y of closed) {
         const li = document.createElement('li');
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.gap = '10px';
+        row.style.flexWrap = 'wrap';
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.style.flex = '1';
         btn.dataset.id = y.id;
         btn.setAttribute('aria-pressed', 'false');
         btn.innerHTML = '<strong>' + y.label + '</strong><span class="sub">' + (y.endDate ? 'Finished ' + fmtDate(y.endDate) : 'Closed') + '</span>';
         btn.onclick = () => showArchive(y.id, btn);
+        const reopen = document.createElement('button');
+        reopen.type = 'button';
+        reopen.className = 'btn btn-ghost btn-inline';
+        reopen.style.marginTop = '0';
+        reopen.style.flex = '0 0 auto';
+        reopen.textContent = 'Reopen';
+        reopen.onclick = async () => {
+          reopen.disabled = true;
+          try { await reopenYear(y.id); await init(); } catch (e) { flash(e.message, false); }
+          finally { reopen.disabled = false; }
+        };
+        row.appendChild(btn);
+        row.appendChild(reopen);
         list.appendChild(li);
-        li.appendChild(btn);
+        li.appendChild(row);
       }
     }
 
@@ -2831,6 +2910,13 @@ var FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
       status.textContent = year.status === 'open' ? 'Open \u2014 you can still add entries' : 'Closed';
       status.classList.toggle('closed', year.status !== 'open');
       document.getElementById('btn-start-close').hidden = year.status !== 'open';
+      const reopenBtn = document.getElementById('btn-reopen-current');
+      reopenBtn.hidden = year.status === 'open';
+      reopenBtn.onclick = async () => {
+        reopenBtn.disabled = true;
+        try { await reopenYear(year.id); await init(); } catch (e) { flash(e.message, false); }
+        finally { reopenBtn.disabled = false; }
+      };
     }
 
     async function init() {
@@ -2838,10 +2924,12 @@ var FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
         const data = await loadYears();
         activeId = data.activeFinancialYearId;
         const years = data.years || [];
-        const current = years.find((y) => y.id === activeId) || years.find((y) => y.status === 'open');
+        const current = years.find((y) => y.id === activeId) || years.find((y) => y.status === "open");
+        renderActiveSelect(years, activeId);
         if (current) renderCurrent(current);
-        else document.getElementById('current-loading').textContent = 'No open year found. Ask someone with technical access.';
+        else document.getElementById('current-loading').textContent = 'No open year found. You can reopen a past year or ask for help.';
         renderPast(years, activeId);
+        if (location.hash === '#active') document.getElementById('active-card')?.scrollIntoView({ behavior: 'smooth' });
         const params = new URLSearchParams(location.search);
         const view = params.get('view');
         if (view) {
@@ -2852,6 +2940,14 @@ var FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
         document.getElementById('current-loading').textContent = 'Something went wrong loading this page. Try refreshing.';
       }
     }
+
+    document.getElementById('active-year-select').onchange = async (e) => {
+      const id = e.target.value;
+      if (!id || id === activeId) return;
+      e.target.disabled = true;
+      try { await activateYear(id); await init(); } catch (err) { flash(err.message, false); e.target.value = activeId; }
+      finally { e.target.disabled = false; }
+    };
 
     document.getElementById('btn-start-close').onclick = () => {
       const next = openYear ? String(Number(openYear.label) + 1) : 'next';
@@ -2905,11 +3001,12 @@ function openMenu(wrap){wrap.classList.add("open");wrap.querySelector(".bmrc-cog
 function install(){removeLegacyPill();if(document.getElementById("bmrc-settings-nav"))return;const root=navRoot();const charity=findCharityControl(root);if(!charity)return;const slot=charity.closest("li")||charity.parentElement;if(!slot||slot.querySelector("#bmrc-settings-nav"))return;
 hideCharity(charity);
 const wrap=document.createElement("div");wrap.id="bmrc-settings-nav";wrap.setAttribute("data-bmrc-settings-nav","1");
-wrap.innerHTML='<style>#bmrc-settings-nav{position:relative;display:inline-flex;align-items:center;font-family:Inter,system-ui,sans-serif;z-index:10000}#bmrc-settings-nav .bmrc-cog-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:8px;background:transparent;color:#fff;cursor:pointer;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}#bmrc-settings-nav .bmrc-cog-btn svg{stroke:#fff}#bmrc-settings-nav .bmrc-cog-btn:hover,#bmrc-settings-nav .bmrc-cog-btn:focus-visible{background:rgba(255,255,255,.18);outline:2px solid #fff;outline-offset:2px}#bmrc-settings-nav .bmrc-menu{display:none;position:absolute;top:calc(100% + 6px);right:0;min-width:240px;margin:0;padding:6px 0;list-style:none;background:#fff;border:1px solid #e0dbd2;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.12)}#bmrc-settings-nav.open .bmrc-menu{display:block}#bmrc-settings-nav .bmrc-menu button{width:100%;text-align:left;padding:12px 16px;border:0;background:transparent;font:inherit;font-size:15px;color:#2a2a2a;cursor:pointer}#bmrc-settings-nav .bmrc-menu button:hover,#bmrc-settings-nav .bmrc-menu button:focus-visible{background:#f0f7ef;outline:none}#bmrc-settings-nav .bmrc-menu .bmrc-menu-divider{height:1px;margin:6px 0;background:#e0dbd2}</style><button type="button" class="bmrc-cog-btn" aria-label="Settings" aria-haspopup="menu" aria-expanded="false">'+COG_SVG+'</button><ul class="bmrc-menu" role="menu" aria-label="Settings"><li role="none"><button type="button" role="menuitem" data-action="charity">Charity status</button></li><li role="none"><button type="button" role="menuitem" data-action="year-end">End of year</button></li><li role="presentation" class="bmrc-menu-divider" aria-hidden="true"></li></ul>';
+wrap.innerHTML='<style>#bmrc-settings-nav{position:relative;display:inline-flex;align-items:center;font-family:Inter,system-ui,sans-serif;z-index:10000}#bmrc-settings-nav .bmrc-cog-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:8px;background:transparent;color:#fff;cursor:pointer;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}#bmrc-settings-nav .bmrc-cog-btn svg{stroke:#fff}#bmrc-settings-nav .bmrc-cog-btn:hover,#bmrc-settings-nav .bmrc-cog-btn:focus-visible{background:rgba(255,255,255,.18);outline:2px solid #fff;outline-offset:2px}#bmrc-settings-nav .bmrc-menu{display:none;position:absolute;top:calc(100% + 6px);right:0;min-width:240px;margin:0;padding:6px 0;list-style:none;background:#fff;border:1px solid #e0dbd2;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.12)}#bmrc-settings-nav.open .bmrc-menu{display:block}#bmrc-settings-nav .bmrc-menu button{width:100%;text-align:left;padding:12px 16px;border:0;background:transparent;font:inherit;font-size:15px;color:#2a2a2a;cursor:pointer}#bmrc-settings-nav .bmrc-menu button:hover,#bmrc-settings-nav .bmrc-menu button:focus-visible{background:#f0f7ef;outline:none}#bmrc-settings-nav .bmrc-menu .bmrc-menu-divider{height:1px;margin:6px 0;background:#e0dbd2}</style><button type="button" class="bmrc-cog-btn" aria-label="Settings" aria-haspopup="menu" aria-expanded="false">'+COG_SVG+'</button><ul class="bmrc-menu" role="menu" aria-label="Settings"><li role="none"><button type="button" role="menuitem" data-action="charity">Charity status</button></li><li role="none"><button type="button" role="menuitem" data-action="year-end">End of year</button></li><li role="none"><button type="button" role="menuitem" data-action="working-year">Working year</button></li><li role="presentation" class="bmrc-menu-divider" aria-hidden="true"></li></ul>';
 const cog=wrap.querySelector(".bmrc-cog-btn");
 cog.addEventListener("click",(e)=>{e.stopPropagation();wrap.classList.contains("open")?closeMenu(wrap):openMenu(wrap);});
 wrap.querySelector('[data-action="charity"]').addEventListener("click",()=>{closeMenu(wrap);charity.click();});
 wrap.querySelector('[data-action="year-end"]').addEventListener("click",()=>{closeMenu(wrap);location.assign("/financial-years");});
+wrap.querySelector('[data-action="working-year"]').addEventListener("click",()=>{closeMenu(wrap);location.assign("/financial-years#active");});
 document.addEventListener("click",(e)=>{if(!wrap.contains(e.target))closeMenu(wrap);});
 document.addEventListener("keydown",(e)=>{if(e.key==="Escape")closeMenu(wrap);});
 if(charity.parentElement===slot)slot.replaceChild(wrap,charity);else slot.insertBefore(wrap,charity);

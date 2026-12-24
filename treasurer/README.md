@@ -37,10 +37,12 @@ The worker seeds a default overhead line **`OVERHEADS-Building Rent`** with cost
 | `GET /api/financial-years/active` | Current open year |
 | `GET /api/financial-years/:id` | One year (includes stored close summary when closed) |
 | `POST /api/financial-years/:id/close` | Close a year, store summary, open the next year |
+| `POST /api/financial-years/:id/reopen` | Reopen a closed year (entries editable again; close snapshot kept) |
+| `POST /api/financial-years/:id/activate` | Set which year is **active** (new entries use this year) |
 | `GET /api/transactions?financialYearId=:id` | View a past (archived) year’s transactions |
 | `GET /api/reports/*?financialYearId=:id` | Reports scoped to that year |
 
-New transactions are tagged with the active open year. Closed years are read-only for transaction edits.
+New transactions use the **active** financial year (`activeFinancialYearId` from `GET /api/financial-years`). The active year must be **open** to add or change entries. Closed years stay read-only until reopened.
 
 ## Develop and deploy
 

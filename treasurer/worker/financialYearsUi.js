@@ -47,15 +47,25 @@ const FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
     .stat label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
     .stat strong { font-size: 1.15rem; }
     .loading { color: var(--muted); }
+    .year-select { width: 100%; font-size: 1.1rem; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: #fff; margin-top: 4px; }
+    .btn-inline { display: inline-block; width: auto; padding: 12px 18px; font-size: 1rem; margin-top: 12px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
     @media (min-width: 480px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <a class="back" href="/">← Back to club accounts</a>
     <h1>Year end &amp; past years</h1>
-    <p class="muted">When you finish a calendar year in the books, close it here. Past years stay available to look up.</p>
+    <p class="muted">Choose which year you are working in, close a year when it is finished, or reopen a closed year to change its entries.</p>
     <div id="flash" class="msg" role="status"></div>
+
+    <section class="card" id="active-card" tabindex="-1">
+      <h2>Working in (new entries)</h2>
+      <p class="muted">Money in and money out you add in the club accounts go into this year.</p>
+      <label class="sr-only" for="active-year-select">Active financial year</label>
+      <select id="active-year-select" class="year-select"></select>
+      <p class="muted" id="active-closed-warn" hidden>If this year is closed, reopen it below before you can add or change entries.</p>
+    </section>
 
     <section class="card" id="current-card">
       <h2>This year (the one you are working in now)</h2>
@@ -65,6 +75,7 @@ const FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
         <span class="status-pill" id="current-status">Open</span>
         <p class="muted" id="current-dates"></p>
         <button type="button" class="btn btn-primary" id="btn-start-close">Close this year and start the next</button>
+        <button type="button" class="btn btn-ghost btn-inline" id="btn-reopen-current" hidden>Reopen this year</button>
         <div class="confirm-box" id="confirm-box" aria-live="polite">
           <p id="confirm-text"><strong>Please check:</strong> closing locks this year so you cannot add more entries to it. The club will move on to the next year for new entries.</p>
           <button type="button" class="btn btn-primary" id="btn-confirm-close">Yes — close this year</button>
@@ -118,6 +129,37 @@ const FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
       return res.json();
     }
 
+    function renderActiveSelect(years, activeFinancialYearId) {
+      const sel = document.getElementById('active-year-select');
+      const sorted = [...years].sort((a, b) => Number(b.label) - Number(a.label));
+      sel.innerHTML = '';
+      for (const y of sorted) {
+        const opt = document.createElement('option');
+        opt.value = y.id;
+        const status = y.status === 'open' ? 'open' : 'closed';
+        opt.textContent = 'Year ' + y.label + (y.id === activeFinancialYearId ? ' — working in now' : '') + ' (' + status + ')';
+        opt.selected = y.id === activeFinancialYearId;
+        sel.appendChild(opt);
+      }
+      const active = years.find((y) => y.id === activeFinancialYearId);
+      document.getElementById('active-closed-warn').hidden = !active || active.status === 'open';
+    }
+
+    async function activateYear(id) {
+      const res = await fetch('/api/financial-years/' + encodeURIComponent(id) + '/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not switch year');
+      activeId = body.activeFinancialYearId || id;
+      flash('You are now working in year ' + (body.active?.label || '') + '.', true);
+    }
+
+    async function reopenYear(id) {
+      const res = await fetch('/api/financial-years/' + encodeURIComponent(id) + '/reopen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not reopen year');
+      flash('Year ' + (body.year?.label || '') + ' is open again. You can change its entries.', true);
+    }
+
     function renderPast(years, activeFinancialYearId) {
       const closed = years.filter((y) => y.status === 'closed').sort((a, b) => Number(b.label) - Number(a.label));
       const list = document.getElementById('past-list');
@@ -130,14 +172,32 @@ const FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
       empty.hidden = true;
       for (const y of closed) {
         const li = document.createElement('li');
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.gap = '10px';
+        row.style.flexWrap = 'wrap';
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.style.flex = '1';
         btn.dataset.id = y.id;
         btn.setAttribute('aria-pressed', 'false');
         btn.innerHTML = '<strong>' + y.label + '</strong><span class="sub">' + (y.endDate ? 'Finished ' + fmtDate(y.endDate) : 'Closed') + '</span>';
         btn.onclick = () => showArchive(y.id, btn);
+        const reopen = document.createElement('button');
+        reopen.type = 'button';
+        reopen.className = 'btn btn-ghost btn-inline';
+        reopen.style.marginTop = '0';
+        reopen.style.flex = '0 0 auto';
+        reopen.textContent = 'Reopen';
+        reopen.onclick = async () => {
+          reopen.disabled = true;
+          try { await reopenYear(y.id); await init(); } catch (e) { flash(e.message, false); }
+          finally { reopen.disabled = false; }
+        };
+        row.appendChild(btn);
+        row.appendChild(reopen);
         list.appendChild(li);
-        li.appendChild(btn);
+        li.appendChild(row);
       }
     }
 
@@ -176,6 +236,13 @@ const FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
       status.textContent = year.status === 'open' ? 'Open — you can still add entries' : 'Closed';
       status.classList.toggle('closed', year.status !== 'open');
       document.getElementById('btn-start-close').hidden = year.status !== 'open';
+      const reopenBtn = document.getElementById('btn-reopen-current');
+      reopenBtn.hidden = year.status === 'open';
+      reopenBtn.onclick = async () => {
+        reopenBtn.disabled = true;
+        try { await reopenYear(year.id); await init(); } catch (e) { flash(e.message, false); }
+        finally { reopenBtn.disabled = false; }
+      };
     }
 
     async function init() {
@@ -183,10 +250,12 @@ const FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
         const data = await loadYears();
         activeId = data.activeFinancialYearId;
         const years = data.years || [];
-        const current = years.find((y) => y.id === activeId) || years.find((y) => y.status === 'open');
+        const current = years.find((y) => y.id === activeId) || years.find((y) => y.status === "open");
+        renderActiveSelect(years, activeId);
         if (current) renderCurrent(current);
-        else document.getElementById('current-loading').textContent = 'No open year found. Ask someone with technical access.';
+        else document.getElementById('current-loading').textContent = 'No open year found. You can reopen a past year or ask for help.';
         renderPast(years, activeId);
+        if (location.hash === '#active') document.getElementById('active-card')?.scrollIntoView({ behavior: 'smooth' });
         const params = new URLSearchParams(location.search);
         const view = params.get('view');
         if (view) {
@@ -197,6 +266,14 @@ const FINANCIAL_YEARS_HTML = `<!DOCTYPE html>
         document.getElementById('current-loading').textContent = 'Something went wrong loading this page. Try refreshing.';
       }
     }
+
+    document.getElementById('active-year-select').onchange = async (e) => {
+      const id = e.target.value;
+      if (!id || id === activeId) return;
+      e.target.disabled = true;
+      try { await activateYear(id); await init(); } catch (err) { flash(err.message, false); e.target.value = activeId; }
+      finally { e.target.disabled = false; }
+    };
 
     document.getElementById('btn-start-close').onclick = () => {
       const next = openYear ? String(Number(openYear.label) + 1) : 'next';

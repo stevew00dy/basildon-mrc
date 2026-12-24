@@ -7,8 +7,10 @@ import {
   getActiveFinancialYearId,
   getFinancialYear,
   listFinancialYears,
-  requireActiveOpenYearId,
+  reopenFinancialYear,
+  requireActiveYearId,
   resolveReportWindow,
+  setActiveFinancialYear,
 } from "./financialYear.js";
 import { csvResponse, money, pdfResponse } from "./pdf.js";
 import { clientIp, consumeRateLimit, rateLimitResponse } from "./security.js";
@@ -228,7 +230,7 @@ export async function handleApi(request, env, url) {
       const financialYearId =
         url.searchParams.get("financialYearId") ||
         url.searchParams.get("yearId") ||
-        (url.searchParams.get("allYears") === "true" ? null : await requireActiveOpenYearId(db, first));
+        (url.searchParams.get("allYears") === "true" ? null : await requireActiveYearId(db, first));
       let sql = `SELECT * FROM "Transaction" WHERE 1=1`;
       const binds = [];
       if (financialYearId) {
@@ -252,7 +254,7 @@ export async function handleApi(request, env, url) {
     }
     if (path === "/api/transactions" && method === "POST") {
       const { body, receipt } = await readBody(request);
-      const activeYearId = await requireActiveOpenYearId(db, first);
+      const activeYearId = await requireActiveYearId(db, first);
       if (!activeYearId) return error("No open financial year", 400);
       const yearError = await assertFinancialYearOpen(db, first, activeYearId);
       if (yearError) return error(yearError, 400);
@@ -627,9 +629,11 @@ export async function handleApi(request, env, url) {
       return json({ activeFinancialYearId, years });
     }
     if (path === "/api/financial-years/active" && method === "GET") {
-      const activeFinancialYearId = await requireActiveOpenYearId(db, first);
-      if (!activeFinancialYearId) return error("No open financial year", 404);
-      return json(await getFinancialYear(db, first, activeFinancialYearId));
+      const activeFinancialYearId = await requireActiveYearId(db, first);
+      if (!activeFinancialYearId) return error("No financial year is set", 404);
+      const activeYear = await getFinancialYear(db, first, activeFinancialYearId);
+      if (!activeYear) return error("Not found", 404);
+      return json(activeYear);
     }
     if (path.match(/^\/api\/financial-years\/[^/]+$/) && method === "GET") {
       const id = path.split("/")[3];
@@ -641,6 +645,18 @@ export async function handleApi(request, env, url) {
       const id = path.split("/")[3];
       const { body } = await readBody(request);
       const result = await closeFinancialYear(db, run, first, all, id, body);
+      if (result.error) return error(result.error, result.status);
+      return json(result);
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+\/reopen$/) && method === "POST") {
+      const id = path.split("/")[3];
+      const result = await reopenFinancialYear(db, run, first, id);
+      if (result.error) return error(result.error, result.status);
+      return json(result);
+    }
+    if (path.match(/^\/api\/financial-years\/[^/]+\/activate$/) && method === "POST") {
+      const id = path.split("/")[3];
+      const result = await setActiveFinancialYear(db, run, first, id);
       if (result.error) return error(result.error, result.status);
       return json(result);
     }
