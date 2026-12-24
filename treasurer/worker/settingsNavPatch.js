@@ -1,0 +1,29 @@
+/** Injected into the treasurer SPA: settings cog replaces the Charity status nav item. */
+
+export const SETTINGS_NAV_PATCH = `<script id="bmrc-settings-nav-patch">(function(){if(window.__bmrcSettingsNavPatch)return;window.__bmrcSettingsNavPatch=1;
+const GREEN="#2d5a27";
+const COG_SVG='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+function removeLegacyPill(){const el=document.getElementById("bmrc-years-nav");if(el)el.remove();}
+function navRoot(){return document.querySelector("header")||document.querySelector('[role="banner"]')||document.querySelector("nav")||document.body;}
+function inTopNav(el){return !!el.closest("header,nav,[role=banner],[class*=nav],[class*=Nav],[class*=header],[class*=Header],[class*=topbar],[class*=TopBar]");}
+function findCharityControl(root){const nodes=[...root.querySelectorAll("a,button,[role=button],[role=tab]")].filter(inTopNav);const hits=nodes.filter((el)=>/charity\\s*status/i.test(el.textContent||""));if(!hits.length){const loose=[...root.querySelectorAll("*")].filter((el)=>{const t=(el.textContent||"").trim();return/^charity\\s*status$/i.test(t)&&inTopNav(el);});hits.push(...loose);}return hits.sort((a,b)=>(a.textContent||"").length-(b.textContent||"").length)[0];}
+function hideCharity(el){el.setAttribute("data-bmrc-charity-proxy","1");el.setAttribute("aria-hidden","true");el.tabIndex=-1;Object.assign(el.style,{position:"fixed",left:"-9999px",top:"0",width:"1px",height:"1px",overflow:"hidden",opacity:"0",pointerEvents:"none"});}
+function closeMenu(wrap){wrap.classList.remove("open");wrap.querySelector(".bmrc-cog-btn")?.setAttribute("aria-expanded","false");}
+function openMenu(wrap){wrap.classList.add("open");wrap.querySelector(".bmrc-cog-btn")?.setAttribute("aria-expanded","true");}
+function install(){removeLegacyPill();if(document.getElementById("bmrc-settings-nav"))return;const root=navRoot();const charity=findCharityControl(root);if(!charity)return;const slot=charity.closest("li")||charity.parentElement;if(!slot||slot.querySelector("#bmrc-settings-nav"))return;
+hideCharity(charity);
+const wrap=document.createElement("div");wrap.id="bmrc-settings-nav";wrap.setAttribute("data-bmrc-settings-nav","1");
+wrap.innerHTML='<style>#bmrc-settings-nav{position:relative;display:inline-flex;align-items:center;font-family:Inter,system-ui,sans-serif;z-index:10000}#bmrc-settings-nav .bmrc-cog-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:8px;background:transparent;color:'+GREEN+';cursor:pointer}#bmrc-settings-nav .bmrc-cog-btn:hover,#bmrc-settings-nav .bmrc-cog-btn:focus-visible{background:rgba(45,90,39,.1);outline:2px solid '+GREEN+';outline-offset:2px}#bmrc-settings-nav .bmrc-menu{display:none;position:absolute;top:calc(100% + 6px);right:0;min-width:240px;margin:0;padding:6px 0;list-style:none;background:#fff;border:1px solid #e0dbd2;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.12)}#bmrc-settings-nav.open .bmrc-menu{display:block}#bmrc-settings-nav .bmrc-menu button{width:100%;text-align:left;padding:12px 16px;border:0;background:transparent;font:inherit;font-size:15px;color:#2a2a2a;cursor:pointer}#bmrc-settings-nav .bmrc-menu button:hover,#bmrc-settings-nav .bmrc-menu button:focus-visible{background:#f0f7ef;outline:none}#bmrc-settings-nav .bmrc-menu .bmrc-menu-divider{height:1px;margin:6px 0;background:#e0dbd2}</style><button type="button" class="bmrc-cog-btn" aria-label="Settings" aria-haspopup="menu" aria-expanded="false">'+COG_SVG+'</button><ul class="bmrc-menu" role="menu" aria-label="Settings"><li role="none"><button type="button" role="menuitem" data-action="charity">Charity status</button></li><li role="none"><button type="button" role="menuitem" data-action="year-end">End of year</button></li><li role="presentation" class="bmrc-menu-divider" aria-hidden="true"></li></ul>';
+const cog=wrap.querySelector(".bmrc-cog-btn");
+cog.addEventListener("click",(e)=>{e.stopPropagation();wrap.classList.contains("open")?closeMenu(wrap):openMenu(wrap);});
+wrap.querySelector('[data-action="charity"]').addEventListener("click",()=>{closeMenu(wrap);charity.click();});
+wrap.querySelector('[data-action="year-end"]').addEventListener("click",()=>{closeMenu(wrap);location.assign("/financial-years");});
+document.addEventListener("click",(e)=>{if(!wrap.contains(e.target))closeMenu(wrap);});
+document.addEventListener("keydown",(e)=>{if(e.key==="Escape")closeMenu(wrap);});
+if(charity.parentElement===slot)slot.replaceChild(wrap,charity);else slot.insertBefore(wrap,charity);
+wrap.appendChild(charity);
+slot.setAttribute("data-bmrc-settings-slot","1");}
+function boot(){try{install();}catch(e){}}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
+const mo=new MutationObserver(()=>{boot();});mo.observe(document.documentElement,{childList:true,subtree:true});
+})();</script>`;

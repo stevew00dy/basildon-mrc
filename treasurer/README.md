@@ -73,7 +73,7 @@ Worker source was recovered from the deployed bundle and is maintained under `wo
   - Zip backup: 5 per hour (enough for normal use; blocks hammering).
 - **Security headers** on responses (`no-store` on sensitive routes, `noindex`, frame denial, etc.).
 
-For your dad: log in once with the club password, then use the app. Use the green **“Year end & past years”** button (bottom-right of the screen) or open **`/financial-years`** to close the current year and view past years — no API or terminal needed.
+For your dad: log in once with the club password, then use the app. Open the **settings cog** in the top navigation (where Charity status used to sit), choose **End of year**, or go directly to **`/financial-years`** to close the current year and view past years — no API or terminal needed. **Charity status** remains in that same settings menu.
 
 JSON/zip backups: `/api/backup` or `/api/backup.zip` in the same browser session.
 
